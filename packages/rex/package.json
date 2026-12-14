@@ -72,17 +72,18 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -b",
-    "typecheck": "tsc -p tsconfig.json",
+    "build": "tsrs -b",
+    "typecheck": "tsrs -p tsconfig.json",
     "convert": "bun scripts/build-openapi.ts && bun scripts/convert.ts",
     "generate": "bun scripts/generate.ts",
     "specs:scrape": "bun scripts/scrape-specs.ts",
     "test": "bunx vitest run test"
   },
   "dependencies": {
-    "@distilled.cloud/core": "1.0.0-rc.13"
+    "@distilled.cloud/core": "1.0.0-rc.23"
   },
   "devDependencies": {
+    "@distilled.cloud/dev": "workspace:*",
     "@effect/platform-bun": "catalog:",
     "@types/bun": "catalog:",
     "@types/node": "catalog:",
@@ -91,5 +92,9 @@
   },
   "peerDependencies": {
     "effect": "^4.0.0"
+  },
+  "distilled": {
+    "generatedAt": "2026-12-14",
+    "specUpdatedAt": "2026-08-31"
   }
 }

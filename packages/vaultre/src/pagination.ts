@@ -1,10 +1,5 @@
-import {
-  getPath,
-  type PaginatedTrait,
-  type PaginationStrategy,
-} from "@distilled.cloud/core/pagination";
 /**
- * VaultRE pagination — hand-written.
+ * VaultRE pagination -- hand-written.
  *
  * Every VaultRE collection takes `page` (1-based) and `pagesize` and answers
  * with the page's metadata alongside the items:
@@ -17,7 +12,7 @@ import {
  * NOTHING IN THAT RESPONSE SAYS WHICH PAGE IT IS. `urls.next` is a
  * fully-formed URL rather than a token, so it cannot be fed back into an
  * operation's input, and there is no `current`. So the traversal counts its
- * own pages and reads `totalPages` to know where to stop — core's
+ * own pages and reads `totalPages` to know where to stop -- core's
  * `paginatePageNumber` cannot be used, because it needs the response to name
  * the next page and treats a non-advancing value as "stop".
  *
@@ -25,6 +20,12 @@ import {
  * a live account settles it, a caller asking for a large page may silently
  * receive 50; count `items`, never assume.
  */
+
+import {
+  getPath,
+  type PaginatedTrait,
+  type PaginationStrategy,
+} from "@distilled.cloud/core/pagination";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 
@@ -47,7 +48,7 @@ const toNumber = (v: unknown): number | undefined => {
  * would otherwise loop forever).
  *
  * `pagination.outputToken` names the member holding the page COUNT, not a
- * next-page token — see `scripts/generate.ts`, which stamps it.
+ * next-page token -- see `scripts/generate.ts`, which stamps it.
  */
 export const paginatePages: PaginationStrategy = <
   Input extends Record<string, unknown>,

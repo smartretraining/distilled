@@ -4,8 +4,10 @@
  *
  * Input:  specs/spec-mirror-gcp/specs/_manifest.json (drives the run)
  *         specs/spec-mirror-gcp/specs/{filename}     (one discovery doc per entry)
- * Output: .generated-specs/stable/<name>_<version>.json   (manifest `preferred: true`)
- *         .generated-specs/unstable/<name>_<version>.json (everything else)
+ * Output: .generated-specs/<name>_<version>.json. A version Google labels
+ *         alpha, beta or preview (AIP-185: `v1beta1`, `v1alpha`,
+ *         `2025-03-01-preview`) is marked `smithy.api#unstable`, so generate
+ *         writes its module to src/unstable-services/.
  *
  * This is the v1 port of the distilled repo's bespoke discovery→TS driver
  * (packages/gcp/scripts/generate.ts, 1439 lines): the discovery-specific
@@ -24,7 +26,13 @@
  *     default `lowerFirst` export naming reproduces the v0 function names.
  *   • inputs `ns#<Op>Request`: path params → `smithy.api#httpLabel`
  *     (+required), query params → `smithy.api#httpQuery`, request body →
- *     optional `body` member with `smithy.api#httpPayload`.
+ *     optional `body` member with `smithy.api#httpPayload` (generate.ts
+ *     flattens a structure body into top-level input fields).
+ *   • a method with `mediaUpload` gets optional `media` and
+ *     `mediaContentType` input members and a `mediaUpload` op trait
+ *     (`{ root, path, resumable }`, from `protocols.simple.path` and
+ *     whether `protocols.resumable` exists); GcpProtocol sends the file
+ *     to that URL.
  *   • outputs reference the response schema directly (none → synthesized
  *     empty `<Op>Response`).
  *   • pagination → `smithy.api#paginated { inputToken: "pageToken",
@@ -45,8 +53,13 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { finalizeConvert } from "@distilled.cloud/core/codegen/patches";
-import { resolveSpecPath } from "@distilled.cloud/core/codegen/spec-path";
+import { RETRY_POLICY_TRAIT } from "@distilled.cloud/dev/codegen/generator";
+import { clearModels, writeModel } from "@distilled.cloud/dev/codegen/models";
+import { isSensitiveMemberName } from "@distilled.cloud/dev/codegen/openapi";
+import { finalizeConvert } from "@distilled.cloud/dev/codegen/patches";
+import { resolveSpecPath } from "@distilled.cloud/dev/codegen/spec-path";
+import { markUnstable } from "@distilled.cloud/dev/codegen/stability";
+import { loadRetryTraits, type RetryTrait } from "./retry-configs.ts";
 
 // =============================================================================
 // Discovery document types (the subset the converter reads)
@@ -106,6 +119,22 @@ interface MethodObject {
   parameters?: Record<string, ParameterSchema>;
   request?: { $ref: string };
   response?: { $ref: string };
+  mediaUpload?: MediaUpload;
+}
+
+/**
+ * A method that takes a file (https://developers.google.com/discovery/v1/reference/apis):
+ * `protocols.simple.path` is the upload URL's path from the root URL, and
+ * `protocols.resumable` is there when the method also takes resumable
+ * uploads.
+ */
+interface MediaUpload {
+  accept?: string[];
+  maxSize?: string;
+  protocols?: {
+    simple?: { path: string; multipart?: boolean };
+    resumable?: { path: string; multipart?: boolean };
+  };
 }
 
 interface ResourceObject {
@@ -118,6 +147,16 @@ interface ResourceObject {
 // =============================================================================
 
 const ERROR_MATCHERS_TRAIT = "com.gcp.protocols#errorMatchers";
+
+/**
+ * Media upload: the operation trait carries where the file goes
+ * (`{ root, path, resumable }`), and the two input members it adds carry
+ * the file and its content type. generate.ts binds them to `T.Http`'s
+ * `media`, `T.Media()` and `T.MediaContentType()`.
+ */
+const MEDIA_UPLOAD_TRAIT = "com.gcp.protocols#mediaUpload";
+const MEDIA_TRAIT = "com.gcp.protocols#media";
+const MEDIA_CONTENT_TYPE_TRAIT = "com.gcp.protocols#mediaContentType";
 
 /**
  * Names that collide with generated-module imports, the emitted error
@@ -136,6 +175,7 @@ const RESERVED_SCHEMA_NAMES = new Set([
   "GcpProtocol",
   "GcpOpError",
   "GcpOpContext",
+  "GcpServiceErrors",
   "UnknownGCPError",
   "KEY_DICTIONARY",
   // v0 reserved set (kept for naming parity)
@@ -169,12 +209,12 @@ const RESERVED_SCHEMA_NAMES = new Set([
 ]);
 
 /**
- * Global discovery parameters present on every method — never emitted
- * (identical filter list to the v0 driver).
+ * Global discovery parameters present on every method — never emitted: the
+ * protocol owns them (`alt`, auth, upload). `fields` (partial response) is
+ * kept: some methods return a field only when the caller names it.
  */
 const GLOBAL_PARAMS = new Set([
   "alt",
-  "fields",
   "key",
   "oauth_token",
   "prettyPrint",
@@ -237,10 +277,12 @@ interface CollectedOperation {
   functionName: string;
   httpMethod: string;
   path: string;
+  flatPath?: string;
   parameters: Record<string, ParameterSchema>;
   requestRef?: string;
   responseRef?: string;
   description?: string;
+  mediaUpload?: MediaUpload;
 }
 
 const collectOperations = (doc: DiscoveryDoc): CollectedOperation[] => {
@@ -268,10 +310,12 @@ const collectOperations = (doc: DiscoveryDoc): CollectedOperation[] => {
       // Prefer `path` (templated, e.g. `v3/{+name}`) over `flatPath` —
       // flatPath's synthesized variable names don't match `parameters.*`.
       path: method.path ?? method.flatPath ?? "",
+      flatPath: method.flatPath ?? method.path,
       parameters,
       requestRef: method.request?.$ref,
       responseRef: method.response?.$ref,
       description: method.description,
+      mediaUpload: method.mediaUpload,
     };
   };
   const walkResources = (resources: Record<string, ResourceObject>, parentPath: string[]): void => {
@@ -310,7 +354,10 @@ const SIMPLE_SHAPE_BY_TYPE: Record<string, string> = {
   any: "document",
 };
 
-const convertDoc = (doc: DiscoveryDoc): object => {
+type RetryLookup = (host: string, httpMethod: string, flatPath: string) => RetryTrait | undefined;
+
+const convertDoc = (doc: DiscoveryDoc, retryOf: RetryLookup): object => {
+  const host = new URL(doc.rootUrl).host;
   const ns = `com.gcp.${ident(doc.name)}_${ident(doc.version)}`;
   const shapes: Record<string, any> = {};
   const takenLocals = new Set<string>();
@@ -406,7 +453,14 @@ const convertDoc = (doc: DiscoveryDoc): object => {
     const members: Record<string, any> = {};
     for (const [propName, prop] of Object.entries(properties)) {
       const target = propTarget(prop, `${localName}${capitalize(safeIdentifier(propName))}`);
-      const traits = memberTraits(prop.description, required?.includes(propName) ?? false);
+      let traits = memberTraits(prop.description, required?.includes(propName) ?? false);
+      // The same name rule as the OpenAPI converter (`password`, `privateKeyData`, `clientSecret`).
+      if (
+        target === "smithy.api#String" &&
+        isSensitiveMemberName(propName, { parent: localName })
+      ) {
+        traits = { ...traits, "smithy.api#sensitive": {} };
+      }
       members[propName] = traits ? { target, traits } : { target };
     }
     return members;
@@ -543,7 +597,14 @@ const convertDoc = (doc: DiscoveryDoc): object => {
     const opBase = capitalize(op.functionName);
     const opLocal = allocOp(opBase);
 
-    const opParams = Object.entries(op.parameters).filter(([name]) => !GLOBAL_PARAMS.has(name));
+    // A request body with its own top-level `fields` (a Firestore document's
+    // data) keeps it: the partial-response `fields` would hide that member.
+    const bodyHasFields =
+      op.requestRef !== undefined &&
+      Object.hasOwn(doc.schemas?.[op.requestRef]?.properties ?? {}, "fields");
+    const opParams = Object.entries(op.parameters).filter(
+      ([name]) => !GLOBAL_PARAMS.has(name) && !(name === "fields" && bodyHasFields),
+    );
 
     // Input shape (named from the collision-free base so the Request type
     // matches v0's `<Fn>Request` even when the op shape carries a suffix).
@@ -567,6 +628,12 @@ const convertDoc = (doc: DiscoveryDoc): object => {
       } else {
         traits["smithy.api#httpQuery"] = paramName;
         if (param.required) traits["smithy.api#required"] = {};
+        if (
+          target === "smithy.api#String" &&
+          isSensitiveMemberName(paramName, { where: "query" })
+        ) {
+          traits["smithy.api#sensitive"] = {};
+        }
       }
       inputMembers[paramName] = { target, traits };
     }
@@ -576,6 +643,40 @@ const convertDoc = (doc: DiscoveryDoc): object => {
         traits: {
           "smithy.api#httpPayload": {},
           "smithy.api#documentation": "Request body",
+        },
+      };
+    }
+    // A method that takes a file gets it as `media`, sent to the upload URL
+    // its discovery entry names (simple, or resumable when it declares it).
+    const mediaPath = op.mediaUpload?.protocols?.simple?.path;
+    if (mediaPath !== undefined) {
+      const bodyFields = op.requestRef
+        ? Object.keys(doc.schemas?.[op.requestRef]?.properties ?? {})
+        : [];
+      for (const name of ["media", "mediaContentType"]) {
+        if (name in inputMembers || bodyFields.includes(name)) {
+          throw new Error(`${op.id}: the media upload's \`${name}\` member is taken`);
+        }
+      }
+      const accept = op.mediaUpload?.accept?.length
+        ? ` Accepted types: ${op.mediaUpload.accept.join(", ")}.`
+        : "";
+      const maxSize = op.mediaUpload?.maxSize ? ` At most ${op.mediaUpload.maxSize} bytes.` : "";
+      inputMembers["media"] = {
+        target: "smithy.api#Blob",
+        traits: {
+          [MEDIA_TRAIT]: {},
+          "smithy.api#documentation":
+            `The file to upload: bytes, a string, a Blob or a stream of bytes.${accept}${maxSize}` +
+            " The other members of the input are its metadata.",
+        },
+      };
+      inputMembers["mediaContentType"] = {
+        target: "smithy.api#String",
+        traits: {
+          [MEDIA_CONTENT_TYPE_TRAIT]: {},
+          "smithy.api#documentation":
+            "The content type of `media`. Defaults to a Blob's own type, then `application/octet-stream`.",
         },
       };
     }
@@ -607,6 +708,15 @@ const convertDoc = (doc: DiscoveryDoc): object => {
     if (op.description) {
       opTraits["smithy.api#documentation"] = op.description;
     }
+    const retry = op.flatPath === undefined ? undefined : retryOf(host, op.httpMethod, op.flatPath);
+    if (retry !== undefined) opTraits[RETRY_POLICY_TRAIT] = retry;
+    if (mediaPath !== undefined) {
+      opTraits[MEDIA_UPLOAD_TRAIT] = {
+        root: doc.rootUrl,
+        path: mediaPath.replace(/^\/+/, ""),
+        resumable: op.mediaUpload?.protocols?.resumable !== undefined,
+      };
+    }
     if (isPaginated) {
       opTraits["smithy.api#paginated"] = {
         inputToken: "pageToken",
@@ -626,7 +736,7 @@ const convertDoc = (doc: DiscoveryDoc): object => {
     };
   }
 
-  return {
+  const model = {
     smithy: "2.0",
     metadata: {
       service: doc.name,
@@ -636,6 +746,12 @@ const convertDoc = (doc: DiscoveryDoc): object => {
     },
     shapes,
   };
+  // AIP-185: a stable version never carries a stability label; alpha and
+  // beta versions append theirs (`v1beta1`), and preview versions end in
+  // `-preview`. Discovery's `preferred` flag only names one version per API
+  // name, so it says nothing about stability.
+  if (/alpha|beta|preview/i.test(doc.version)) markUnstable(model);
+  return model;
 };
 
 // =============================================================================
@@ -677,16 +793,14 @@ if (serviceFilter) {
   }
 }
 
-const STABLE_DIR = path.join(root, ".generated-specs", "stable");
-const UNSTABLE_DIR = path.join(root, ".generated-specs", "unstable");
+const OUT_DIR = path.join(root, ".generated-specs");
 // Full (unfiltered) runs rebuild the output dirs from scratch so removed
 // upstream services don't leave stale models behind.
 if (!serviceFilter) {
-  fs.rmSync(STABLE_DIR, { recursive: true, force: true });
-  fs.rmSync(UNSTABLE_DIR, { recursive: true, force: true });
+  clearModels(OUT_DIR);
 }
-fs.mkdirSync(STABLE_DIR, { recursive: true });
-fs.mkdirSync(UNSTABLE_DIR, { recursive: true });
+
+const retryOf = loadRetryTraits(specsDir);
 
 let converted = 0;
 let failed = 0;
@@ -696,10 +810,9 @@ for (const entry of entries) {
     const doc: DiscoveryDoc = JSON.parse(
       fs.readFileSync(path.join(specsDir, entry.filename), "utf-8"),
     );
-    const model = convertDoc(doc);
+    const model = convertDoc(doc, retryOf);
     const outName = `${ident(entry.name)}_${ident(entry.version)}.json`;
-    const outDir = entry.preferred ? STABLE_DIR : UNSTABLE_DIR;
-    fs.writeFileSync(path.join(outDir, outName), JSON.stringify(model, null, 2) + "\n", "utf-8");
+    writeModel(path.join(OUT_DIR, outName), model);
     written.add(outName.replace(/\.json$/, ""));
     converted++;
   } catch (err) {
@@ -714,14 +827,5 @@ console.log(
 // A filtered run only rewrites the matching models; skip already-finalized
 // siblings or finalizeConvert throws (it is not idempotent).
 const include = serviceFilter ? (resource: string) => written.has(resource) : undefined;
-await finalizeConvert({
-  root,
-  outDir: ".generated-specs/stable",
-  include,
-});
-await finalizeConvert({
-  root,
-  outDir: ".generated-specs/unstable",
-  include,
-});
+await finalizeConvert({ root, include });
 if (failed) process.exit(1);

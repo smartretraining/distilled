@@ -1,14 +1,11 @@
-import type * as API from "@distilled.cloud/core/api";
-import type { API_ERRORS, ConfigError } from "@distilled.cloud/core/errors";
-import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
 /**
- * MercuryProtocol — hand-written.
+ * MercuryProtocol -- hand-written.
  *
  * Mercury speaks plain bearer-authenticated JSON REST (no response envelope),
- * so the whole protocol is one `makeRestProtocol` call from
+ * so the whole protocol is one `restProtocol` call from
  * `core/protocol-rest`:
  *
- *   request:  credentials → `Authorization: Bearer <apiKey>` + base URL
+ *   request:  credentials -> `Authorization: Bearer <apiKey>` + base URL
  *             (default https://api.mercury.com/api/v1), resolved from the
  *             calling fiber on every request
  *
@@ -17,48 +14,37 @@ import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
  *             operation's typed error classes by status, then the shared
  *             HTTP-status classes, then {@link UnknownMercuryError}.
  */
+
+import type { ErrorOf } from "@distilled.cloud/core/protocol";
+import { restProtocol, unknownErrorProps } from "@distilled.cloud/core/protocol-rest";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
-import type * as HttpClientError from "effect/http/HttpClientError";
-import type * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { Credentials, type Config } from "./credentials.ts";
-import { UnknownMercuryError, MercuryParseError } from "./errors.ts";
+import { Credentials } from "./credentials.ts";
+import { UnknownMercuryError, MercuryParseError, type MercuryServiceError } from "./errors.ts";
 
 /**
- * Error channel shared by every generated Mercury operation. Generated service
- * files annotate operations with `API.OperationMethod<I, O, MercuryOpError,
- * MercuryOpContext>` explicitly so the compiler never infers these back out of
- * the schema generics.
+ * What every generated Mercury operation fails with besides its own errors:
+ * the service's errors, the protocol's, and what resolving the credentials
+ * fails with. Generated service files annotate operations with
+ * `API.OperationMethod<I, O, MercuryOpError, MercuryOpContext>` explicitly so
+ * the compiler never infers these back out of the schema generics.
  */
-export type MercuryOpError =
-  | InstanceType<(typeof API_ERRORS)[number]>
-  | UnknownMercuryError
-  | ConfigError
-  | HttpClientError.HttpClientError
-  | MercuryParseError;
+export type MercuryOpError = MercuryServiceError | ErrorOf<typeof MercuryProtocol>;
 
 /** Context (requirements) shared by every generated Mercury operation. */
 export type MercuryOpContext = Credentials | HttpClient.HttpClient;
 
-export const MercuryProtocol: Layer.Layer<API.Protocol> = makeRestProtocol<Config>({
-  // The Credentials service holds an effect — resolving it here (per
+export const MercuryProtocol = /*@__PURE__*/ restProtocol({
+  // The Credentials service holds an effect -- resolving it here (per
   // request, on the calling fiber) picks up context-provided credentials.
-  credentials: Effect.gen(function* () {
-    const resolve = yield* Credentials;
-    return yield* resolve;
-  }),
+  credentials: /*@__PURE__*/ Effect.flatten(Credentials),
   baseUrl: (creds) => creds.apiBaseUrl,
   headers: (creds) => ({
     Authorization: `Bearer ${Redacted.value(creds.apiKey)}`,
   }),
-  // Mercury's error body is `{ code?: string, message: string }` — the
+  // Mercury's error body is `{ code?: string, message: string }` -- the
   // factory's default lenient envelope covers it.
-  unknownError: ({ code, message, body }) =>
-    new UnknownMercuryError({
-      code: typeof code === "string" ? code : code !== undefined ? String(code) : undefined,
-      message,
-      body,
-    }),
+  unknownError: (info) => new UnknownMercuryError(unknownErrorProps(info)),
   parseError: ({ body, cause }) => new MercuryParseError({ body, cause }),
 });

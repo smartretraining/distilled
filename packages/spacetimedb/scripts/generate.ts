@@ -1,5 +1,4 @@
 #!/usr/bin/env -S node --conditions=bun
-import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
 /**
  * generate — turn the Smithy JSON model in .generated-specs into the
  * SpacetimeDB Effect SDK.
@@ -8,14 +7,16 @@ import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
  * Output: src/services/spacetimedb.ts  +  src/services/index.ts
  *
  * The smithy→SDK compiler and CLI pipeline live in
- * `@distilled.cloud/core/codegen`; this script is SpacetimeDB's provider spec.
+ * `@distilled.cloud/dev/codegen`; this script is SpacetimeDB's provider spec.
  *
  * WASM publish and SQL/name string bodies are not JSON. The OpenAPI converter
  * only models application/json request bodies, so those operations are typed
  * as a raw `body` payload and this spec stamps `bodyMediaType` on the Http
  * trait so the REST protocol sends bytes/text verbatim.
  */
-import type { SdkSpec } from "@distilled.cloud/core/codegen/generator";
+
+import { runGeneratorCli } from "@distilled.cloud/dev/codegen/cli";
+import type { SdkSpec } from "@distilled.cloud/dev/codegen/generator";
 
 const NULLABLE_TRAIT = "com.distilled.openapi#nullable";
 const ERROR_MATCHERS_TRAIT = "com.distilled.openapi#errorMatchers";
@@ -52,11 +53,14 @@ const spacetimedbSpec: SdkSpec = {
     if (SENSITIVE_TRAIT in m.traits) {
       return `string | Redacted.Redacted<string>${m.nullable ? " | null" : ""}`;
     }
+    // A raw body (a module upload, SQL text): what core sends verbatim.
     if (m.binding === "rawBody" && tsRef(m.target) === "string") {
-      return `string | Uint8Array | Blob${m.nullable ? " | null" : ""}`;
+      return `RawBody${m.nullable ? " | null" : ""}`;
     }
     return undefined;
   },
+  memberSchema: (m, ref) =>
+    m.binding === "rawBody" && ref(m.target) === "S.String" ? "RawBody" : undefined,
 
   union: ({ name, caseTargets, tsRef }) => [
     `export type ${name} = ${caseTargets.map(tsRef).join(" | ") || "unknown"};`,
@@ -85,7 +89,7 @@ const spacetimedbSpec: SdkSpec = {
   operationDecl: {
     contextType: "SpacetimeDBOpContext",
     commonErrorType: "SpacetimeDBOpError",
-    commonErrorClasses: ["UnknownSpacetimeDBError"],
+    serviceErrors: "SpacetimeDBServiceErrors",
     protocol: "SpacetimeDBProtocol",
     retry: "Retry.Retry",
   },
@@ -95,14 +99,15 @@ const spacetimedbSpec: SdkSpec = {
   postProcess: (code) =>
     code.includes("Redacted.Redacted<")
       ? code.replace(
-          `import * as S from "@distilled.cloud/core/schema";\n`,
-          `import * as S from "@distilled.cloud/core/schema";\nimport * as Redacted from "effect/Redacted";\n`,
+          `import * as S from "@distilled.cloud/core/schema-lite";\n`,
+          `import * as S from "@distilled.cloud/core/schema-lite";\nimport * as Redacted from "effect/Redacted";\n`,
         )
       : code,
 };
 
 runGeneratorCli({
   description: "Generate the SpacetimeDB Effect SDK from the Smithy model",
+  convert: () => import("./convert.ts"),
   root: `${import.meta.dirname}/..`,
   patchesDir: false,
   spec: () => spacetimedbSpec,

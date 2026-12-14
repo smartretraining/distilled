@@ -1,8 +1,9 @@
-import { exec } from "node:child_process";
-import * as Effect from "effect/Effect";
 /**
  * Credentials from the profile's `credential_process` command.
  */
+
+import { exec } from "node:child_process";
+import * as Effect from "effect/Effect";
 import type { AwsCredentialIdentity } from "../credentials-service.ts";
 import { createLazyProvider } from "../credentials-service.ts";
 import { type CredentialSource, CredentialSourceError } from "./credential-source.ts";
@@ -69,6 +70,9 @@ export const resolveProcessCredentials = (
       }),
     ),
     Effect.flatMap((data) => {
+      if (typeof data !== "object" || data === null) {
+        return Effect.fail(invalid("did not return a JSON object"));
+      }
       if (data.Version !== 1) {
         return Effect.fail(invalid("did not return Version 1"));
       }

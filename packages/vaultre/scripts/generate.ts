@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
 /**
  * generate — turn the Smithy JSON model in .generated-specs into the VaultRE
  * Effect SDK.
@@ -8,7 +7,7 @@ import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
  * Output: src/services/vaultre.ts  +  src/services/index.ts
  *
  * The smithy→SDK compiler and CLI pipeline live in
- * `@distilled.cloud/core/codegen`; this script is VaultRE's provider spec.
+ * `@distilled.cloud/dev/codegen`; this script is VaultRE's provider spec.
  *
  * PAGINATION. VaultRE pages with `page`/`pagesize` in and
  * `{ items, totalItems, totalPages, urls }` out. There is no next-page token
@@ -16,7 +15,9 @@ import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
  * into an input — so the converter's `detectPagination` never fires and
  * {@link stampPagination} marks the paginated operations directly.
  */
-import type { SdkSpec } from "@distilled.cloud/core/codegen/generator";
+
+import { runGeneratorCli } from "@distilled.cloud/dev/codegen/cli";
+import type { SdkSpec } from "@distilled.cloud/dev/codegen/generator";
 
 const NULLABLE_TRAIT = "com.distilled.openapi#nullable";
 const ERROR_MATCHERS_TRAIT = "com.distilled.openapi#errorMatchers";
@@ -97,6 +98,7 @@ const vaultreSpec: SdkSpec = {
   paginationProfiles: {
     page: {
       strategy: "paginatePages",
+      requires: () => ["inputToken", "outputToken", "items"],
       itemsFallback: "items",
     },
   },
@@ -104,7 +106,7 @@ const vaultreSpec: SdkSpec = {
   operationDecl: {
     contextType: "VaultreOpContext",
     commonErrorType: "VaultreOpError",
-    commonErrorClasses: ["VaultreApiError", "UnknownVaultreError"],
+    serviceErrors: "VaultreServiceErrors",
     protocol: "VaultreProtocol",
     retry: "Retry.Retry",
   },
@@ -114,6 +116,7 @@ const vaultreSpec: SdkSpec = {
 
 runGeneratorCli({
   description: "Generate the VaultRE Effect SDK from the Smithy model",
+  convert: () => import("./convert.ts"),
   root: `${import.meta.dirname}/..`,
   // patches/ holds OpenAPI-document patches consumed by scripts/convert.ts;
   // there is no smithy-model patch chain.

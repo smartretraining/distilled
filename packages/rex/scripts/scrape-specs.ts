@@ -21,6 +21,7 @@
  * Usage:
  *   bun run scripts/scrape-specs.ts
  */
+
 import * as fs from "fs";
 import * as path from "path";
 

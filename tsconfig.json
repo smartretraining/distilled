@@ -1,21 +1,21 @@
 {
   "files": [],
   "references": [
-    {
-      "path": "./packages/acme/tsconfig.json"
-    },
-    {
-      "path": "./packages/acme/tsconfig.scripts.json"
-    },
-    {
-      "path": "./packages/zerossl/tsconfig.json"
-    },
-    {
-      "path": "./packages/zerossl/tsconfig.scripts.json"
-    },
+    { "path": "./packages/acme/tsconfig.json" },
+    { "path": "./packages/acme/tsconfig.test.json" },
+    { "path": "./packages/acme/tsconfig.scripts.json" },
+    { "path": "./packages/agent37/tsconfig.json" },
+    { "path": "./packages/agent37/tsconfig.test.json" },
+    { "path": "./packages/agent37/tsconfig.scripts.json" },
+    { "path": "./packages/zerossl/tsconfig.json" },
+    { "path": "./packages/zerossl/tsconfig.test.json" },
+    { "path": "./packages/zerossl/tsconfig.scripts.json" },
     {
       "path": "./packages/core/tsconfig.json"
     },
+    { "path": "./packages/core/tsconfig.test.json" },
+    { "path": "./packages/dev/tsconfig.json" },
+    { "path": "./packages/dev/tsconfig.test.json" },
     {
       "path": "./packages/celld/tsconfig.json"
     },
@@ -25,33 +25,67 @@
     {
       "path": "./packages/cloudflare/tsconfig.json"
     },
+    { "path": "./packages/cloudflare/tsconfig.test.json" },
     {
       "path": "./packages/cloudflare/tsconfig.scripts.json"
     },
     {
+      "path": "./packages/aws4signer/tsconfig.json"
+    },
+    { "path": "./packages/aws4signer/tsconfig.test.json" },
+    { "path": "./packages/upload/tsconfig.json" },
+    { "path": "./packages/upload/tsconfig.test.json" },
+    { "path": "./packages/s3/tsconfig.json" },
+    { "path": "./packages/s3/tsconfig.test.json" },
+    {
       "path": "./packages/aws/tsconfig.json"
     },
+    { "path": "./packages/aws/tsconfig.test.json" },
     {
       "path": "./packages/aws/tsconfig.scripts.json"
     },
     {
       "path": "./packages/axiom/tsconfig.json"
     },
+    { "path": "./packages/axiom/tsconfig.test.json" },
     {
       "path": "./packages/axiom/tsconfig.scripts.json"
     },
     {
       "path": "./packages/azure/tsconfig.json"
     },
+    { "path": "./packages/azure/tsconfig.test.json" },
     {
       "path": "./packages/azure/tsconfig.scripts.json"
     },
     {
+      "path": "./packages/bitbucket/tsconfig.json"
+    },
+    {
+      "path": "./packages/bitbucket/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/bluesky/tsconfig.json"
+    },
+    {
+      "path": "./packages/bluesky/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/braintrust/tsconfig.json"
+    },
+    {
+      "path": "./packages/braintrust/tsconfig.scripts.json"
+    },
+    {
       "path": "./packages/coinbase/tsconfig.json"
     },
+    { "path": "./packages/coinbase/tsconfig.test.json" },
     {
       "path": "./packages/coinbase/tsconfig.scripts.json"
     },
+    { "path": "./packages/coinflow/tsconfig.json" },
+    { "path": "./packages/coinflow/tsconfig.test.json" },
+    { "path": "./packages/coinflow/tsconfig.scripts.json" },
     {
       "path": "./packages/discord/tsconfig.json"
     },
@@ -61,18 +95,27 @@
     {
       "path": "./packages/expo-eas/tsconfig.json"
     },
+    { "path": "./packages/expo-eas/tsconfig.test.json" },
     {
       "path": "./packages/expo-eas/tsconfig.scripts.json"
     },
     {
       "path": "./packages/fly-io/tsconfig.json"
     },
+    { "path": "./packages/fly-io/tsconfig.test.json" },
     {
       "path": "./packages/fly-io/tsconfig.scripts.json"
     },
     {
+      "path": "./packages/dev-to/tsconfig.json"
+    },
+    {
+      "path": "./packages/dev-to/tsconfig.scripts.json"
+    },
+    {
       "path": "./packages/gcp/tsconfig.json"
     },
+    { "path": "./packages/gcp/tsconfig.test.json" },
     {
       "path": "./packages/gcp/tsconfig.scripts.json"
     },
@@ -81,6 +124,12 @@
     },
     {
       "path": "./packages/github/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/hashnode/tsconfig.json"
+    },
+    {
+      "path": "./packages/hashnode/tsconfig.scripts.json"
     },
     {
       "path": "./packages/hetzner/tsconfig.json"
@@ -97,6 +146,7 @@
     {
       "path": "./packages/iceberg/tsconfig.json"
     },
+    { "path": "./packages/iceberg/tsconfig.test.json" },
     {
       "path": "./packages/iceberg/tsconfig.scripts.json"
     },
@@ -115,6 +165,7 @@
     {
       "path": "./packages/mongodb-atlas/tsconfig.json"
     },
+    { "path": "./packages/mongodb-atlas/tsconfig.test.json" },
     {
       "path": "./packages/mongodb-atlas/tsconfig.scripts.json"
     },
@@ -123,6 +174,13 @@
     },
     {
       "path": "./packages/neon/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/netbird/tsconfig.json"
+    },
+    { "path": "./packages/netbird/tsconfig.test.json" },
+    {
+      "path": "./packages/netbird/tsconfig.scripts.json"
     },
     {
       "path": "./packages/planetscale/tsconfig.json"
@@ -137,6 +195,13 @@
       "path": "./packages/polar/tsconfig.scripts.json"
     },
     {
+      "path": "./packages/polymarket/tsconfig.json"
+    },
+    { "path": "./packages/polymarket/tsconfig.test.json" },
+    {
+      "path": "./packages/polymarket/tsconfig.scripts.json"
+    },
+    {
       "path": "./packages/posthog/tsconfig.json"
     },
     {
@@ -145,24 +210,36 @@
     {
       "path": "./packages/prisma/tsconfig.json"
     },
+    { "path": "./packages/prisma/tsconfig.test.json" },
     {
       "path": "./packages/prisma/tsconfig.scripts.json"
+    },
+    { "path": "./packages/proxmox/tsconfig.json" },
+    { "path": "./packages/proxmox/tsconfig.scripts.json" },
+    {
+      "path": "./packages/questrade/tsconfig.json"
+    },
+    {
+      "path": "./packages/questrade/tsconfig.scripts.json"
     },
     {
       "path": "./packages/railway/tsconfig.json"
     },
+    { "path": "./packages/railway/tsconfig.test.json" },
     {
       "path": "./packages/railway/tsconfig.scripts.json"
     },
     {
       "path": "./packages/stripe/tsconfig.json"
     },
+    { "path": "./packages/stripe/tsconfig.test.json" },
     {
       "path": "./packages/stripe/tsconfig.scripts.json"
     },
     {
       "path": "./packages/supabase/tsconfig.json"
     },
+    { "path": "./packages/supabase/tsconfig.test.json" },
     {
       "path": "./packages/supabase/tsconfig.scripts.json"
     },
@@ -184,6 +261,16 @@
     {
       "path": "./packages/vercel/tsconfig.scripts.json"
     },
+    { "path": "./packages/verified/tsconfig.json" },
+    { "path": "./packages/verified/tsconfig.scripts.json" },
+    { "path": "./packages/wechat/tsconfig.json" },
+    { "path": "./packages/wechat/tsconfig.scripts.json" },
+    {
+      "path": "./packages/whatsapp/tsconfig.json"
+    },
+    {
+      "path": "./packages/whatsapp/tsconfig.scripts.json"
+    },
     {
       "path": "./packages/whop/tsconfig.json"
     },
@@ -201,6 +288,12 @@
     },
     {
       "path": "./packages/adyen/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/convex/tsconfig.json"
+    },
+    {
+      "path": "./packages/convex/tsconfig.scripts.json"
     },
     {
       "path": "./packages/coolify/tsconfig.json"
@@ -227,10 +320,22 @@
       "path": "./packages/redis-cloud/tsconfig.scripts.json"
     },
     {
+      "path": "./packages/reddit/tsconfig.json"
+    },
+    {
+      "path": "./packages/reddit/tsconfig.scripts.json"
+    },
+    {
       "path": "./packages/xata/tsconfig.json"
     },
     {
       "path": "./packages/xata/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/yandex-cloud/tsconfig.json"
+    },
+    {
+      "path": "./packages/yandex-cloud/tsconfig.scripts.json"
     },
     {
       "path": "./packages/auth0/tsconfig.json"
@@ -251,6 +356,12 @@
       "path": "./packages/grafana/tsconfig.scripts.json"
     },
     {
+      "path": "./packages/grafana-cloud/tsconfig.json"
+    },
+    {
+      "path": "./packages/grafana-cloud/tsconfig.scripts.json"
+    },
+    {
       "path": "./packages/okta/tsconfig.json"
     },
     {
@@ -267,6 +378,12 @@
     },
     {
       "path": "./packages/resend/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/revenuecat/tsconfig.json"
+    },
+    {
+      "path": "./packages/revenuecat/tsconfig.scripts.json"
     },
     {
       "path": "./packages/surrealdb/tsconfig.json"
@@ -299,6 +416,18 @@
       "path": "./packages/chronosphere/tsconfig.scripts.json"
     },
     {
+      "path": "./packages/circleci/tsconfig.json"
+    },
+    {
+      "path": "./packages/circleci/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/clawhub/tsconfig.json"
+    },
+    {
+      "path": "./packages/clawhub/tsconfig.scripts.json"
+    },
+    {
       "path": "./packages/customerio/tsconfig.json"
     },
     {
@@ -317,6 +446,12 @@
       "path": "./packages/docker/tsconfig.scripts.json"
     },
     {
+      "path": "./packages/dokploy/tsconfig.json"
+    },
+    {
+      "path": "./packages/dokploy/tsconfig.scripts.json"
+    },
+    {
       "path": "./packages/doppler/tsconfig.json"
     },
     {
@@ -327,6 +462,18 @@
     },
     {
       "path": "./packages/elasticsearch/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/exa/tsconfig.json"
+    },
+    {
+      "path": "./packages/exa/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/executor/tsconfig.json"
+    },
+    {
+      "path": "./packages/executor/tsconfig.scripts.json"
     },
     {
       "path": "./packages/gusto/tsconfig.json"
@@ -359,10 +506,53 @@
       "path": "./packages/intercom/tsconfig.scripts.json"
     },
     {
+      "path": "./packages/jira/tsconfig.json"
+    },
+    {
+      "path": "./packages/jira/tsconfig.scripts.json"
+    },
+    {
       "path": "./packages/launchdarkly/tsconfig.json"
     },
     {
       "path": "./packages/launchdarkly/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/limrun/tsconfig.json"
+    },
+    {
+      "path": "./packages/limrun/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/line/tsconfig.json"
+    },
+    {
+      "path": "./packages/line/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/linear/tsconfig.json"
+    },
+    { "path": "./packages/linear/tsconfig.test.json" },
+    {
+      "path": "./packages/linear/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/linkedin/tsconfig.json"
+    },
+    {
+      "path": "./packages/linkedin/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/mailchimp/tsconfig.json"
+    },
+    {
+      "path": "./packages/mailchimp/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/mastodon/tsconfig.json"
+    },
+    {
+      "path": "./packages/mastodon/tsconfig.scripts.json"
     },
     {
       "path": "./packages/meilisearch/tsconfig.json"
@@ -377,14 +567,34 @@
       "path": "./packages/mercury/tsconfig.scripts.json"
     },
     {
+      "path": "./packages/meta-business/tsconfig.json"
+    },
+    {
+      "path": "./packages/meta-business/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/meta-threads/tsconfig.json"
+    },
+    {
+      "path": "./packages/meta-threads/tsconfig.scripts.json"
+    },
+    {
       "path": "./packages/metabase/tsconfig.json"
     },
     {
       "path": "./packages/metabase/tsconfig.scripts.json"
     },
     {
+      "path": "./packages/microsoft-graph/tsconfig.json"
+    },
+    { "path": "./packages/microsoft-graph/tsconfig.test.json" },
+    {
+      "path": "./packages/microsoft-graph/tsconfig.scripts.json"
+    },
+    {
       "path": "./packages/onepassword/tsconfig.json"
     },
+    { "path": "./packages/onepassword/tsconfig.test.json" },
     {
       "path": "./packages/onepassword/tsconfig.scripts.json"
     },
@@ -413,16 +623,52 @@
       "path": "./packages/sentry/tsconfig.scripts.json"
     },
     {
+      "path": "./packages/shotstack/tsconfig.json"
+    },
+    {
+      "path": "./packages/shotstack/tsconfig.scripts.json"
+    },
+    {
       "path": "./packages/squarespace/tsconfig.json"
     },
     {
       "path": "./packages/squarespace/tsconfig.scripts.json"
     },
     {
+      "path": "./packages/tailscale/tsconfig.json"
+    },
+    {
+      "path": "./packages/tailscale/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/technitium/tsconfig.json"
+    },
+    { "path": "./packages/technitium/tsconfig.test.json" },
+    {
+      "path": "./packages/technitium/tsconfig.scripts.json"
+    },
+    { "path": "./packages/telegram/tsconfig.json" },
+    { "path": "./packages/telegram/tsconfig.scripts.json" },
+    { "path": "./packages/viber/tsconfig.json" },
+    { "path": "./packages/viber/tsconfig.scripts.json" },
+    {
       "path": "./packages/temporal/tsconfig.json"
     },
     {
       "path": "./packages/temporal/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/tencentcloud/tsconfig.json"
+    },
+    { "path": "./packages/tencentcloud/tsconfig.test.json" },
+    {
+      "path": "./packages/tencentcloud/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/tiktok-business/tsconfig.json"
+    },
+    {
+      "path": "./packages/tiktok-business/tsconfig.scripts.json"
     },
     {
       "path": "./packages/trigger-dev/tsconfig.json"
@@ -433,6 +679,7 @@
     {
       "path": "./packages/turbopuffer/tsconfig.json"
     },
+    { "path": "./packages/turbopuffer/tsconfig.test.json" },
     {
       "path": "./packages/turbopuffer/tsconfig.scripts.json"
     },
@@ -461,10 +708,60 @@
       "path": "./packages/modrinth/tsconfig.scripts.json"
     },
     {
+      "path": "./packages/mollie/tsconfig.json"
+    },
+    {
+      "path": "./packages/mollie/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/pinterest/tsconfig.json"
+    },
+    {
+      "path": "./packages/pinterest/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/snapchat/tsconfig.json"
+    },
+    {
+      "path": "./packages/snapchat/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/x/tsconfig.json"
+    },
+    {
+      "path": "./packages/x/tsconfig.scripts.json"
+    },
+    { "path": "./packages/multica/tsconfig.json" },
+    { "path": "./packages/multica/tsconfig.scripts.json" },
+    {
+      "path": "./packages/mux/tsconfig.json"
+    },
+    {
+      "path": "./packages/mux/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/n8n/tsconfig.json"
+    },
+    {
+      "path": "./packages/n8n/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/namespacelabs/tsconfig.json"
+    },
+    {
+      "path": "./packages/namespacelabs/tsconfig.scripts.json"
+    },
+    {
       "path": "./packages/spacetimedb/tsconfig.json"
     },
     {
       "path": "./packages/spacetimedb/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/sproutboat/tsconfig.json"
+    },
+    {
+      "path": "./packages/sproutboat/tsconfig.scripts.json"
     },
     {
       "path": "./packages/digitalocean/tsconfig.json"
@@ -478,17 +775,13 @@
     {
       "path": "./packages/opencode/tsconfig.scripts.json"
     },
+    { "path": "./packages/opensearch/tsconfig.json" },
+    { "path": "./packages/opensearch/tsconfig.scripts.json" },
     {
       "path": "./packages/growthbook/tsconfig.json"
     },
     {
       "path": "./packages/growthbook/tsconfig.scripts.json"
-    },
-    {
-      "path": "./packages/google-workspace/tsconfig.json"
-    },
-    {
-      "path": "./packages/google-workspace/tsconfig.scripts.json"
     },
     {
       "path": "./packages/forgejo/tsconfig.json"
@@ -499,8 +792,15 @@
     {
       "path": "./packages/slack/tsconfig.json"
     },
+    { "path": "./packages/slack/tsconfig.test.json" },
     {
       "path": "./packages/slack/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/rivet/tsconfig.json"
+    },
+    {
+      "path": "./packages/rivet/tsconfig.scripts.json"
     },
     {
       "path": "./packages/s2/tsconfig.json"
@@ -511,14 +811,41 @@
     {
       "path": "./packages/stackit/tsconfig.json"
     },
+    { "path": "./packages/stackit/tsconfig.test.json" },
     {
       "path": "./packages/stackit/tsconfig.scripts.json"
     },
     {
-      "path": "./packages/daytona/tsconfig.json"
+      "path": "./packages/scaleway/tsconfig.json"
     },
     {
+      "path": "./packages/scaleway/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/daytona/tsconfig.json"
+    },
+    { "path": "./packages/daytona/tsconfig.test.json" },
+    {
       "path": "./packages/daytona/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/e2b/tsconfig.json"
+    },
+    {
+      "path": "./packages/e2b/tsconfig.scripts.json"
+    },
+    { "path": "./packages/e2b/tsconfig.test.json" },
+    {
+      "path": "./packages/browserbase/tsconfig.json"
+    },
+    {
+      "path": "./packages/browserbase/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/steel/tsconfig.json"
+    },
+    {
+      "path": "./packages/steel/tsconfig.scripts.json"
     },
     {
       "path": "./packages/boat-dev/tsconfig.json"
@@ -551,10 +878,56 @@
       "path": "./packages/vaultre/tsconfig.scripts.json"
     },
     {
+      "path": "./packages/boxd/tsconfig.json"
+    },
+    {
+      "path": "./packages/boxd/tsconfig.scripts.json"
+    },
+    {
       "path": "./packages/notion/tsconfig.json"
     },
     {
       "path": "./packages/notion/tsconfig.scripts.json"
-    }
+    },
+    {
+      "path": "./packages/npm/tsconfig.json"
+    },
+    {
+      "path": "./packages/npm/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/anthropic/tsconfig.json"
+    },
+    {
+      "path": "./packages/anthropic/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/attio/tsconfig.json"
+    },
+    {
+      "path": "./packages/attio/tsconfig.scripts.json"
+    },
+    {
+      "path": "./packages/entire/tsconfig.json"
+    },
+    {
+      "path": "./packages/entire/tsconfig.scripts.json"
+    },
+    { "path": "./packages/starburst-galaxy/tsconfig.json" },
+    { "path": "./packages/starburst-galaxy/tsconfig.scripts.json" },
+    { "path": "./packages/clickhouse-cloud/tsconfig.json" },
+    { "path": "./packages/clickhouse-cloud/tsconfig.scripts.json" },
+    { "path": "./packages/hydradb/tsconfig.json" },
+    { "path": "./packages/hydradb/tsconfig.scripts.json" },
+    { "path": "./packages/tinybird/tsconfig.json" },
+    { "path": "./packages/tinybird/tsconfig.scripts.json" },
+    { "path": "./packages/twitch/tsconfig.json" },
+    { "path": "./packages/twitch/tsconfig.scripts.json" },
+    { "path": "./packages/unifi/tsconfig.json" },
+    { "path": "./packages/unifi/tsconfig.scripts.json" },
+    { "path": "./packages/mcp-registry/tsconfig.json" },
+    { "path": "./packages/mcp-registry/tsconfig.scripts.json" },
+    { "path": "./packages/clowder/tsconfig.json" },
+    { "path": "./packages/clowder/tsconfig.scripts.json" }
   ]
 }

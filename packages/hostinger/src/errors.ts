@@ -3,8 +3,8 @@
  *
  * Re-exports the common HTTP errors from core and adds the Hostinger fallback
  * errors. Note the generated service module additionally defines its own
- * per-status matcher classes (BadRequest/NotFound/…) for the statuses each
- * operation declares — those share `_tag`s with the core classes here, so
+ * per-status matcher classes (BadRequest/NotFound/...) for the statuses each
+ * operation declares -- those share `_tag`s with the core classes here, so
  * `catchTag` works against either.
  */
 export {
@@ -28,23 +28,27 @@ export {
 export type { DefaultErrors } from "@distilled.cloud/core/errors";
 
 import * as Category from "@distilled.cloud/core/category";
-import * as Schema from "effect/Schema";
+import { API_ERRORS, UnknownErrorFields } from "@distilled.cloud/core/errors";
+import * as Schema from "@distilled.cloud/core/schema-lite-typed";
 
-/** Unknown Hostinger error — returned when nothing else matches the failure. */
-export class UnknownHostingerError extends Schema.TaggedError<UnknownHostingerError>()(
-  "UnknownHostingerError",
-  {
-    code: Schema.optional(Schema.String),
-    message: Schema.optional(Schema.String),
-    body: Schema.Unknown,
-  },
-).pipe(Category.withServerError) {}
+/** Unknown Hostinger error -- returned when nothing else matches the failure. */
+export class UnknownHostingerError
+  extends /*@__PURE__*/ Schema.TaggedError<UnknownHostingerError>()(
+    "UnknownHostingerError",
+    UnknownErrorFields,
+  ) {}
 
 /** Schema parse error wrapper. */
-export class HostingerParseError extends Schema.TaggedError<HostingerParseError>()(
-  "HostingerParseError",
-  {
+export class HostingerParseError
+  extends /*@__PURE__*/ Schema.TaggedError<HostingerParseError>()("HostingerParseError", {
     body: Schema.Unknown,
     cause: Schema.Unknown,
-  },
-).pipe(Category.withParseError) {}
+  }).pipe(Category.withParseError) {}
+
+/**
+ * The errors declared on the Hostinger service: any operation can return them,
+ * and every generated operation lists them as its `serviceErrors`. Today that
+ * is each of core's status classes (401, 403, 404, 429, the 5xx ...).
+ */
+export const HostingerServiceErrors = API_ERRORS;
+export type HostingerServiceError = InstanceType<(typeof HostingerServiceErrors)[number]>;

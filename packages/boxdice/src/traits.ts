@@ -1,10 +1,10 @@
 /**
- * Box+Dice SDK trait surface — hand-written.
+ * Box+Dice SDK trait surface -- hand-written.
  *
  * Re-exports the generic protocol traits from core so generated operations
  * import everything from one place. Box+Dice has no response envelope to
- * unwrap — `{ data, paging }` IS the payload, and `paging` is load-bearing for
- * traversal — so nothing Box+Dice-specific appears here.
+ * unwrap -- `{ data, paging }` IS the payload, and `paging` is load-bearing for
+ * traversal -- so nothing Box+Dice-specific appears here.
  */
 export {
   Body,

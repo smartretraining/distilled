@@ -1,8 +1,6 @@
-import { operationConst, suspendConst, suspendRef, PURE } from "@distilled.cloud/core/codegen/emit";
-import { errorCategories, type SdkSpec } from "@distilled.cloud/core/codegen/generator";
 /**
  * AWS provider spec for the shared smithy→SDK compiler
- * (`@distilled.cloud/core/codegen/generator`).
+ * (`@distilled.cloud/dev/codegen/generator`).
  *
  * The driver owns the pipeline: operation discovery, Unit-I/O synthesis,
  * reachability (plus this spec's `extraRoots` for error-member deps),
@@ -12,17 +10,16 @@ import { errorCategories, type SdkSpec } from "@distilled.cloud/core/codegen/gen
  *
  * - `shapeOverride` owns every shape kind: newtypes (string/number/boolean/
  *   blob/timestamp/document aliases incl. sensitive wrappers and the
- *   reservedNewtypeNames suppression), enums (with spec-patch overrides),
+ *   reservedNewtypeNames suppression), enums,
  *   intEnums (S.Literals), sparse lists/maps, enum-key maps, structural
  *   unions incl. event streams, and structures (timestamp formats, streaming
  *   members, encodeKeys for jsonName, soft-required output intersections,
  *   operation-level annotations, Tarjan-driven typed suspend thunks).
  * - `errors.override` owns error classes: category decorators from HTTP
- *   status + name heuristics, T.AwsQueryError/T.Retryable/T.HttpError/
- *   T.SyntheticError annotations, and ErrorMemberPatch merges. Patched and
- *   synthetic errors from spec patches are materialized into the model as
- *   `aws.patched#`/`aws.synthetic#` shapes before generation so the driver's
- *   error collection sees them.
+ *   status, `distilled.errors#categories` and name heuristics, and
+ *   T.AwsQueryError/T.Retryable/T.HttpError/T.SyntheticError annotations.
+ *   Errors the model leaves out come from `patches/<sdkId>/`, applied by
+ *   convert like every other package's patches.
  * - `operation` owns op consts: the `& { pages; items }` paginated typing
  *   with item-type resolution, per-op derived request schemas for shared
  *   inputs with conflicting @http traits, `operationName`/
@@ -30,15 +27,105 @@ import { errorCategories, type SdkSpec } from "@distilled.cloud/core/codegen/gen
  * - `header`/`postProcess` own the service consts (svc/auth/proto/ver/ns/
  *   rules via compile-rules) and conditional-import placeholder pruning.
  */
-import { cyclicShapeIds } from "@distilled.cloud/core/codegen/graph";
-import { mergePaginated } from "@distilled.cloud/core/codegen/pagination";
-import { generateRuleSetCode, type RuleSetObject } from "./compile-rules.ts";
-import type { SmithyModel, ServiceShape } from "./model-schema.ts";
-import type { ServiceSpec, SyntheticError } from "./spec-schema.ts";
 
-/** Internal traits carried by materialized (patch-born) error shapes. */
+import { operationConst, suspendConst, suspendRef, PURE } from "@distilled.cloud/dev/codegen/emit";
+import { errorCategories, type SdkSpec } from "@distilled.cloud/dev/codegen/generator";
+import { cyclicShapeIds } from "@distilled.cloud/dev/codegen/graph";
+import { q } from "@distilled.cloud/dev/codegen/naming";
+import {
+  assertPaginationFields,
+  defaultStrategyFields,
+  mergePaginated,
+} from "@distilled.cloud/dev/codegen/pagination";
+import { endpointTemplate, generateRuleSetCode, type RuleSetObject } from "./compile-rules.ts";
+import type { SmithyModel, ServiceShape } from "./model-schema.ts";
+
+/**
+ * Traits for errors a patch adds (`patches/<sdkId>/_errors.json`):
+ *
+ * - `aws.codegen#errorTag`: the wire code when it isn't a valid shape name
+ *   (EC2's `InvalidVpcID.NotFound` is the shape `InvalidVpcIDNotFound`).
+ * - `aws.codegen#synthetic`: `{ from, message }` carves a typed error out
+ *   of the wire error `from` by message text (a string is an exact match,
+ *   `{ includes }` / `{ matches }` a substring / regular expression). The
+ *   runtime checks it before the plain wire-code lookup.
+ */
 const ERROR_TAG_TRAIT = "aws.codegen#errorTag";
 const SYNTHETIC_TRAIT = "aws.codegen#synthetic";
+
+type MessageMatcher = string | { readonly includes?: string; readonly matches?: string };
+
+// =============================================================================
+// Emitting model values
+// =============================================================================
+
+// Every value read from a model or a patch reaches the generated source
+// through one of these: strings as JSON string literals, numbers only when
+// they are finite numbers, names only when they are plain identifiers.
+// `scripts/generate.ts` refuses to run if this file or compile-rules.ts
+// quotes an interpolation by hand.
+
+/** A model string as a TS string literal. */
+const lit = (value: unknown): string => {
+  if (typeof value !== "string") {
+    throw new Error(`expected a string in the model, got ${JSON.stringify(value)}`);
+  }
+  return q(value);
+};
+
+/** A model number as a TS numeric literal. */
+const num = (value: unknown): string => {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(`expected a number in the model, got ${JSON.stringify(value)}`);
+  }
+  return String(value);
+};
+
+const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** Throw unless `name`, read from a model, is a plain identifier. */
+export const assertIdentifier = (name: string, where: string): void => {
+  if (!IDENTIFIER.test(name)) {
+    throw new Error(`${where}: ${JSON.stringify(name)} is not a valid identifier`);
+  }
+};
+
+/** Throw unless `name`, taken from a model, is safe as an output file name. */
+export const assertModuleName = (name: string): string => {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
+    throw new Error(`${JSON.stringify(name)} is not a valid module name`);
+  }
+  return name;
+};
+
+/** `SimpleDB` → `simpledb`, `API Gateway` → `api-gateway`: the service's file name. */
+export const moduleName = (sdkId: string): string =>
+  assertModuleName(sdkId.toLowerCase().replaceAll(" ", "-"));
+
+/**
+ * Shape names, member names and the shapes they target become TS
+ * identifiers and object keys as they are. Smithy allows only identifiers
+ * there, but nothing checks a model or a patch against that grammar.
+ */
+export const assertIdentifiers = (model: SmithyModel): void => {
+  const check = assertIdentifier;
+  const checkTarget = (ref: { target?: unknown } | undefined, where: string) => {
+    if (ref?.target === undefined) return;
+    if (typeof ref.target !== "string") throw new Error(`${where}: target is not a string`);
+    check(ref.target.split("#")[1] ?? "", where);
+  };
+  for (const [id, shape] of Object.entries(model.shapes as Record<string, any>)) {
+    check(id.split("#")[1] ?? "", "shape id");
+    for (const [memberName, member] of Object.entries<any>(shape.members ?? {})) {
+      check(memberName, `member of ${id}`);
+      checkTarget(member, `${id}$${memberName}`);
+    }
+    for (const key of ["member", "key", "value", "input", "output"]) {
+      checkTarget(shape[key], `${id} ${key}`);
+    }
+    for (const error of shape.errors ?? []) checkTarget(error, `${id} errors`);
+  }
+};
 
 // =============================================================================
 // Naming
@@ -59,11 +146,6 @@ export function formatName(shapeId: string, lowercase = false): string {
   return name;
 }
 
-/** Remove dots from error names ("InvalidVpcID.NotFound" → "InvalidVpcIDNotFound"). */
-function sanitizeErrorName(name: string): string {
-  return name.replace(/\./g, "");
-}
-
 /**
  * Drop shapes whose namespace is not the service's (leftovers from an
  * internal service that shares the file). Mutates `model.shapes`.
@@ -80,226 +162,9 @@ export const dropForeignNamespaceShapes = (model: SmithyModel): number => {
   return foreign.length;
 };
 
-const primitiveTarget = (type: string): string => {
-  if (type === "boolean") return "smithy.api#Boolean";
-  if (type === "number") return "smithy.api#Integer";
-  return "smithy.api#String";
-};
-
 /**
- * Apply `patches/{sdkId}.json` to a Smithy model (unions, extra/synthetic
- * errors, structure/enum/error-member overrides, httpError status). Mutates
- * in place so `.generated-specs` is original + patches. Idempotent.
- */
-export const applyAwsSpecPatches = (
-  model: SmithyModel,
-  serviceSpec: ServiceSpec,
-  patchFileBase: string,
-): void => {
-  const shapes = model.shapes as Record<string, any>;
-  const errorShapeIds = collectErrorShapeIds(model);
-
-  if (serviceSpec.errorHttpStatus) {
-    for (const [errorName, status] of Object.entries(serviceSpec.errorHttpStatus)) {
-      const entry = [...errorShapeIds.entries()].find(
-        ([shapeId]) => shapeId.split("#")[1] === errorName,
-      );
-      if (entry === undefined) {
-        throw new Error(
-          `patches/${patchFileBase}.json errorHttpStatus patches error "${errorName}" which is not declared by any operation in the model`,
-        );
-      }
-      const errShape = shapes[entry[0]];
-      errShape.traits = {
-        ...errShape.traits,
-        "smithy.api#httpError": status,
-      };
-    }
-  }
-
-  if (serviceSpec.unions) {
-    for (const [unionName, override] of Object.entries(serviceSpec.unions)) {
-      const shapeEntry = Object.entries(shapes).find(
-        ([id, shape]) => id.split("#")[1] === unionName && shape.type === "union",
-      );
-      if (shapeEntry === undefined) {
-        throw new Error(
-          `patches/${patchFileBase}.json patches union "${unionName}" which does not exist in the model`,
-        );
-      }
-      const members = shapeEntry[1].members as Record<string, { target: string }>;
-      for (const [memberName, target] of Object.entries(override.add)) {
-        members[memberName] ??= { target };
-      }
-    }
-  }
-
-  if (serviceSpec.structures) {
-    for (const [structName, override] of Object.entries(serviceSpec.structures)) {
-      const shape = Object.entries(shapes).find(
-        ([id, s]) => id.split("#")[1] === structName && s.type === "structure",
-      )?.[1];
-      if (shape === undefined) continue;
-      for (const [memberName, memberOverride] of Object.entries(override.members)) {
-        const member = shape.members?.[memberName];
-        if (member === undefined) continue;
-        member.traits = { ...member.traits };
-        if (memberOverride.optional === true) {
-          delete member.traits["smithy.api#required"];
-        } else if (memberOverride.optional === false) {
-          member.traits["smithy.api#required"] = {};
-        }
-        if (memberOverride.sensitive) {
-          const target = shapes[member.target];
-          const listTarget = target?.type === "list" ? shapes[target.member?.target] : undefined;
-          const isString = (t: any, id: string) =>
-            id === "smithy.api#String" || t?.type === "string";
-          if (
-            !isString(target, member.target) &&
-            !(listTarget !== undefined && isString(listTarget, target.member.target))
-          ) {
-            throw new Error(
-              `patches/${patchFileBase}.json sensitive override on ${structName}.${memberName} requires a plain string or list-of-string member`,
-            );
-          }
-          member.traits["smithy.api#sensitive"] = {};
-        }
-      }
-    }
-  }
-
-  if (serviceSpec.enums) {
-    for (const [enumName, override] of Object.entries(serviceSpec.enums)) {
-      const shapeEntry = Object.entries(shapes).find(
-        ([id, s]) => id.split("#")[1] === enumName && (s.type === "enum" || s.type === "intEnum"),
-      );
-      if (shapeEntry === undefined) continue;
-      const shape = shapeEntry[1];
-      const values = override.replace ?? [
-        ...Object.values((shape.members ?? {}) as Record<string, { traits?: any }>).map(
-          (m) => m.traits?.["smithy.api#enumValue"],
-        ),
-        ...(override.add ?? []),
-      ];
-      const members: Record<string, any> = {};
-      const seen = new Set<string>();
-      for (const value of values) {
-        const literal = String(value);
-        if (seen.has(literal)) continue;
-        seen.add(literal);
-        let key = literal.replace(/[^A-Za-z0-9_]/g, "_") || "VALUE";
-        while (members[key] !== undefined) key = `${key}_`;
-        members[key] = {
-          target: "smithy.api#Unit",
-          traits: { "smithy.api#enumValue": value },
-        };
-      }
-      shape.members = members;
-    }
-  }
-
-  const errorLocalToId = new Map<string, string>();
-  for (const id of collectErrorShapeIds(model).keys()) {
-    const localName = id.split("#")[1] ?? id;
-    if (!errorLocalToId.has(localName)) errorLocalToId.set(localName, id);
-  }
-
-  const opShapeByExportName = new Map<string, any>();
-  for (const [id, shape] of Object.entries(shapes)) {
-    if (shape.type === "operation") {
-      opShapeByExportName.set(formatName(id, true), shape);
-    }
-  }
-
-  const orphanedPatchOperations = Object.keys(serviceSpec.operations ?? {}).filter(
-    (name) => !opShapeByExportName.has(name),
-  );
-  if (orphanedPatchOperations.length > 0) {
-    throw new Error(
-      `patches/${patchFileBase}.json patches unknown operation(s): ${orphanedPatchOperations.join(", ")}`,
-    );
-  }
-
-  const materializePatchedError = (errorName: string): string => {
-    const sanitized = sanitizeErrorName(errorName);
-    const existing = errorLocalToId.get(sanitized);
-    if (existing) return existing;
-    const id = `aws.patched#${sanitized}`;
-    shapes[id] = {
-      type: "structure",
-      members: {},
-      traits: sanitized !== errorName ? { [ERROR_TAG_TRAIT]: errorName } : {},
-    };
-    errorLocalToId.set(sanitized, id);
-    return id;
-  };
-
-  const materializeSyntheticError = (synthetic: SyntheticError): string => {
-    const sanitized = sanitizeErrorName(synthetic.name);
-    const existing = errorLocalToId.get(sanitized);
-    if (existing) return existing;
-    const baseId = errorLocalToId.get(sanitizeErrorName(synthetic.from));
-    const baseMembers = baseId ? (shapes[baseId].members ?? {}) : {};
-    const id = `aws.synthetic#${sanitized}`;
-    shapes[id] = {
-      type: "structure",
-      members: { ...baseMembers },
-      traits: {
-        [SYNTHETIC_TRAIT]: { from: synthetic.from, message: synthetic.message },
-      },
-    };
-    errorLocalToId.set(sanitized, id);
-    return id;
-  };
-
-  for (const [opKey, patch] of Object.entries(serviceSpec.operations ?? {})) {
-    const opShape = opShapeByExportName.get(opKey)!;
-    const additions = [
-      ...(patch.errors ?? []).map(materializePatchedError),
-      ...(patch.syntheticErrors ?? []).map(materializeSyntheticError),
-    ];
-    if (additions.length) {
-      const existingTargets = new Set(
-        ((opShape.errors ?? []) as Array<{ target: string }>).map((e) => e.target),
-      );
-      opShape.errors = [
-        ...(opShape.errors ?? []),
-        ...additions.filter((t) => !existingTargets.has(t)).map((target) => ({ target })),
-      ];
-    }
-  }
-
-  // After the operation patches so members can land on patch-born
-  // (`aws.patched#…`) error shapes too.
-  if (serviceSpec.errors) {
-    for (const [errorName, members] of Object.entries(serviceSpec.errors)) {
-      const shape = Object.entries(shapes).find(
-        ([id, s]) => id.split("#")[1] === errorName && s.type === "structure",
-      )?.[1];
-      if (shape === undefined) continue;
-      shape.members = { ...shape.members };
-      for (const [memberName, patch] of Object.entries(members)) {
-        const traits: Record<string, unknown> = {};
-        if (patch.optional !== false) {
-          /* optional: no required trait */
-        } else {
-          traits["smithy.api#required"] = {};
-        }
-        if (patch.httpHeader) {
-          traits["smithy.api#httpHeader"] = patch.httpHeader;
-        }
-        shape.members[memberName] = {
-          target: primitiveTarget(patch.type),
-          ...(Object.keys(traits).length ? { traits } : {}),
-        };
-      }
-    }
-  }
-};
-
-/**
- * Discriminated union variant with `?: never` props for easier narrowing:
- * `{ S: string; N?: never; B?: never }` instead of just `{ S: string }`.
+ * Discriminated union variant with `?: undefined` props for easier narrowing:
+ * `{ S: string; N?: undefined; B?: undefined }` instead of just `{ S: string }`.
  */
 function generateUnionVariant(
   allMemberNames: string[],
@@ -307,7 +172,7 @@ function generateUnionVariant(
   activeMemberType: string,
 ): string {
   const props = allMemberNames.map((name) =>
-    name === activeMemberName ? `${name}: ${activeMemberType}` : `${name}?: never`,
+    name === activeMemberName ? `${name}: ${activeMemberType}` : `${name}?: undefined`,
   );
   return `{ ${props.join("; ")} }`;
 }
@@ -413,6 +278,16 @@ const reservedNewtypeNames = new Set([
 
 type SmithyTraits = Record<string, unknown> | undefined;
 
+interface XmlNamespaceTrait {
+  readonly uri: string;
+  readonly prefix?: string;
+}
+
+const xmlNamespaceAnnotation = (ns: XmlNamespaceTrait): string =>
+  ns.prefix === undefined
+    ? `T.XmlNamespace(${lit(ns.uri)})`
+    : `T.XmlNamespace(${lit(ns.uri)}, ${lit(ns.prefix)})`;
+
 /**
  * Collect serialization-relevant trait annotations from a Smithy traits
  * object (structure members, list members, map key/value). `memberName` is
@@ -425,38 +300,44 @@ function collectSerializationTraits(traits: SmithyTraits, memberName?: string): 
   const pipes: string[] = [];
 
   if (traits["smithy.api#httpHeader"] != null) {
-    pipes.push(`T.HttpHeader("${traits["smithy.api#httpHeader"]}")`);
+    pipes.push(`T.HttpHeader(${lit(traits["smithy.api#httpHeader"])})`);
   }
   if (traits["smithy.api#httpPayload"] != null) {
     pipes.push(`T.HttpPayload()`);
   }
   if (traits["smithy.api#httpLabel"] != null) {
     if (memberName) {
-      pipes.push(`T.HttpLabel("${memberName}")`);
+      pipes.push(`T.HttpLabel(${lit(memberName)})`);
     } else {
       pipes.push(`T.HttpLabel()`);
     }
   }
   if (traits["smithy.api#httpQuery"] != null) {
-    pipes.push(`T.HttpQuery("${traits["smithy.api#httpQuery"]}")`);
+    pipes.push(`T.HttpQuery(${lit(traits["smithy.api#httpQuery"])})`);
   }
   if (traits["smithy.api#httpQueryParams"] != null) {
     pipes.push(`T.HttpQueryParams()`);
   }
   if (traits["smithy.api#httpPrefixHeaders"] != null) {
-    pipes.push(`T.HttpPrefixHeaders("${traits["smithy.api#httpPrefixHeaders"]}")`);
+    pipes.push(`T.HttpPrefixHeaders(${lit(traits["smithy.api#httpPrefixHeaders"])})`);
   }
   if (traits["smithy.api#httpResponseCode"] != null) {
     pipes.push(`T.HttpResponseCode()`);
   }
+  if (traits["smithy.api#mediaType"] != null) {
+    pipes.push(`T.MediaType(${lit(traits["smithy.api#mediaType"])})`);
+  }
   if (traits["smithy.api#xmlName"] != null) {
-    pipes.push(`T.XmlName("${traits["smithy.api#xmlName"]}")`);
+    pipes.push(`T.XmlName(${lit(traits["smithy.api#xmlName"])})`);
   }
   if (traits["smithy.api#xmlFlattened"] != null) {
     pipes.push(`T.XmlFlattened()`);
   }
   if (traits["smithy.api#xmlAttribute"] != null) {
     pipes.push(`T.XmlAttribute()`);
+  }
+  if (traits["smithy.api#xmlNamespace"] != null) {
+    pipes.push(xmlNamespaceAnnotation(traits["smithy.api#xmlNamespace"] as XmlNamespaceTrait));
   }
   // smithy.api#jsonName - handled at struct level via S.encodeKeys, not per-field
   // smithy.api#timestampFormat - applied to the inner schema, not as a pipe
@@ -467,13 +348,13 @@ function collectSerializationTraits(traits: SmithyTraits, memberName?: string): 
     const contextParam = traits["smithy.rules#contextParam"] as {
       name: string;
     };
-    pipes.push(`T.ContextParam("${contextParam.name}")`);
+    pipes.push(`T.ContextParam(${lit(contextParam.name)})`);
   }
   if (traits["smithy.api#hostLabel"] != null) {
     pipes.push(`T.HostLabel()`);
   }
   if (traits["aws.protocols#ec2QueryName"] != null) {
-    pipes.push(`T.Ec2QueryName("${traits["aws.protocols#ec2QueryName"]}")`);
+    pipes.push(`T.Ec2QueryName(${lit(traits["aws.protocols#ec2QueryName"])})`);
   }
   if (traits["smithy.api#eventPayload"] != null) {
     pipes.push(`T.EventPayload()`);
@@ -500,7 +381,7 @@ function applyTraitsToSchema(
   if (pipes.length > 0) {
     let result = `${schema}.pipe(${pipes.join(", ")})`;
     if (identifier) {
-      result = `${result}.annotate({ identifier: "${identifier}" })`;
+      result = `${result}.annotate({ identifier: ${lit(identifier)} })`;
     }
     return result;
   }
@@ -554,6 +435,44 @@ function inferCategoriesFromName(errorName: string): string[] {
   return categories;
 }
 
+/**
+ * Error codes the AWS SDKs retry whatever the model says (botocore
+ * `retries/standard.py`, the same lists as Retry Behavior 2.1). Marking
+ * them here makes them explicit: a status alone retries nothing.
+ */
+const AWS_THROTTLING_CODES = new Set([
+  "Throttling",
+  "ThrottlingException",
+  "ThrottledException",
+  "RequestThrottledException",
+  "TooManyRequestsException",
+  "ProvisionedThroughputExceededException",
+  "TransactionInProgressException",
+  "RequestLimitExceeded",
+  "BandwidthLimitExceeded",
+  "LimitExceededException",
+  "RequestThrottled",
+  "SlowDown",
+  "PriorRequestNotComplete",
+  "EC2ThrottledException",
+]);
+const AWS_TRANSIENT_CODES = new Set([
+  "RequestTimeout",
+  "RequestTimeoutException",
+  "PriorRequestNotComplete",
+]);
+
+/** The statuses the AWS SDKs retry whatever the error code. */
+const AWS_TRANSIENT_STATUSES = new Set([500, 502, 503, 504]);
+
+/** Retry categories AWS's own rules give an error code and its HTTP status. */
+export const awsRetryCategories = (code: string, status: number | undefined): string[] =>
+  AWS_THROTTLING_CODES.has(code)
+    ? ["ThrottlingError", "RetryableError"]
+    : AWS_TRANSIENT_CODES.has(code) || (status !== undefined && AWS_TRANSIENT_STATUSES.has(status))
+      ? ["RetryableError"]
+      : [];
+
 // =============================================================================
 // Model collections (sync passes over the loaded model)
 // =============================================================================
@@ -605,6 +524,11 @@ interface OperationInputTraits {
     responseAlgorithms?: string[];
   };
   staticContextParams?: Record<string, { value: unknown }>;
+  requestCompression?: { encodings: string[] };
+  /** The operation's input is `smithy.api#Unit` (rpcv2Cbor sends no body). */
+  unitInput?: boolean;
+  /** `smithy.api#auth` is an empty list: the operation is sent without a signature. */
+  noAuth?: true;
 }
 
 /**
@@ -636,9 +560,15 @@ function collectOperationInputTraits(model: SmithyModel): {
         method: "POST",
         uri: "/",
       };
-      const httpChecksumTrait = shape.traits?.["aws.protocols#httpChecksum"] as
-        | OperationInputTraits["httpChecksum"]
-        | undefined;
+      // `@httpChecksumRequired` asks for the checksum `httpChecksum` sends
+      // when one is required: Content-MD5 of a buffered body.
+      const httpChecksumTrait =
+        (shape.traits?.["aws.protocols#httpChecksum"] as
+          | OperationInputTraits["httpChecksum"]
+          | undefined) ??
+        (shape.traits?.["smithy.api#httpChecksumRequired"] != null
+          ? { requestChecksumRequired: true }
+          : undefined);
       const staticContextParamsTrait = shape.traits?.["smithy.rules#staticContextParams"] as
         | Record<string, { value: unknown }>
         | undefined;
@@ -648,6 +578,13 @@ function collectOperationInputTraits(model: SmithyModel): {
         uri: httpTrait.uri ?? "/",
         httpChecksum: httpChecksumTrait,
         staticContextParams: staticContextParamsTrait,
+        requestCompression: shape.traits?.["smithy.api#requestCompression"] as
+          | OperationInputTraits["requestCompression"]
+          | undefined,
+        noAuth:
+          (shape.traits?.["smithy.api#auth"] as unknown[] | undefined)?.length === 0
+            ? true
+            : undefined,
       };
 
       // Operations with `smithy.api#Unit` inputs get a synthesized
@@ -658,7 +595,7 @@ function collectOperationInputTraits(model: SmithyModel): {
       // GetIndex returned AccessDeniedException because it was posted to
       // "/" instead of "/GetIndex").
       if (shape.input.target === "smithy.api#Unit") {
-        inputTraits.set(`${shapeId.split("#")[1]}Request`, traits);
+        inputTraits.set(`${shapeId.split("#")[1]}Request`, { ...traits, unitInput: true });
         continue;
       }
       const inputName = formatName(shape.input.target);
@@ -718,6 +655,26 @@ function collectOperationOutputTraits(model: SmithyModel): Map<string, Operation
   return outputTraits;
 }
 
+/** The wire protocols the runtime implements, by service trait, and their annotation. */
+const PROTOCOL_ANNOTATIONS = {
+  "aws.protocols#restXml": "T.AwsProtocolsRestXml()",
+  "aws.protocols#restJson1": "T.AwsProtocolsRestJson1()",
+  "aws.protocols#awsJson1_0": "T.AwsProtocolsAwsJson1_0()",
+  "aws.protocols#awsJson1_1": "T.AwsProtocolsAwsJson1_1()",
+  "aws.protocols#awsQuery": "T.AwsProtocolsAwsQuery()",
+  "aws.protocols#ec2Query": "T.AwsProtocolsEc2Query()",
+  "smithy.protocols#rpcv2Cbor": "T.SmithyProtocolsRpcv2Cbor()",
+} as const;
+
+/**
+ * The service's wire protocol, if the runtime implements one. Other
+ * `aws.protocols#` traits (`awsQueryCompatible`, ...) are not wire protocols.
+ */
+export const supportedProtocol = (serviceTraits: Record<string, unknown> | undefined) =>
+  Object.keys(serviceTraits ?? {}).find(
+    (key): key is keyof typeof PROTOCOL_ANNOTATIONS => key in PROTOCOL_ANNOTATIONS,
+  );
+
 /** Event-stream (streaming union) shape ids used as operation INPUT members. */
 function collectInputEventStreamShapeIds(model: SmithyModel): Set<string> {
   const inputEventStreams = new Set<string>();
@@ -737,6 +694,25 @@ function collectInputEventStreamShapeIds(model: SmithyModel): Set<string> {
   }
 
   return inputEventStreams;
+}
+
+/** Non-streaming union shape ids a member binds as its `@httpPayload`. */
+function collectPayloadUnionShapeIds(model: SmithyModel): Set<string> {
+  const ids = new Set<string>();
+  for (const shape of Object.values(model.shapes)) {
+    if (shape.type !== "structure" || !shape.members) continue;
+    for (const member of Object.values(shape.members)) {
+      const target = model.shapes[member.target];
+      if (
+        member.traits?.["smithy.api#httpPayload"] != null &&
+        target?.type === "union" &&
+        target.traits?.["smithy.api#streaming"] == null
+      ) {
+        ids.add(member.target);
+      }
+    }
+  }
+  return ids;
 }
 
 /** Shape ids carrying the @sensitive trait. */
@@ -1039,22 +1015,25 @@ const smithyPrimitiveToTs: Record<string, string> = {
 
 /**
  * Build the AWS SdkSpec for one loaded model. The model is
- * `.generated-specs/<sdkId>.json` — already patched by scripts/convert.ts
- * (`applyAwsSpecPatches`), so every override is a trait or shape here.
- * `serviceSpec` is only consulted for `errorCategories`, which is an
- * emit-time classification rather than a model fact.
+ * `.generated-specs/<sdkId>.json`, already patched by scripts/convert.ts,
+ * so every override is a trait or shape here.
  */
-export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec => {
+export const awsSpec = (model: SmithyModel): SdkSpec => {
+  assertIdentifiers(model);
   const shapes = model.shapes as Record<string, any>;
 
   // --- Service-level facts ---------------------------------------------------
   const serviceEntry = Object.entries(shapes).find(([, s]) => s.type === "service");
   if (!serviceEntry) throw new Error("service shape not found");
   const [serviceShapeId, serviceShape] = serviceEntry as [string, any];
-  const protocol: string | undefined = Object.keys(serviceShape.traits ?? {}).find((key) =>
-    key.startsWith("aws.protocols#"),
-  );
-  if (protocol == null) throw new Error("protocol not found");
+  const protocol = supportedProtocol(serviceShape.traits);
+  if (protocol == null) {
+    throw new Error(
+      `${serviceShapeId}: no supported protocol in ${JSON.stringify(
+        Object.keys(serviceShape.traits ?? {}).filter((k) => k.includes("protocols#")),
+      )}`,
+    );
+  }
 
   const serviceShapeName = serviceShapeId.split("#")[1] ?? "";
   const sdkId: string = serviceShape.traits["aws.api#service"].sdkId;
@@ -1081,6 +1060,24 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
     protocol === "aws.protocols#awsJson1_1";
   const isQueryProtocol =
     protocol === "aws.protocols#awsQuery" || protocol === "aws.protocols#ec2Query";
+  // rpcv2Cbor writes every timestamp as CBOR tag 1 (epoch seconds) and
+  // ignores `timestampFormat` and the HTTP binding traits.
+  const isCborProtocol = protocol === "smithy.protocols#rpcv2Cbor";
+  if (isCborProtocol) {
+    // The rpcv2Cbor runtime reads whole CBOR bodies; it has no event streams
+    // or streaming blobs yet.
+    const streaming = Object.entries(shapes).find(
+      ([, s]) => s.traits?.["smithy.api#streaming"] != null,
+    );
+    if (streaming) {
+      throw new Error(
+        `${serviceShapeId}: rpcv2Cbor streaming shape ${streaming[0]} is not supported yet`,
+      );
+    }
+  }
+  // `@jsonName` renames a member on the wire only in restJson1; awsJson
+  // ignores it (https://smithy.io/2.0/aws/protocols/aws-json-1_1-protocol.html).
+  const honorsJsonName = protocol === "aws.protocols#restJson1";
 
   // --- Global collections (same order as the pre-port generator) ------------
   // Cycle analysis over TS-facing names (Tarjan, shared with the other SDK
@@ -1140,12 +1137,41 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
   // Import refs aliased only where a generated schema name conflicts.
   const credsRef = allSchemaNames.has("Credentials") ? "Creds" : "Credentials";
   const commonErrorsRef = allSchemaNames.has("CommonErrors") ? "CommonErr" : "CommonErrors";
+  const serviceErrorsRef = allSchemaNames.has("AwsServiceErrors")
+    ? "AwsSvcErrors"
+    : "AwsServiceErrors";
+
+  // The errors the service shape declares: any of its operations can return
+  // them. `inheritServiceErrors` has copied them into each operation's list,
+  // which is what the per-operation error type is written from. At runtime
+  // they are the service's: every operation's `serviceErrors` is the list
+  // every AWS service has, then these, and its own `errors` leaves them out.
+  const serviceErrorNames = [
+    ...new Set<string>(
+      ((serviceShape.errors ?? []) as Array<{ target: string }>).map((e) => formatName(e.target)),
+    ),
+  ];
+  const serviceErrors =
+    serviceErrorNames.length === 0
+      ? serviceErrorsRef
+      : `awsServiceErrorsWith(${serviceErrorNames.join(", ")})`;
+  const serviceErrorsImport =
+    serviceErrorNames.length > 0
+      ? 'import { awsServiceErrorsWith } from "../errors.ts";'
+      : serviceErrorsRef === "AwsSvcErrors"
+        ? 'import { AwsServiceErrors as AwsSvcErrors } from "../errors.ts";'
+        : 'import { AwsServiceErrors } from "../errors.ts";';
+  const regionInputRef = allSchemaNames.has("RegionInput") ? "CallRegion" : "RegionInput";
 
   const errorShapeIds = collectErrorShapeIds(model);
 
   const { operationInputTraits, operationInputTraitOverrides } = collectOperationInputTraits(model);
   const operationOutputTraits = collectOperationOutputTraits(model);
   const inputEventStreamShapeIds = collectInputEventStreamShapeIds(model);
+  // restXml names a payload's root element after its shape: a union payload
+  // needs its name, as a structure has.
+  const payloadUnionShapeIds =
+    protocol === "aws.protocols#restXml" ? collectPayloadUnionShapeIds(model) : new Set<string>();
   const sensitiveShapeIds = collectSensitiveShapeIds(model);
   const operationErrorTypeNames = collectOperationErrorTypeNames(model);
   const softRequiredMembers = collectSoftRequiredMembers(model);
@@ -1210,16 +1236,19 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
 
   /** Timestamp schema for the smithy.api#Timestamp prelude shape. */
   const preludeTimestampExpr = (): string =>
-    isJsonProtocol ? `S.Date.pipe(T.TimestampFormat("epoch-seconds"))` : "T.DateFromString";
+    isJsonProtocol || isCborProtocol
+      ? `S.Date.pipe(T.TimestampFormat("epoch-seconds"))`
+      : "T.DateFromString";
 
   /** Timestamp schema for a named timestamp shape (honors its format trait). */
   const namedTimestampExpr = (traits: SmithyTraits): string => {
+    if (isCborProtocol) return `S.Date.pipe(T.TimestampFormat("epoch-seconds"))`;
     const format = traits?.["smithy.api#timestampFormat"] as string | undefined;
     if (format) {
       if (format === "date-time") {
         return `T.DateFromString.pipe(T.TimestampFormat("date-time"))`;
       }
-      return `S.Date.pipe(T.TimestampFormat("${format}"))`;
+      return `S.Date.pipe(T.TimestampFormat(${lit(format)}))`;
     }
     if (isJsonProtocol) {
       return `S.Date.pipe(T.TimestampFormat("epoch-seconds"))`;
@@ -1395,19 +1424,26 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
         // Parenthesize union element types (e.g. sensitive members that
         // render as `string | redacted.Redacted<string>`) so the `[]`
         // suffix binds to the whole union, not just the last member.
-        const elementType = tsTypeOf(shape.member.target);
+        // A `@sparse` list holds null elements.
+        const elementType =
+          shape.traits?.["smithy.api#sparse"] != null
+            ? `${tsTypeOf(shape.member.target)} | null`
+            : tsTypeOf(shape.member.target);
         return elementType.includes("|") ? `(${elementType})[]` : `${elementType}[]`;
       }
       case "map": {
         // Include | undefined so users can pass objects with undefined
-        // values (dropped during serialization).
+        // values (dropped during serialization); a `@sparse` map holds nulls.
         const valueType = tsTypeOf(shape.value.target);
-        return `{ [key: string]: ${valueType} | undefined }`;
+        const sparse = shape.traits?.["smithy.api#sparse"] != null ? " | null" : "";
+        return `{ [key: string]: ${valueType}${sparse} | undefined }`;
       }
       case "union":
         return name;
       default:
-        throw new Error(`Cannot convert shape type "${shape.type}" to TypeScript type: ${target}`);
+        throw new Error(
+          `Cannot convert shape type ${JSON.stringify(shape.type)} to TypeScript type: ${target}`,
+        );
     }
   };
 
@@ -1450,7 +1486,9 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
 
     const hasHttpHeader = traits["smithy.api#httpHeader"] != null;
     const hasHttpPayload = traits["smithy.api#httpPayload"] != null;
-    const explicitFormat = traits["smithy.api#timestampFormat"] as string | undefined;
+    const explicitFormat = isCborProtocol
+      ? undefined
+      : (traits["smithy.api#timestampFormat"] as string | undefined);
 
     const memberTargetShape = shapes[member.target];
     const isBlob = memberTargetShape?.type === "blob";
@@ -1490,23 +1528,58 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
       tsType = tsTypeAt(member.target, ownerName);
     }
 
-    // Timestamp members: HTTP header bindings default to http-date; an
-    // explicit member-level format overrides the target's.
+    // Timestamp members: the protocol's body format is the default only in
+    // the body. Header bindings default to http-date, and label and query
+    // bindings to date-time, unless the member or its target shape names a
+    // format; an explicit member-level format overrides the target's.
     const isTimestampSchema =
       schema.includes("S.Date") ||
       schema.includes("DateFromString") ||
       schema.includes("TimestampFormat") ||
       member.target === "smithy.api#Timestamp";
-    if (isTimestampSchema && hasHttpHeader && !explicitFormat) {
-      schema = `S.Date.pipe(T.TimestampFormat("http-date"))`;
+    const bindingFormat = isCborProtocol
+      ? undefined
+      : hasHttpHeader
+        ? "http-date"
+        : traits["smithy.api#httpLabel"] != null || traits["smithy.api#httpQuery"] != null
+          ? "date-time"
+          : undefined;
+    const timestampExpr = (format: string) =>
+      format === "date-time"
+        ? `T.DateFromString.pipe(T.TimestampFormat("date-time"))`
+        : `S.Date.pipe(T.TimestampFormat(${lit(format)}))`;
+    const targetFormat = memberTargetShape?.traits?.["smithy.api#timestampFormat"];
+    if (isTimestampSchema && explicitFormat) {
+      schema = timestampExpr(explicitFormat);
       tsType = "Date";
-    } else if (isTimestampSchema && explicitFormat) {
-      if (explicitFormat === "date-time") {
-        schema = `T.DateFromString.pipe(T.TimestampFormat("date-time"))`;
-      } else {
-        schema = `S.Date.pipe(T.TimestampFormat("${explicitFormat}"))`;
-      }
+    } else if (
+      isTimestampSchema &&
+      bindingFormat &&
+      targetFormat === undefined &&
+      // The XML protocols' default is already ISO 8601.
+      !(bindingFormat === "date-time" && schema === "T.DateFromString")
+    ) {
+      schema = timestampExpr(bindingFormat);
       tsType = "Date";
+    }
+
+    // A header or query list of timestamps: its timestamps take the
+    // binding's default too, unless the list member or its timestamp shape
+    // names a format.
+    const listMember =
+      bindingFormat !== undefined &&
+      (memberTargetShape?.type === "list" || memberTargetShape?.type === "set")
+        ? memberTargetShape.member
+        : undefined;
+    if (
+      listMember !== undefined &&
+      (listMember.target === "smithy.api#Timestamp" ||
+        shapes[listMember.target]?.type === "timestamp") &&
+      listMember.traits?.["smithy.api#timestampFormat"] === undefined &&
+      shapes[listMember.target]?.traits?.["smithy.api#timestampFormat"] === undefined
+    ) {
+      schema = `S.Array(${timestampExpr(bindingFormat!)})`;
+      tsType = "Date[]";
     }
 
     // Suspend references that would be TDZ reads at module eval: error
@@ -1523,9 +1596,8 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
       schema = suspendRef(schema, cyclicClasses.has(memberTargetName));
     }
 
-    // Member-level @sensitive (stamped by convert from patches/{sdkId}.json
-    // `structures.<name>.members.<member>.sensitive`; the published model
-    // only marks the target string shape). Swap the wire schema for
+    // Member-level @sensitive (a patch in patches/<sdkId>/shapes.json; the
+    // published model only marks the target string shape). Swap the wire schema for
     // SensitiveString so responses decode to Redacted and requests accept
     // raw or Redacted values.
     // Upstream models also put @sensitive on non-string members; those
@@ -1552,7 +1624,13 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
     const hasClientOptional = traits["smithy.api#clientOptional"] != null;
     const hasRequired = traits["smithy.api#required"] != null;
     const isSoftRequired = hasClientOptional && hasRequired;
-    const isOptional = hasClientOptional || !hasRequired;
+    // An operation input's idempotency token is optional even when the
+    // model requires it: core fills a missing one on every call (as the AWS
+    // SDK for JavaScript does).
+    const isOptional =
+      hasClientOptional ||
+      !hasRequired ||
+      (ctx.isOperationInput && traits["smithy.api#idempotencyToken"] != null);
     if (isOptional) {
       schema = `S.optional(${schema})`;
     }
@@ -1568,14 +1646,20 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
 
     // Serialization trait pipes; memberName lets httpLabel substitute the
     // right URI placeholder, identifier survives the .pipe() wrapper.
+    // A header or payload's @mediaType sits on its target shape.
+    const mediaType = memberTargetShape?.traits?.["smithy.api#mediaType"];
     schema = applyTraitsToSchema(
       schema,
-      traits,
+      mediaType !== undefined && (hasHttpHeader || hasHttpPayload)
+        ? { ...traits, "smithy.api#mediaType": mediaType }
+        : traits,
       memberName,
       allStructNames.has(memberTargetName) ? memberTargetName : undefined,
     );
 
-    const jsonName = traits["smithy.api#jsonName"] as string | undefined;
+    const jsonName = honorsJsonName
+      ? (traits["smithy.api#jsonName"] as string | undefined)
+      : undefined;
 
     return {
       name: memberName,
@@ -1592,14 +1676,14 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
   ): string => {
     const checksumParts: string[] = [];
     if (checksum.requestAlgorithmMember) {
-      checksumParts.push(`requestAlgorithmMember: "${checksum.requestAlgorithmMember}"`);
+      checksumParts.push(`requestAlgorithmMember: ${lit(checksum.requestAlgorithmMember)}`);
     }
     if (checksum.requestChecksumRequired) {
       checksumParts.push(`requestChecksumRequired: true`);
     }
     if (checksum.responseAlgorithms) {
       checksumParts.push(
-        `responseAlgorithms: [${checksum.responseAlgorithms.map((a) => `"${a}"`).join(", ")}]`,
+        `responseAlgorithms: [${checksum.responseAlgorithms.map(lit).join(", ")}]`,
       );
     }
     return `T.AwsProtocolsHttpChecksum({ ${checksumParts.join(", ")} })`;
@@ -1755,7 +1839,7 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
             (m) => m.traits["smithy.api#enumValue"] as string,
           );
           const union = enumValues.length
-            ? `${enumValues.map((v) => JSON.stringify(v)).join(" | ")} | (string & {})`
+            ? `${enumValues.map(lit).join(" | ")} | (string & {})`
             : "string";
           return [`export type ${name} = ${union};`, `export const ${name} = S.String;\n`];
         }
@@ -1767,7 +1851,7 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
             (m) => m.traits["smithy.api#enumValue"] as number,
           );
           const intUnion = enumValues.length
-            ? `${enumValues.join(" | ")} | (number & {})`
+            ? `${enumValues.map(num).join(" | ")} | (number & {})`
             : "number";
           return [`export type ${name} = ${intUnion};`, `export const ${name} = S.Number;`];
         }
@@ -1793,7 +1877,11 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
           );
 
           const sparsePipe = isSparse ? ".pipe(T.Sparse())" : "";
-          const memberTsType = tsTypeAt(def.member.target, name);
+          // A `@sparse` list holds null elements, sent and returned as null.
+          if (isSparse) innerType = `S.NullOr(${innerType})`;
+          const memberTsType = isSparse
+            ? `${tsTypeAt(def.member.target, name)} | null`
+            : tsTypeAt(def.member.target, name);
           const memberTsTypeForArray = memberTsType.includes("|")
             ? `(${memberTsType})`
             : memberTsType;
@@ -1855,13 +1943,17 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
           );
 
           const sparsePipe = isSparse ? ".pipe(T.Sparse())" : "";
-          const valueTsType = tsTypeAt(def.value.target, name);
+          // A `@sparse` map holds null values, sent and returned as null.
+          if (isSparse) wrappedValue = `S.NullOr(${wrappedValue})`;
+          const valueTsType = isSparse
+            ? `${tsTypeAt(def.value.target, name)} | null`
+            : tsTypeAt(def.value.target, name);
           // Value piped through S.optional so undefined values are accepted
           // (and dropped during serialization).
           const recordExpr = `S.Record(${wrappedKey}, ${wrappedValue}.pipe(S.optional))${sparsePipe}`;
           // Enum-key maps map over the (open) alias directly.
           const typeAlias = isKeyEnum
-            ? `export type ${name} = { [key in ${keyTargetName}]?: ${valueTsType} };`
+            ? `export type ${name} = { [key in ${keyTargetName}]?: ${valueTsType} | undefined };`
             : `export type ${name} = { [key: string]: ${valueTsType} | undefined };`;
           return [
             typeAlias,
@@ -1901,13 +1993,22 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
               allStructNames.has(memberTargetName) ? memberTargetName : undefined,
             );
             // Smithy unions are tagged: wrap in a struct keyed by member name
-            wrappedMembers.push(`S.Struct({ ${memberName}: ${wrapped} })`);
+            const jsonName = honorsJsonName
+              ? (member.traits?.["smithy.api#jsonName"] as string | undefined)
+              : undefined;
+            const encodeKeys =
+              jsonName && jsonName !== memberName
+                ? `.pipe(S.encodeKeys({ ${memberName}: ${lit(jsonName)} }))`
+                : "";
+            wrappedMembers.push(`S.Struct({ ${memberName}: ${wrapped} })${encodeKeys}`);
             variantTypes.push(
               generateUnionVariant(allMemberNames, memberName, tsTypeAt(member.target, name)),
             );
           }
           const typeAlias = `export type ${name} = ${variantTypes.join(" | ")};`;
-          const unionExpr = `S.Union([${wrappedMembers.join(", ")}])`;
+          const unionExpr = payloadUnionShapeIds.has(id)
+            ? `S.Union([${wrappedMembers.join(", ")}]).annotate({ identifier: ${lit(name)} })`
+            : `S.Union([${wrappedMembers.join(", ")}])`;
 
           if (isEventStream) {
             const wrapper = inputEventStreamShapeIds.has(id)
@@ -1960,32 +2061,38 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
           const interfaceFields = members
             .map((m) => {
               const showOptional = m.isOptional && !(isOperationOutput && m.isSoftRequired);
-              return `${m.name}${showOptional ? "?" : ""}: ${m.tsType}`;
+              return `${m.name}${showOptional ? "?" : ""}: ${m.tsType}${showOptional ? " | undefined" : ""}`;
             })
             .join("; ");
           const schemaFields = members.map((m) => `${m.name}: ${m.schemaExpr}`).join(", ");
 
           const xmlName = def.traits?.["smithy.api#xmlName"] as string | undefined;
           const structXmlNamespace = def.traits?.["smithy.api#xmlNamespace"] as
-            | { uri: string }
+            | XmlNamespaceTrait
             | undefined;
           // Structure-level xmlNamespace overrides service-level; the
           // service namespace applies only to op I/O schemas.
           const xmlNamespaceRef = structXmlNamespace
-            ? `T.XmlNamespace("${structXmlNamespace.uri}")`
+            ? xmlNamespaceAnnotation(structXmlNamespace)
             : serviceXmlNamespace && (isOperationInput || isOperationOutput)
               ? "ns"
               : undefined;
 
           const classAnnotations: string[] = [];
-          if (xmlName) classAnnotations.push(`T.XmlName("${xmlName}")`);
+          if (xmlName) classAnnotations.push(`T.XmlName(${lit(xmlName)})`);
           if (xmlNamespaceRef) classAnnotations.push(xmlNamespaceRef);
           if (isOperationInput && opTraits) {
             classAnnotations.push(
-              `T.Http({ method: "${opTraits.method}", uri: "${opTraits.uri}" })`,
+              `T.Http({ method: ${lit(opTraits.method)}, uri: ${lit(opTraits.uri)} })`,
             );
             classAnnotations.push("svc", "auth", "proto", "ver");
             if (endpointRuleSet) classAnnotations.push("rules");
+            // Before the checksum, which covers the compressed body.
+            if (opTraits.requestCompression) {
+              classAnnotations.push(
+                `T.RequestCompression(${JSON.stringify(opTraits.requestCompression)})`,
+              );
+            }
             if (opTraits.httpChecksum) {
               classAnnotations.push(httpChecksumAnnotation(opTraits.httpChecksum));
             }
@@ -1994,6 +2101,8 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
                 `T.StaticContextParams(${JSON.stringify(opTraits.staticContextParams)})`,
               );
             }
+            if (opTraits.unitInput && isCborProtocol) classAnnotations.push("T.UnitInput()");
+            if (opTraits.noAuth) classAnnotations.push("T.NoAuth()");
           }
           if (isOperationOutput && opOutputTraits?.s3UnwrappedXmlOutput) {
             classAnnotations.push("T.S3UnwrappedXmlOutput()");
@@ -2002,7 +2111,7 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
           // jsonName key renames as one struct-level S.encodeKeys pipe.
           const encodeKeysEntries = members
             .filter((m) => m.jsonName)
-            .map((m) => `${m.name}: "${m.jsonName}"`);
+            .map((m) => `${m.name}: ${lit(m.jsonName!)}`);
           const encodeKeysPipe =
             encodeKeysEntries.length > 0
               ? `.pipe(S.encodeKeys({ ${encodeKeysEntries.join(", ")} }))`
@@ -2023,7 +2132,7 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
               name: exportedName,
               expr: `S.Struct({${schemaFields}})${encodeKeysPipe}${innerPipe}`,
               pure: PURE,
-              annotation: `{ identifier: "${name}" }`,
+              annotation: `{ identifier: ${lit(name)} }`,
             }).trimEnd(),
           ];
         }
@@ -2039,7 +2148,7 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
         const name = formatName(id);
         const shapeTraits = (def.traits ?? {}) as Record<string, unknown>;
         const synthetic = shapeTraits[SYNTHETIC_TRAIT] as
-          | { from: string; message: SyntheticError["message"] }
+          | { from: string; message: MessageMatcher }
           | undefined;
         // Patched errors keep the original AWS wire code (with dots) as tag
         const tag = (shapeTraits[ERROR_TAG_TRAIT] as string | undefined) ?? name;
@@ -2057,10 +2166,9 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
             suspendAll: true,
           }),
         );
-        // Members patched in from patches/{sdkId}.json (`errors.<name>`)
-        // are already real model members with their httpHeader / required
-        // traits — convert wrote them — so they flow through convertMember
-        // like any other.
+        // Members a patch adds (patches/<sdkId>/_errors.json) are real model
+        // members with their httpHeader / required traits, so they flow
+        // through convertMember like any other.
         const errorFields: Array<{ name: string; expr: string }> = members.map((m) => ({
           name: m.name,
           expr: m.schemaExpr,
@@ -2104,13 +2212,13 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
 
         if (errorTraits?.awsQueryError) {
           annotations.push(
-            `T.AwsQueryError({ code: "${errorTraits.awsQueryError.code}", httpResponseCode: ${errorTraits.awsQueryError.httpResponseCode} })`,
+            `T.AwsQueryError({ code: ${lit(errorTraits.awsQueryError.code)}, httpResponseCode: ${num(errorTraits.awsQueryError.httpResponseCode)} })`,
           );
         }
         // The response parser uses httpError as a status-based fallback for
         // services whose error responses carry no error code.
         if (errorTraits?.httpError) {
-          annotations.push(`T.HttpError(${errorTraits.httpError})`);
+          annotations.push(`T.HttpError(${num(errorTraits.httpError)})`);
         }
         if (errorTraits?.retryable) {
           if (errorTraits.retryable.throttling) {
@@ -2131,20 +2239,18 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
           );
         }
 
-        // Categories come from the shared reading of the standard Smithy
-        // error traits (`smithy.api#httpError` / `smithy.api#retryable`) —
-        // the same one every other SDK uses. The spec file supplies what
-        // this service's model doesn't state, and the name heuristics run
-        // last. `errorTraits` is passed rather than `def.traits` because
-        // spec-file `errorHttpStatus` patches land there.
+        // Categories come from the shared reading of the error traits
+        // (`smithy.api#httpError`, `smithy.api#retryable` and
+        // `distilled.errors#categories`), the same one every other SDK uses.
+        // AWS's own retry codes and the name heuristics run last.
         categories.push(
-          ...errorCategories(
-            {
-              "smithy.api#httpError": errorTraits?.httpError,
-              "smithy.api#retryable": errorTraits?.retryable,
-            },
-            [...(serviceSpec.errorCategories?.[name] ?? []), ...inferCategoriesFromName(name)],
-          ).map((cat) => `C.with${cat}`),
+          ...errorCategories(shapeTraits, [
+            ...awsRetryCategories(
+              errorTraits?.awsQueryError?.code ?? name,
+              errorTraits?.httpError ?? errorTraits?.awsQueryError?.httpResponseCode,
+            ),
+            ...inferCategoriesFromName(name),
+          ]).map((cat) => `C.with${cat}`),
         );
 
         let annotationsArg = "";
@@ -2160,7 +2266,7 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
         // operation retains every error class in the service (distilled
         // #191). Same reason the schema consts carry one.
         return [
-          `export class ${name} extends ${PURE}S.TaggedError<${name}>()("${tag}", ${fields}${annotationsArg})${categoryPipe} {}`,
+          `export class ${name} extends ${PURE}S.TaggedError<${name}>()(${lit(tag)}, ${fields}${annotationsArg})${categoryPipe} {}`,
         ];
       },
     },
@@ -2189,8 +2295,13 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
             derivedName = `${derivedName}_`;
           }
           const overrideAnnotations: string[] = [
-            `T.Http({ method: "${overrideTraits.method}", uri: "${overrideTraits.uri}" })`,
+            `T.Http({ method: ${lit(overrideTraits.method)}, uri: ${lit(overrideTraits.uri)} })`,
           ];
+          if (overrideTraits.requestCompression) {
+            overrideAnnotations.push(
+              `T.RequestCompression(${JSON.stringify(overrideTraits.requestCompression)})`,
+            );
+          }
           if (overrideTraits.httpChecksum) {
             overrideAnnotations.push(httpChecksumAnnotation(overrideTraits.httpChecksum));
           }
@@ -2199,13 +2310,16 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
               `T.StaticContextParams(${JSON.stringify(overrideTraits.staticContextParams)})`,
             );
           }
+          if (overrideTraits.noAuth !== operationInputTraits.get(baseName)?.noAuth) {
+            overrideAnnotations.push(`T.NoAuth(${overrideTraits.noAuth === true})`);
+          }
           const overridePipe =
             overrideAnnotations.length === 1
               ? overrideAnnotations[0]
               : `T.all(${overrideAnnotations.join(", ")})`;
           pre.push(`export interface ${derivedName} extends ${baseName} {}`);
           pre.push(
-            `export const ${derivedName} = ${PURE}${baseName}.pipe(${overridePipe}).annotate({ identifier: "${derivedName}" }) as any as S.Schema<${derivedName}>;`,
+            `export const ${derivedName} = ${PURE}${baseName}.pipe(${overridePipe}).annotate({ identifier: ${lit(derivedName)} }) as any as S.Schema<${derivedName}>;`,
           );
           input = derivedName;
         }
@@ -2224,7 +2338,8 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
           errorNames.push(n);
         }
       }
-      const operationErrors = errorNames.length === 0 ? "[]" : `[${errorNames.join(", ")}]`;
+      const ownErrorNames = errorNames.filter((n) => !serviceErrorNames.includes(n));
+      const operationErrors = ownErrorNames.length === 0 ? "[]" : `[${ownErrorNames.join(", ")}]`;
 
       // Operation-level pagination merged over service-level defaults
       // (operations may specify partial pagination and inherit the rest).
@@ -2232,6 +2347,14 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
         opShape.traits?.["smithy.api#paginated"] as any,
         servicePaginatedTrait as any,
       );
+      if (paginatedTrait) {
+        assertPaginationFields(
+          ctx.op.id,
+          "paginateWithDefaults",
+          defaultStrategyFields(paginatedTrait),
+          paginatedTrait,
+        );
+      }
 
       // smithy.api#endpoint hostPrefix: operations like SFN's
       // StartSyncExecution must target a prefixed host (sync-states.{region})
@@ -2246,6 +2369,7 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
         `input: ${input}`,
         `output: ${output}`,
         `errors: ${operationErrors}`,
+        `serviceErrors: ${serviceErrors}`,
         `protocol: AwsProtocol`,
         `retry: Retry`,
         `operationName: ${JSON.stringify(opName)}`,
@@ -2253,6 +2377,8 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
           ? [`endpointHostPrefix: ${JSON.stringify(endpointHostPrefix)}`]
           : []),
         ...(paginatedTrait ? [`pagination: ${JSON.stringify(paginatedTrait)} as const`] : []),
+        ...ctx.telemetry,
+        ...(ctx.retryPolicy !== undefined ? [ctx.retryPolicy] : []),
       ];
       const metaObject = `{ ${metaParts.join(", ")} }`;
 
@@ -2266,6 +2392,12 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
       // `Region` is NOT listed: it's an override resolved with
       // `Effect.serviceOption`, falling back to AWS_REGION (see region.ts).
       const depsType = `${credsRef} | HttpClient.HttpClient`;
+      // Every call takes an optional `region` (see region.ts), unless the
+      // input already models a member with that name.
+      const callInput =
+        shapes[opShape.__input]?.members?.region === undefined
+          ? `${input} & ${regionInputRef}`
+          : input;
       let typeAnnotation: string;
       if (paginatedTrait) {
         const itemType = resolvePaginatedItemType(
@@ -2278,9 +2410,9 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
         // as a bare call function with no streaming methods (distilled#145).
         // The item type still has to be passed explicitly — makePaginated
         // resolves it from a runtime path string (distilled#404).
-        typeAnnotation = `API.PaginatedOperationMethod<${input}, ${output}, ${errorTypeName}, ${depsType}, ${itemType}>`;
+        typeAnnotation = `API.PaginatedOperationMethod<${callInput}, ${output}, ${errorTypeName}, ${depsType}, ${itemType}>`;
       } else {
-        typeAnnotation = `API.OperationMethod<${input}, ${output}, ${errorTypeName}, ${depsType}>`;
+        typeAnnotation = `API.OperationMethod<${callInput}, ${output}, ${errorTypeName}, ${depsType}>`;
       }
 
       const opConst = operationConst({
@@ -2307,7 +2439,6 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
         commonErrorsRef === "CommonErr"
           ? 'import type { CommonErrors as CommonErr } from "../errors.ts";'
           : 'import type { CommonErrors } from "../errors.ts";';
-
       // Placeholder imports are resolved by postProcess based on usage.
       // Sensitive schemas import directly from sensitive.ts to avoid the
       // traits.ts↔protocol circular dependency.
@@ -2315,7 +2446,7 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
         'import * as HttpClient from "effect/http/HttpClient";',
         "__EFFECT_IMPORT__",
         "__REDACTED_IMPORT__",
-        'import * as S from "@distilled.cloud/core/schema";',
+        'import * as S from "@distilled.cloud/core/schema-lite";',
         "__STREAM_IMPORT__",
         'import * as API from "@distilled.cloud/core/api";',
         'import { AwsProtocol } from "../protocol.ts";',
@@ -2323,42 +2454,58 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
         'import * as T from "../traits.ts";',
         "__CATEGORY_IMPORT__",
         credentialsImport,
+        regionInputRef === "CallRegion"
+          ? 'import type { RegionInput as CallRegion } from "../region.ts";'
+          : 'import type { RegionInput } from "../region.ts";',
         commonErrorsImport,
+        "__SERVICE_ERRORS_IMPORT__",
         "__SENSITIVE_IMPORT__",
       ].join("\n");
 
       const serviceConstants: string[] = [];
       if (serviceXmlNamespace) {
-        serviceConstants.push(`const ns = T.XmlNamespace("${serviceXmlNamespace}");`);
+        serviceConstants.push(`const ns = T.XmlNamespace(${lit(serviceXmlNamespace)});`);
       }
       serviceConstants.push(
-        `const svc = T.AwsApiService({ sdkId: "${sdkId}", serviceShapeName: "${serviceShapeName}" });`,
+        `const svc = T.AwsApiService({ sdkId: ${lit(sdkId)}, serviceShapeName: ${lit(serviceShapeName)} });`,
       );
       serviceConstants.push(
         sigV2ServiceName !== undefined
-          ? `const auth = T.AwsAuthSigv2({ name: "${sigV2ServiceName}" });`
-          : `const auth = T.AwsAuthSigv4({ name: "${sigV4ServiceName}" });`,
+          ? `const auth = T.AwsAuthSigv2({ name: ${lit(sigV2ServiceName)} });`
+          : `const auth = T.AwsAuthSigv4({ name: ${lit(sigV4ServiceName)} });`,
       );
-      serviceConstants.push(`const ver = T.ServiceVersion("${version}");`);
+      serviceConstants.push(`const ver = T.ServiceVersion(${lit(version)});`);
 
-      const protoAnnotation =
-        {
-          "aws.protocols#restXml": "T.AwsProtocolsRestXml()",
-          "aws.protocols#restJson1": "T.AwsProtocolsRestJson1()",
-          "aws.protocols#awsJson1_0": "T.AwsProtocolsAwsJson1_0()",
-          "aws.protocols#awsJson1_1": "T.AwsProtocolsAwsJson1_1()",
-          "aws.protocols#awsQuery": "T.AwsProtocolsAwsQuery()",
-          "aws.protocols#ec2Query": "T.AwsProtocolsEc2Query()",
-        }[protocol] ?? "T.AwsProtocolsRestXml()";
-      serviceConstants.push(`const proto = ${protoAnnotation};`);
+      // A service moved off awsQuery says so on every request
+      // (`x-amzn-query-mode`), so it can answer with query error codes.
+      const queryCompatible =
+        serviceShape.traits?.["aws.protocols#awsQueryCompatible"] != null &&
+        (protocol === "aws.protocols#awsJson1_0" ||
+          protocol === "aws.protocols#awsJson1_1" ||
+          protocol === "smithy.protocols#rpcv2Cbor");
+      serviceConstants.push(
+        `const proto = ${
+          queryCompatible
+            ? PROTOCOL_ANNOTATIONS[protocol].replace("()", "({ awsQueryCompatible: true })")
+            : PROTOCOL_ANNOTATIONS[protocol]
+        };`,
+      );
 
       // Compiled endpoint resolver function (if a rule set is available)
       if (endpointRuleSet) {
+        // The Region-only template lets most calls skip the rules (see
+        // T.EndpointTemplate).
+        const fast = endpointTemplate(endpointRuleSet as RuleSetObject);
+        const fastArgs = fast
+          ? `, ${JSON.stringify(fast.template)}${
+              fast.exceptions.length ? `, ${JSON.stringify(fast.exceptions)}` : ""
+            }`
+          : "";
         serviceConstants.push(
           `const rules = T.EndpointResolver(${generateRuleSetCode(
             endpointRuleSet as RuleSetObject,
             { typed: true },
-          )});`,
+          )}${fastArgs});`,
         );
       }
 
@@ -2400,6 +2547,8 @@ export const awsSpec = (model: SmithyModel, serviceSpec: ServiceSpec): SdkSpec =
         'import * as C from "../category.ts";',
         /\bC\.with/,
       );
+      // The service's error list is a value only operations read.
+      replacePlaceholder("__SERVICE_ERRORS_IMPORT__", serviceErrorsImport, /\bserviceErrors: /);
       const usesSensitiveString = /\bSensitiveString\b/.test(fileContents);
       const usesSensitiveBlob = /\bSensitiveBlob\b/.test(fileContents);
       if (usesSensitiveString && usesSensitiveBlob) {

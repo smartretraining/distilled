@@ -1,21 +1,23 @@
 #!/usr/bin/env -S node --conditions=bun
-import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
 /**
  * generate — turn the Smithy JSON model in .generated-specs into the Neon
  * Effect SDK.
  *
  * Input:  .generated-specs/neon.json  (written by scripts/convert.ts)
- * Output: src/services/neon.ts  +  src/services/index.ts
+ * Output: src/services/neon.ts  +  src/services/index.ts, and the operations
+ *         convert marks unstable in src/unstable-services/neon.ts
  *
  * The smithy→SDK compiler and CLI pipeline live in
- * `@distilled.cloud/core/codegen`; this script is Neon's provider spec.
+ * `@distilled.cloud/dev/codegen`; this script is Neon's provider spec.
  * Neon keeps the wire's snake_case member names on the TS surface (v0
  * parity — the distilled v0 Neon SDK and its alchemy consumers use
  * snake_case fields), so no member renaming or wire dictionaries appear
  * here.
  */
-import type { SdkSpec } from "@distilled.cloud/core/codegen/generator";
-import { JSON_PRELUDE, TS_JSON_PRELUDE } from "@distilled.cloud/core/codegen/prelude";
+
+import { runGeneratorCli } from "@distilled.cloud/dev/codegen/cli";
+import type { SdkSpec } from "@distilled.cloud/dev/codegen/generator";
+import { JSON_PRELUDE, TS_JSON_PRELUDE } from "@distilled.cloud/dev/codegen/prelude";
 
 const NULLABLE_TRAIT = "com.distilled.openapi#nullable";
 const ERROR_MATCHERS_TRAIT = "com.distilled.openapi#errorMatchers";
@@ -64,17 +66,6 @@ const neonSpec: SdkSpec = {
 
   shapeOverride: ({ name, def }) => {
     if (
-      def.type === "structure" &&
-      Object.keys(def.members ?? {}).length === 1 &&
-      def.members.body?.target === "smithy.api#Blob" &&
-      RAW_RESPONSE_TRAIT in (def.members.body.traits ?? {})
-    ) {
-      return [
-        `export type ${name} = Uint8Array;`,
-        `export const ${name} = S.instanceOf(Uint8Array).pipe(T.BinaryResponse()) as S.Codec<${name}>;`,
-      ];
-    }
-    if (
       def.type !== "enum" ||
       (!name.includes("Trigger") &&
         ![
@@ -114,7 +105,7 @@ const neonSpec: SdkSpec = {
   operationDecl: {
     contextType: "NeonOpContext",
     commonErrorType: "NeonOpError",
-    commonErrorClasses: ["UnknownNeonError"],
+    serviceErrors: "NeonServiceErrors",
     protocol: "NeonProtocol",
     retry: "Retry.Retry",
   },
@@ -125,17 +116,19 @@ const neonSpec: SdkSpec = {
   postProcess: (code) =>
     code.includes("Redacted.Redacted<")
       ? code.replace(
-          `import * as S from "@distilled.cloud/core/schema";\n`,
-          `import * as S from "@distilled.cloud/core/schema";\nimport * as Redacted from "effect/Redacted";\n`,
+          `import * as S from "@distilled.cloud/core/schema-lite";\n`,
+          `import * as S from "@distilled.cloud/core/schema-lite";\nimport * as Redacted from "effect/Redacted";\n`,
         )
       : code,
 };
 
 runGeneratorCli({
   description: "Generate the Neon Effect SDK from the Smithy model",
+  convert: () => import("./convert.ts"),
   root: `${import.meta.dirname}/..`,
   // patches/ holds OpenAPI-document patches consumed by scripts/convert.ts;
   // there is no smithy-model patch chain.
   patchesDir: false,
+  unstableOutDir: "src/unstable-services",
   spec: () => neonSpec,
 });

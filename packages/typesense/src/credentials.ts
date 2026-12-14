@@ -1,20 +1,21 @@
 /**
- * Typesense credentials — hand-written.
+ * Typesense credentials -- hand-written.
  *
  * API-compatible port of the distilled repo's typesense credentials module:
  * a static API key sent as the `X-TYPESENSE-API-KEY` header plus a
  * caller-supplied base URL. The `Credentials` service holds an *effect* so
- * layers may resolve the key lazily (env, vaults, …).
+ * layers may resolve the key lazily (env, vaults, ...).
  */
+
+import * as EffectConfig from "@distilled.cloud/core/config";
 import { ConfigError } from "@distilled.cloud/core/errors";
-import * as EffectConfig from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
 /**
- * Typesense has no fixed default base URL — users run their own server
+ * Typesense has no fixed default base URL -- users run their own server
  * (e.g. http://localhost:8108) or use Typesense Cloud (per-cluster URLs
  * like https://xxx.a1.typesense.net). Users must supply TYPESENSE_API_URL.
  */
@@ -25,29 +26,36 @@ export interface Config {
   readonly apiBaseUrl: string;
 }
 
-export class Credentials extends Context.Service<Credentials, Effect.Effect<Config>>()(
-  "TypesenseCredentials",
-) {}
+export class Credentials
+  extends /*@__PURE__*/ Context.Service<Credentials, Effect.Effect<Config>>()(
+    "TypesenseCredentials",
+  ) {}
 
-const envConfig = EffectConfig.all({
-  apiKey: EffectConfig.String("TYPESENSE_API_KEY"),
-  apiBaseUrl: EffectConfig.String("TYPESENSE_API_URL"),
+const envConfig = /*@__PURE__*/ EffectConfig.all({
+  apiKey: /*@__PURE__*/ EffectConfig.String("TYPESENSE_API_KEY"),
+  apiBaseUrl: /*@__PURE__*/ EffectConfig.String("TYPESENSE_API_URL"),
 });
 
-export const CredentialsFromEnv = Layer.succeed(
+/**
+ * Its configuration is read and checked once, when the layer is built: a
+ * problem there fails the layer with `ConfigError`.
+ */
+export const CredentialsFromEnv = /*@__PURE__*/ Layer.effect(
   Credentials,
-  envConfig.pipe(
-    Effect.mapError(
-      () =>
-        new ConfigError({
-          message: "TYPESENSE_API_KEY and TYPESENSE_API_URL environment variables are required",
-        }),
+  /*@__PURE__*/ Effect.map(
+    /*@__PURE__*/ envConfig.pipe(
+      /*@__PURE__*/ Effect.mapError(
+        () =>
+          new ConfigError({
+            message: "TYPESENSE_API_KEY and TYPESENSE_API_URL environment variables are required",
+          }),
+      ),
+      /*@__PURE__*/ Effect.map(({ apiKey, apiBaseUrl }) => ({
+        apiKey: Redacted.make(apiKey),
+        apiBaseUrl,
+      })),
     ),
-    Effect.map(({ apiKey, apiBaseUrl }) => ({
-      apiKey: Redacted.make(apiKey),
-      apiBaseUrl,
-    })),
-    Effect.orDie,
+    (config) => Effect.succeed(config),
   ),
 );
 

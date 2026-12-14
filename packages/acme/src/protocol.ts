@@ -1,13 +1,5 @@
-import * as API from "@distilled.cloud/core/api";
-import {
-  HTTP_STATUS_MAP,
-  InternalServerError,
-  type ConfigError,
-} from "@distilled.cloud/core/errors";
-import { getAnn, getProps, hasPropAnn, mapKeys } from "@distilled.cloud/core/protocol-http";
-import { unwrapRedactedDeep } from "@distilled.cloud/core/protocol-rest";
 /**
- * AcmeProtocol — hand-written.
+ * AcmeProtocol -- hand-written.
  *
  * ACME (RFC 8555) is JSON over HTTPS with two twists the generic REST
  * protocol cannot express:
@@ -31,37 +23,65 @@ import { unwrapRedactedDeep } from "@distilled.cloud/core/protocol-rest";
  * `Link` headers are folded into declared output members. Failures are
  * RFC 7807 problem documents matched on their `type` URN against the
  * operation's typed error classes; an unmatched URN is `UnknownAcmeError`.
+ * A failure that is not a problem document becomes core's class for its
+ * status, which the service declares (`AcmeServiceErrors`).
  */
-import { isStrict, validateResponse } from "@distilled.cloud/core/response-validation";
-import { parseRetryAfter, parseRetryAfterForStatus } from "@distilled.cloud/core/retry-after";
-import { getErrorMatchers, httpSymbol, labelSymbol } from "@distilled.cloud/core/trait";
+
+import { InternalServerError } from "@distilled.cloud/core/errors";
+import type {
+  DecodeArgs,
+  EncodeArgs,
+  ErrorOf,
+  Protocol,
+  ProtocolOf,
+} from "@distilled.cloud/core/protocol";
+import {
+  getAnn,
+  getProps,
+  hasPropAnn,
+  mapKeys,
+  matchTypedError,
+} from "@distilled.cloud/core/protocol-http";
+import { declaredStatusClass, unwrapRedactedDeep } from "@distilled.cloud/core/protocol-rest";
+import {
+  failUnlessLenient,
+  isValidating,
+  validateResponse,
+} from "@distilled.cloud/core/response-validation";
+import { parseRetryAfterForStatus } from "@distilled.cloud/core/retry-after";
+import type { SdkError } from "@distilled.cloud/core/sdk-error";
+import { httpSymbol, labelSymbol } from "@distilled.cloud/core/trait";
 import * as Effect from "effect/Effect";
 import type * as HttpBody from "effect/http/HttpBody";
 import * as HttpClient from "effect/http/HttpClient";
-import type * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
-import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type * as AST from "effect/SchemaAST";
-import { Credentials, type Config } from "./credentials.ts";
+import { Credentials } from "./credentials.ts";
 import {
   AcmeParseError,
   DirectoryMissingResource,
   JoseError,
   UnknownAcmeError,
-  type DefaultErrors,
+  type AcmeServiceError,
 } from "./errors.ts";
 import { parseJwk, signExternalAccountBinding, signRequest, type SignOptions } from "./jose.ts";
 
 /**
- * Error channel shared by every generated ACME operation. Generated service
- * files annotate operations with `API.OperationMethod<I, O, AcmeOpError,
- * AcmeOpContext>` explicitly so the compiler never infers these back out of
- * the schema generics.
+ * What every generated ACME operation fails with besides its own errors:
+ * the service's errors, the protocol's, and what resolving the credentials
+ * fails with. Generated service files annotate operations with
+ * `API.OperationMethod<I, O, AcmeOpError, AcmeOpContext>` explicitly so the
+ * compiler never infers these back out of the schema generics.
  */
-export type AcmeOpError = DefaultErrors | ConfigError | HttpClientError.HttpClientError;
+export type AcmeOpError =
+  | AcmeServiceError
+  | ErrorOf<typeof AcmeProtocol>
+  // Not the protocol's: core fails a call with it when the operation can't
+  // be loaded (`API.make`), and its type does not say so yet.
+  | SdkError;
 
 /** Context (requirements) shared by every generated ACME operation. */
 export type AcmeOpContext = Credentials | HttpClient.HttpClient;
@@ -70,30 +90,30 @@ export type AcmeOpContext = Credentials | HttpClient.HttpClient;
 // Directory + nonce caches (per CA, process-wide)
 // =============================================================================
 
-const DirectorySchema = Schema.Struct({
+const DirectorySchema = /*@__PURE__*/ Schema.Struct({
   newNonce: Schema.String,
   newAccount: Schema.String,
   newOrder: Schema.String,
   revokeCert: Schema.String,
-  newAuthz: Schema.optional(Schema.String),
-  keyChange: Schema.optional(Schema.String),
-  meta: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  newAuthz: /*@__PURE__*/ Schema.optional(Schema.String),
+  keyChange: /*@__PURE__*/ Schema.optional(Schema.String),
+  meta: /*@__PURE__*/ Schema.optional(/*@__PURE__*/ Schema.Record(Schema.String, Schema.Unknown)),
 });
 type Directory = typeof DirectorySchema.Type;
 
-const directories = new Map<string, Directory>();
+const directories = /*@__PURE__*/ new Map<string, Directory>();
 /** The last unused `Replay-Nonce` per directory URL. Nonces are single-use. */
-const nonces = new Map<string, string>();
+const nonces = /*@__PURE__*/ new Map<string, string>();
 
 type SigningContext = Omit<SignOptions, "nonce"> & {
   readonly directoryUrl: string;
 };
 // HTTP request copies preserve the body identity; entries live only with a request.
-const signedRequests = new WeakMap<HttpBody.HttpBody, SigningContext>();
+const signedRequests = /*@__PURE__*/ new WeakMap<HttpBody.HttpBody, SigningContext>();
 
-const resolveCredentials = Effect.gen(function* () {
+const resolveCredentials = /*@__PURE__*/ Effect.gen(function* () {
   const resolve = yield* Credentials;
-  return yield* resolve as Effect.Effect<Config>;
+  return yield* resolve;
 });
 
 const fetchDirectory = (directoryUrl: string) =>
@@ -105,7 +125,7 @@ const fetchDirectory = (directoryUrl: string) =>
     rememberNonce(directoryUrl, response);
     if (response.status >= 400) {
       const text = yield* response.text;
-      return yield* fail(
+      return yield* Effect.fail(
         new UnknownAcmeError({
           message: `GET ${directoryUrl} answered ${response.status}`,
           status: response.status,
@@ -144,7 +164,7 @@ const takeNonce = (directoryUrl: string, directory: Directory) =>
     const response = yield* client.execute(HttpClientRequest.head(directory.newNonce));
     const nonce = response.headers["replay-nonce"];
     if (typeof nonce !== "string" || nonce.length === 0) {
-      return yield* fail(
+      return yield* Effect.fail(
         new UnknownAcmeError({
           message: `HEAD ${directory.newNonce} returned no Replay-Nonce header`,
           status: response.status,
@@ -193,23 +213,16 @@ const DIRECTORY_OPERATIONS: Record<string, keyof Directory> = {
 };
 
 /** Operations whose payload is the empty POST-as-GET. */
-const POST_AS_GET = new Set(["GetOrder", "GetAuthorization", "DownloadCertificate"]);
+const POST_AS_GET = /*@__PURE__*/ new Set(["GetOrder", "GetAuthorization", "DownloadCertificate"]);
 
 const JOSE_ACCEPT = "application/json, application/pem-certificate-chain";
 
-const encode = ({
-  input,
-  inputAst,
-}: {
-  readonly input: unknown;
-  readonly inputAst: AST.AST;
-  readonly config: API.ProtocolOperationConfig;
-}) =>
+const encode = ({ input, inputAst }: EncodeArgs) =>
   Effect.gen(function* () {
     const creds = yield* resolveCredentials;
     const operation = operationOf(inputAst);
     if (operation === "") {
-      return yield* fail(
+      return yield* Effect.fail(
         new JoseError({
           message: "The operation's input carries no known ACME `T.Http` uri.",
         }),
@@ -236,7 +249,7 @@ const encode = ({
     if (directoryKey !== undefined) {
       const resolved = directory[directoryKey];
       if (typeof resolved !== "string") {
-        return yield* fail(
+        return yield* Effect.fail(
           new DirectoryMissingResource({
             resource: directoryKey,
             directoryUrl: creds.directoryUrl,
@@ -248,7 +261,7 @@ const encode = ({
       const label = getProps(inputAst).find((p) => hasPropAnn(p, labelSymbol));
       const value = label ? inputObj[String(label.name)] : undefined;
       if (typeof value !== "string") {
-        return yield* fail(
+        return yield* Effect.fail(
           new JoseError({
             message: `${operation} needs the resource URL the CA returned (\`url\`).`,
           }),
@@ -307,6 +320,7 @@ const signedRequest = (signing: SigningContext, nonce: string) =>
     const jws = yield* signRequest({ ...signing, nonce });
     return HttpClientRequest.post(signing.url).pipe(
       HttpClientRequest.setHeader("Accept", JOSE_ACCEPT),
+      // oxlint-disable-next-line distilled/no-unguarded-throwing-builtin -- `jws` is the three base64url strings that signRequest built
       HttpClientRequest.bodyText(JSON.stringify(jws), "application/jose+json"),
     );
   });
@@ -325,49 +339,6 @@ interface Problem {
 const isProblem = (value: unknown): value is Problem =>
   isObject(value) && typeof value.type === "string";
 
-/**
- * Match a problem document against the operation's typed error classes by
- * its `type` URN (the matcher's `message` rule is applied to the URN, so a
- * patch writes `{ "message": { "matches": "^urn:ietf:params:acme:error:badNonce$" } }`).
- */
-const matchProblem = (
-  errorClasses: ReadonlyArray<unknown>,
-  status: number,
-  problem: Problem,
-  headers: Record<string, string | undefined>,
-): unknown | undefined => {
-  const urn = problem.type ?? "";
-  let best: { cls: unknown; specificity: number } | undefined;
-  for (const cls of errorClasses) {
-    const matchers = getErrorMatchers(cls);
-    if (!matchers) continue;
-    for (const m of matchers) {
-      if (m.status !== undefined && m.status !== status) continue;
-      if (m.code !== undefined && m.code !== status) continue;
-      const rule = m.message;
-      let hit = false;
-      if (rule === undefined) hit = true;
-      else if (typeof rule === "string") hit = rule === urn;
-      else if (rule.matches !== undefined) hit = new RegExp(rule.matches).test(urn);
-      else if (rule.includes !== undefined) hit = urn.includes(rule.includes);
-      if (!hit) continue;
-      const specificity = (m.status !== undefined ? 1 : 0) + (rule !== undefined ? 2 : 0);
-      if (!best || specificity > best.specificity) best = { cls, specificity };
-    }
-  }
-  if (!best) return undefined;
-  return new (best.cls as new (args: any) => unknown)({
-    code: status,
-    message: problem.detail ?? urn,
-    type: urn,
-    detail: problem.detail,
-    subproblems: problem.subproblems,
-    ...(urn === "urn:ietf:params:acme:error:rateLimited"
-      ? { retryAfter: parseRetryAfter(headers) }
-      : {}),
-  });
-};
-
 const parseLinkAlternates = (link: string | undefined): string[] => {
   if (!link) return [];
   const out: string[] = [];
@@ -378,16 +349,7 @@ const parseLinkAlternates = (link: string | undefined): string[] => {
   return out;
 };
 
-const decode = ({
-  response,
-  outputAst,
-  errors: errorClasses,
-}: {
-  readonly response: HttpClientResponse.HttpClientResponse;
-  readonly outputAst: AST.AST;
-  readonly errors: ReadonlyArray<unknown>;
-  readonly config: API.ProtocolOperationConfig;
-}) =>
+const decode = ({ response, outputAst, errors: errorClasses }: DecodeArgs) =>
   Effect.gen(function* () {
     const signing = signedRequests.get(response.request.body);
     signedRequests.delete(response.request.body);
@@ -403,14 +365,12 @@ const decode = ({
         isNewNonce || (isCertificate && status < 400)
           ? undefined
           : yield* parseJson(text).pipe(
-              // A non-JSON 2xx fails only in strict mode; lenient returns
+              // A non-JSON 2xx fails unless lenient; lenient returns
               // the text as read.
               Effect.catchTag("AcmeParseError", (error) =>
                 status >= 400
                   ? Effect.succeed(undefined)
-                  : Effect.flatMap(isStrict, (strict) =>
-                      strict ? Effect.fail(error) : Effect.succeed<unknown>(text),
-                    ),
+                  : failUnlessLenient<unknown, typeof error>(error, text),
               ),
             );
       const problem = status >= 400 && isProblem(json) ? json : undefined;
@@ -429,9 +389,17 @@ const decode = ({
 
       if (status >= 400) {
         if (problem) {
-          const typed = matchProblem(errorClasses, status, problem, headers);
-          if (typed !== undefined) return yield* fail(typed);
-          return yield* fail(
+          // Matchers key on the problem's `type` URN (a body pointer); the
+          // message is the problem's `detail`, and core fills the declared
+          // `type`, `detail` and `retryAfter`.
+          const typed = matchTypedError(
+            errorClasses,
+            status,
+            [{ code: status, message: problem.detail ?? problem.type ?? `HTTP ${status}` }],
+            { body: problem, headers },
+          );
+          if (typed !== undefined) return yield* Effect.fail(typed);
+          return yield* Effect.fail(
             new UnknownAcmeError({
               type: problem.type,
               detail: problem.detail,
@@ -443,14 +411,9 @@ const decode = ({
           );
         }
         const message = `HTTP ${status}`;
-        const StatusClass = (HTTP_STATUS_MAP as Record<number, unknown>)[status] as
-          | (new (args: {
-              message: string;
-              retryAfter?: ReturnType<typeof parseRetryAfterForStatus>;
-            }) => unknown)
-          | undefined;
+        const StatusClass = declaredStatusClass(status, errorClasses);
         if (StatusClass) {
-          return yield* fail(
+          return yield* Effect.fail(
             new StatusClass({
               message,
               retryAfter: parseRetryAfterForStatus(status, headers),
@@ -458,14 +421,14 @@ const decode = ({
           );
         }
         if (status >= 500) {
-          return yield* fail(
+          return yield* Effect.fail(
             new InternalServerError({
               message,
               retryAfter: parseRetryAfterForStatus(status, headers),
             }),
           );
         }
-        return yield* fail(
+        return yield* Effect.fail(
           new UnknownAcmeError({
             message,
             status,
@@ -484,14 +447,17 @@ const decode = ({
         };
       } else if (isObject(json)) {
         body = json;
+        // Only outputs that declare `location` get it; elsewhere strict mode
+        // would reject it as an unmodeled key.
         const location = headers["location"];
-        if (location) body = { ...body, location };
+        if (location && getProps(outputAst).some((p) => p.name === "location"))
+          body = { ...body, location };
       } else {
         // Lenient mode returns a non-object body as read.
-        if (!(yield* isStrict)) return json;
-        return yield* fail(parseError("Expected a JSON object"));
+        if (!(yield* isValidating)) return json;
+        return yield* Effect.fail(parseError("Expected a JSON object"));
       }
-      // Strict mode (core/response-validation) checks the output schema.
+      // Validating modes (core/response-validation) check the output schema.
       return yield* validateResponse(outputAst, mapKeys(outputAst, body, "decode"), () =>
         parseError("Response does not match the output schema"),
       );
@@ -513,15 +479,12 @@ const parseJson = (text: string) =>
     catch: () => parseError("Invalid JSON response"),
   });
 
-const fail = <E>(error: E) => Effect.fail(error) as Effect.Effect<never, E>;
+const acmeProtocolMethods = {
+  encode,
+  decode,
+} satisfies Protocol<unknown, unknown>;
 
-export const AcmeProtocol: Layer.Layer<API.Protocol> = Layer.succeed(
-  API.Protocol,
-  API.Protocol.of({
-    encode: (args) => encode(args) as Effect.Effect<HttpClientRequest.HttpClientRequest>,
-    decode: (args) => decode(args) as Effect.Effect<unknown>,
-  }),
-);
+export const AcmeProtocol: ProtocolOf<typeof acmeProtocolMethods> = acmeProtocolMethods;
 
 /** Forget cached directories and nonces (tests, CA switches). */
 export const resetProtocolCaches = (): void => {

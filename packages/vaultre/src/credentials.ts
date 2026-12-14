@@ -1,6 +1,5 @@
-import { ConfigError } from "@distilled.cloud/core/errors";
 /**
- * VaultRE credentials — hand-written.
+ * VaultRE credentials -- hand-written.
  *
  * VaultRE requires TWO secrets on every request, and they belong to different
  * parties:
@@ -20,6 +19,8 @@ import { ConfigError } from "@distilled.cloud/core/errors";
  * resolving the current config, which the protocol layer runs per request on
  * the calling fiber.
  */
+
+import { ConfigError } from "@distilled.cloud/core/errors";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -33,9 +34,9 @@ import * as Redacted from "effect/Redacted";
 export const DEFAULT_API_BASE_URL = "https://ap-southeast-2.api.vaultre.com.au/api/v1.3";
 
 export interface Config {
-  /** Integrator key — the `X-Api-Key` header. */
+  /** Integrator key -- the `X-Api-Key` header. */
   readonly apiKey: Redacted.Redacted<string>;
-  /** The agency's access token — the `Authorization: Bearer` header. */
+  /** The agency's access token -- the `Authorization: Bearer` header. */
   readonly accessToken: Redacted.Redacted<string>;
   /** API origin including the version path segment. */
   readonly apiBaseUrl: string;
@@ -66,7 +67,7 @@ export const fromApiKey = (config: {
  * Reads `VAULTRE_API_KEY` and `VAULTRE_ACCESS_TOKEN` (both required), plus the
  * optional `VAULTRE_API_BASE_URL`.
  */
-export const CredentialsFromEnv: Layer.Layer<Credentials> = Layer.succeed(
+export const CredentialsFromEnv: Layer.Layer<Credentials, ConfigError> = Layer.effect(
   Credentials,
   Effect.gen(function* () {
     const apiKey = process.env.VAULTRE_API_KEY;
@@ -84,5 +85,5 @@ export const CredentialsFromEnv: Layer.Layer<Credentials> = Layer.succeed(
       accessToken: Redacted.make(accessToken),
       apiBaseUrl: trimSlash(process.env.VAULTRE_API_BASE_URL ?? DEFAULT_API_BASE_URL),
     };
-  }).pipe(Effect.orDie),
+  }).pipe(Effect.map((resolved) => Effect.succeed(resolved))),
 );

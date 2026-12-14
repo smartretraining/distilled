@@ -1,0 +1,159 @@
+# @distilled.cloud/convex
+
+Effect-native SDK for [Convex](https://www.convex.dev), generated from the
+[Management, Deployment and public HTTP API specs](https://github.com/convex/convex-backend/tree/main/npm-packages/%40convex-dev/platform).
+
+## Installation
+
+```bash
+npm install @distilled.cloud/convex effect
+```
+
+## Quick start
+
+```ts
+import { Effect, Layer } from "effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as Convex from "@distilled.cloud/convex";
+import * as Management from "@distilled.cloud/convex/management";
+
+const program = Effect.gen(function* () {
+  const { id, deploymentUrl } = yield* Management.createProject({
+    teamId: 12345,
+    projectName: "my-app",
+    deploymentType: "prod",
+  });
+  return { id, deploymentUrl };
+});
+
+const Live = Layer.mergeAll(
+  FetchHttpClient.layer,
+  Convex.CredentialsFromEnv,
+);
+
+program.pipe(Effect.provide(Live), Effect.runPromise);
+```
+
+## Services
+
+| Service | API | Lives at | Auth |
+| --- | --- | --- | --- |
+| `@distilled.cloud/convex/management` | Management | `https://api.convex.dev/v1` | `Authorization: Bearer <team token>` |
+| `@distilled.cloud/convex/deployment` | Deployment | `<deployment url>/api/v1` | `Authorization: Convex <token>` |
+| `@distilled.cloud/convex/functions` | Public HTTP | `<deployment url>/api` | none |
+
+`deployment` and `functions` run against one deployment, so give them its URL
+with `fromDeployment`:
+
+```ts
+import { Effect, Layer } from "effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as Redacted from "effect/Redacted";
+import * as Convex from "@distilled.cloud/convex";
+import * as Deployment from "@distilled.cloud/convex/deployment";
+import * as Functions from "@distilled.cloud/convex/functions";
+
+const program = Effect.gen(function* () {
+  yield* Deployment.updateEnvironmentVariables({
+    changes: [{ name: "API_URL", value: "https://example.com" }],
+  });
+  return yield* Functions.query({
+    path: "messages:list",
+    args: {},
+    format: "json",
+  });
+});
+
+const Live = Layer.mergeAll(
+  FetchHttpClient.layer,
+  Convex.fromDeployment({
+    url: "https://happy-otter-123.convex.cloud",
+    token: Redacted.make(process.env.CONVEX_ACCESS_TOKEN!),
+  }),
+);
+
+program.pipe(Effect.provide(Live), Effect.runPromise);
+```
+
+A function that throws still answers 200, so check `status` on the result.
+
+## Code push
+
+`@distilled.cloud/convex/unstable/functions` has the routes `npx convex deploy`
+pushes code with. Convex does not document them, so they can change. They take
+bundled modules: this SDK does not bundle. The key travels in the body as
+`adminKey` (a deploy key or an admin key), so the credentials need only the
+deployment's URL. A deploy key needs the action `deployment:deploy`.
+
+```ts
+import { Effect, Layer } from "effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import type * as Redacted from "effect/Redacted";
+import * as Convex from "@distilled.cloud/convex";
+import * as Push from "@distilled.cloud/convex/unstable/functions";
+
+const push = (
+  adminKey: Redacted.Redacted<string>,
+  modules: Omit<Push.StartPushRequest, "adminKey" | "forCodegen">,
+) =>
+  Effect.gen(function* () {
+    const started = yield* Push.startPush({ ...modules, adminKey });
+    const wait = Push.waitForSchema({ adminKey, schemaChange: started.schemaChange });
+    let schema = yield* wait;
+    while (schema.type === "inProgress") schema = yield* wait;
+    if (schema.type !== "complete") return yield* Effect.fail(schema);
+    return yield* Push.finishPush({
+      adminKey,
+      startPush: started,
+      dryRun: modules.dryRun ?? false,
+    });
+  });
+
+// No token: the key is in the body.
+const Live = Layer.mergeAll(
+  FetchHttpClient.layer,
+  Convex.fromDeployment({ url: "https://happy-otter-123.convex.cloud" }),
+);
+
+const run = (adminKey: Redacted.Redacted<string>, modules: Parameters<typeof push>[1]) =>
+  push(adminKey, modules).pipe(Effect.provide(Live), Effect.runPromise);
+```
+
+Pass `started` and `started.schemaChange` on as they are: the deployment reads
+keys that the types do not list. The CLI compresses the body of `start_push`,
+of the two evaluate calls and of `finish_push`. This client sends plain JSON.
+
+`started.environmentVariables` holds one opaque `Redacted` string for each
+environment variable of the deployment: its value on an older backend, its
+commit time stamp on a newer one. The strings of an auth provider in
+`started.appAuth` and the entries of `authDiff` in the `finishPush` answer are
+`Redacted` too, because a provider can hold a value that `auth.config.ts` read
+from the environment. The other members are plain. The CLI scrubs environment
+variable values from the whole answer before it prints it, and this client
+does not: do not log `started.analysis` and `started.app`.
+
+The module also has the CLI's checks before a push. They take the `startPush`
+request and commit nothing. `evaluatePush` uploads the packages and analyzes
+the modules as `startPush` does, and answers with the schema change without
+saving it. `evaluateSchema` evaluates only the schema modules, uploads
+nothing, and answers with the tables and indexes the push would have to
+validate and backfill. `getConfigHashes` lists the hashes of the deployed
+modules, so a push can name the unchanged ones in `unchangedModuleHashes`.
+
+The typed errors are the ones that were observed, not a full list: the backend
+has more codes, such as `ConcurrentPush`, `MissingEnvironmentVariables` and
+`InitFailed`. When another push or a variable change comes between `startPush`
+and `finishPush`, `waitForSchema` answers `raceDetected` or `finishPush` fails
+with `SchemaAlreadyOverwritten` or `RaceDetected`. Nothing was committed, so
+start the push again. For the key, Convex cloud
+answered `MalformedAccessToken` to a wrong key on `wait_for_schema` and
+`get_config_hashes`, and `OperationNotPermitted` to a key without
+`deployment:deploy` on `start_push`, `evaluate_push`, `get_config_hashes` and
+`report_push_completed`. The local backend answered `BadAdminKey` to a wrong
+key on all seven routes.
+
+## Auth
+
+`CredentialsFromEnv` reads `CONVEX_ACCESS_TOKEN`, a team access token, and
+optionally `CONVEX_API_BASE_URL`. `fromToken` takes one directly. On the
+Deployment API, `token` can also be a deploy key or a self-hosted admin key.

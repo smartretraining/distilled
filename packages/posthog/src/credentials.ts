@@ -1,13 +1,14 @@
 /**
- * PostHog credentials — hand-written.
+ * PostHog credentials -- hand-written.
  *
  * API-compatible port of the distilled repo's posthog credentials module:
  * the `Credentials` service holds an *effect* that resolves the current
- * credentials on every request. The protocol layer resolves it per request
+ * credentials on every request. The protocol resolves it per request
  * and formats the `Authorization: Bearer <key>` header.
  */
+
+import * as EffectConfig from "@distilled.cloud/core/config";
 import { ConfigError } from "@distilled.cloud/core/errors";
-import * as EffectConfig from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -29,27 +30,34 @@ export interface Config {
   readonly apiBaseUrl: string;
 }
 
-export class Credentials extends Context.Service<Credentials, Effect.Effect<Config>>()(
-  "PosthogCredentials",
-) {}
+export class Credentials
+  extends /*@__PURE__*/ Context.Service<Credentials, Effect.Effect<Config>>()(
+    "PosthogCredentials",
+  ) {}
 
-const envConfig = EffectConfig.all({
-  apiKey: EffectConfig.Redacted("POSTHOG_API_KEY"),
-  apiBaseUrl: EffectConfig.String("POSTHOG_HOST").pipe(
-    EffectConfig.withDefault(DEFAULT_API_BASE_URL),
+const envConfig = /*@__PURE__*/ EffectConfig.all({
+  apiKey: /*@__PURE__*/ EffectConfig.Redacted("POSTHOG_API_KEY"),
+  apiBaseUrl: /*@__PURE__*/ EffectConfig.String("POSTHOG_HOST").pipe(
+    /*@__PURE__*/ EffectConfig.withDefault(DEFAULT_API_BASE_URL),
   ),
 });
 
-export const CredentialsFromEnv = Layer.succeed(
+/**
+ * Its configuration is read and checked once, when the layer is built: a
+ * problem there fails the layer with `ConfigError`.
+ */
+export const CredentialsFromEnv = /*@__PURE__*/ Layer.effect(
   Credentials,
-  envConfig.pipe(
-    Effect.mapError(
-      () =>
-        new ConfigError({
-          message: "POSTHOG_API_KEY environment variable is required",
-        }),
+  /*@__PURE__*/ Effect.map(
+    /*@__PURE__*/ envConfig.pipe(
+      /*@__PURE__*/ Effect.mapError(
+        () =>
+          new ConfigError({
+            message: "POSTHOG_API_KEY environment variable is required",
+          }),
+      ),
     ),
-    Effect.orDie,
+    (config) => Effect.succeed(config),
   ),
 );
 

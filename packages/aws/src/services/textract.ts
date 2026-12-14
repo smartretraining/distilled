@@ -1,17 +1,23 @@
 import * as API from "@distilled.cloud/core/api";
-import * as S from "@distilled.cloud/core/schema";
-import * as HttpClient from "effect/http/HttpClient";
+import * as S from "@distilled.cloud/core/schema-lite";
+import * as __L from "@distilled.cloud/core/schema-lite";
+import * as TxXray from "@distilled.cloud/core/telemetry-xray";
+import type * as HttpClient from "effect/http/HttpClient";
 import * as C from "../category.ts";
 import type { Credentials } from "../credentials.ts";
 import type { CommonErrors } from "../errors.ts";
+import { AwsServiceErrors } from "../errors.ts";
 import { AwsProtocol } from "../protocol.ts";
+import type { RegionInput } from "../region.ts";
 import { Retry } from "../retry.ts";
 import * as T from "../traits.ts";
-const svc = T.AwsApiService({ sdkId: "Textract", serviceShapeName: "Textract" });
-const auth = T.AwsAuthSigv4({ name: "textract" });
-const ver = T.ServiceVersion("2018-06-27");
-const proto = T.AwsProtocolsAwsJson1_1();
-const rules = T.EndpointResolver((p, _) => {
+// Schema table, filled on first reach (see __S at the end).
+const __s: any[] = [];
+const svc = /*@__PURE__*/ T.AwsApiService({ sdkId: "Textract", serviceShapeName: "Textract" });
+const auth = /*@__PURE__*/ T.AwsAuthSigv4({ name: "textract" });
+const ver = /*@__PURE__*/ T.ServiceVersion("2018-06-27");
+const proto = /*@__PURE__*/ T.AwsProtocolsAwsJson1_1();
+const rules = /*@__PURE__*/ T.EndpointResolver((p, _) => {
   const { Region, UseDualStack = false, UseFIPS = false, Endpoint } = p;
   const e = (u: unknown, p = {}, h = {}): T.EndpointResolverResult => ({
     type: "endpoint" as const,
@@ -66,225 +72,198 @@ const rules = T.EndpointResolver((p, _) => {
     }
   }
   return err("Invalid Configuration: Missing Region");
-});
+}, '{"url":"https://textract.{R}.{D}","properties":{},"headers":{}}');
+
+/** Span facts shared by every operation (com.distilled.telemetry#service). */
+const TELEMETRY = {
+  system: "aws-api",
+  responseHeaders: [
+    { header: "x-amzn-requestid", name: "aws.request_id" },
+    { header: "x-amz-request-id", name: "aws.request_id" },
+    { header: "x-amzn-request-id", name: "aws.request_id" },
+    { header: "x-amz-id-2", name: "aws.extended_request_id" },
+  ],
+  prefix: "Textract",
+  service: "Textract",
+  templates: false,
+  propagate: TxXray.propagate,
+} as const;
 
 export class AccessDeniedException
   extends /*@__PURE__*/ S.TaggedError<AccessDeniedException>()("AccessDeniedException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
-    Code: S.optional(S.String),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+    Code: /*@__PURE__*/ S.optional(S.String),
   }).pipe(C.withAuthError) {}
 export class BadDocumentException
   extends /*@__PURE__*/ S.TaggedError<BadDocumentException>()("BadDocumentException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
-    Code: S.optional(S.String),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+    Code: /*@__PURE__*/ S.optional(S.String),
   }) {}
 export class ConflictException
   extends /*@__PURE__*/ S.TaggedError<ConflictException>()("ConflictException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
-    Code: S.optional(S.String),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+    Code: /*@__PURE__*/ S.optional(S.String),
   }) {}
 export class DocumentTooLargeException
   extends /*@__PURE__*/ S.TaggedError<DocumentTooLargeException>()("DocumentTooLargeException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
-    Code: S.optional(S.String),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+    Code: /*@__PURE__*/ S.optional(S.String),
   }) {}
 export class HumanLoopQuotaExceededException
   extends /*@__PURE__*/ S.TaggedError<HumanLoopQuotaExceededException>()(
     "HumanLoopQuotaExceededException",
     {
-      ResourceType: S.optional(S.String),
-      QuotaCode: S.optional(S.String),
-      ServiceCode: S.optional(S.String),
-      message: S.optional(S.String).pipe(T.ErrorMessage()),
-      Code: S.optional(S.String),
+      ResourceType: /*@__PURE__*/ S.optional(S.String),
+      QuotaCode: /*@__PURE__*/ S.optional(S.String),
+      ServiceCode: /*@__PURE__*/ S.optional(S.String),
+      message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+      Code: /*@__PURE__*/ S.optional(S.String),
     },
-    T.HttpError(402),
+    /*@__PURE__*/ T.HttpError(402),
   ).pipe(C.withQuotaError) {}
 export class IdempotentParameterMismatchException
   extends /*@__PURE__*/ S.TaggedError<IdempotentParameterMismatchException>()(
     "IdempotentParameterMismatchException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()), Code: S.optional(S.String) },
+    {
+      message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+      Code: /*@__PURE__*/ S.optional(S.String),
+    },
   ) {}
 export class InternalServerError
   extends /*@__PURE__*/ S.TaggedError<InternalServerError>()("InternalServerError", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
-    Code: S.optional(S.String),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+    Code: /*@__PURE__*/ S.optional(S.String),
   }) {}
 export class InvalidJobIdException
   extends /*@__PURE__*/ S.TaggedError<InvalidJobIdException>()("InvalidJobIdException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
-    Code: S.optional(S.String),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+    Code: /*@__PURE__*/ S.optional(S.String),
   }) {}
 export class InvalidKMSKeyException
   extends /*@__PURE__*/ S.TaggedError<InvalidKMSKeyException>()("InvalidKMSKeyException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
-    Code: S.optional(S.String),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+    Code: /*@__PURE__*/ S.optional(S.String),
   }) {}
 export class InvalidParameterException
   extends /*@__PURE__*/ S.TaggedError<InvalidParameterException>()("InvalidParameterException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
-    Code: S.optional(S.String),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+    Code: /*@__PURE__*/ S.optional(S.String),
   }) {}
 export class InvalidS3ObjectException
   extends /*@__PURE__*/ S.TaggedError<InvalidS3ObjectException>()("InvalidS3ObjectException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
-    Code: S.optional(S.String),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+    Code: /*@__PURE__*/ S.optional(S.String),
   }) {}
 export class LimitExceededException
   extends /*@__PURE__*/ S.TaggedError<LimitExceededException>()("LimitExceededException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
-    Code: S.optional(S.String),
-  }) {}
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+    Code: /*@__PURE__*/ S.optional(S.String),
+  }).pipe(C.withThrottlingError, C.withRetryableError) {}
 export class ProvisionedThroughputExceededException
   extends /*@__PURE__*/ S.TaggedError<ProvisionedThroughputExceededException>()(
     "ProvisionedThroughputExceededException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()), Code: S.optional(S.String) },
-  ) {}
+    {
+      message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+      Code: /*@__PURE__*/ S.optional(S.String),
+    },
+  ).pipe(C.withThrottlingError, C.withRetryableError) {}
 export class ResourceNotFoundException
   extends /*@__PURE__*/ S.TaggedError<ResourceNotFoundException>()("ResourceNotFoundException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
-    Code: S.optional(S.String),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+    Code: /*@__PURE__*/ S.optional(S.String),
   }) {}
 export class ServiceQuotaExceededException
   extends /*@__PURE__*/ S.TaggedError<ServiceQuotaExceededException>()(
     "ServiceQuotaExceededException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()), Code: S.optional(S.String) },
+    {
+      message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+      Code: /*@__PURE__*/ S.optional(S.String),
+    },
   ) {}
 export class ThrottlingException
   extends /*@__PURE__*/ S.TaggedError<ThrottlingException>()("ThrottlingException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
-    Code: S.optional(S.String),
-  }) {}
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+    Code: /*@__PURE__*/ S.optional(S.String),
+  }).pipe(C.withThrottlingError, C.withRetryableError) {}
 export class UnsupportedDocumentException
   extends /*@__PURE__*/ S.TaggedError<UnsupportedDocumentException>()(
     "UnsupportedDocumentException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()), Code: S.optional(S.String) },
+    {
+      message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+      Code: /*@__PURE__*/ S.optional(S.String),
+    },
   ) {}
 export class ValidationException
   extends /*@__PURE__*/ S.TaggedError<ValidationException>()("ValidationException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
-    Code: S.optional(S.String),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+    Code: /*@__PURE__*/ S.optional(S.String),
   }) {}
 export type ImageBlob = Uint8Array;
 export type S3Bucket = string;
 export type S3ObjectName = string;
 export type S3ObjectVersion = string;
 export interface S3Object {
-  Bucket?: string;
-  Name?: string;
-  Version?: string;
+  Bucket?: string | undefined;
+  Name?: string | undefined;
+  Version?: string | undefined;
 }
-export const S3Object = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Bucket: S.optional(S.String),
-    Name: S.optional(S.String),
-    Version: S.optional(S.String),
-  }),
-).annotate({ identifier: "S3Object" }) as any as S.Schema<S3Object>;
 export interface Document {
-  Bytes?: Uint8Array;
-  S3Object?: S3Object;
+  Bytes?: Uint8Array | undefined;
+  S3Object?: S3Object | undefined;
 }
-export const Document = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Bytes: S.optional(T.Blob), S3Object: S.optional(S3Object) }),
-).annotate({ identifier: "Document" }) as any as S.Schema<Document>;
 export type FeatureType = "TABLES" | "FORMS" | "QUERIES" | "SIGNATURES" | "LAYOUT" | (string & {});
-export const FeatureType = S.String;
-
 export type FeatureTypes = FeatureType[];
-export const FeatureTypes = /*@__PURE__*/ S.Array(FeatureType);
 export type HumanLoopName = string;
 export type FlowDefinitionArn = string;
 export type ContentClassifier =
   | "FreeOfPersonallyIdentifiableInformation"
   | "FreeOfAdultContent"
   | (string & {});
-export const ContentClassifier = S.String;
-
 export type ContentClassifiers = ContentClassifier[];
-export const ContentClassifiers = /*@__PURE__*/ S.Array(ContentClassifier);
 export interface HumanLoopDataAttributes {
-  ContentClassifiers?: ContentClassifier[];
+  ContentClassifiers?: ContentClassifier[] | undefined;
 }
-export const HumanLoopDataAttributes = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ContentClassifiers: S.optional(ContentClassifiers) }),
-).annotate({ identifier: "HumanLoopDataAttributes" }) as any as S.Schema<HumanLoopDataAttributes>;
 export interface HumanLoopConfig {
   HumanLoopName: string;
   FlowDefinitionArn: string;
-  DataAttributes?: HumanLoopDataAttributes;
+  DataAttributes?: HumanLoopDataAttributes | undefined;
 }
-export const HumanLoopConfig = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    HumanLoopName: S.String,
-    FlowDefinitionArn: S.String,
-    DataAttributes: S.optional(HumanLoopDataAttributes),
-  }),
-).annotate({ identifier: "HumanLoopConfig" }) as any as S.Schema<HumanLoopConfig>;
 export type QueryInput = string;
 export type QueryPage = string;
 export type QueryPages = string[];
-export const QueryPages = /*@__PURE__*/ S.Array(S.String);
 export interface Query {
   Text: string;
-  Alias?: string;
-  Pages?: string[];
+  Alias?: string | undefined;
+  Pages?: string[] | undefined;
 }
-export const Query = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Text: S.String, Alias: S.optional(S.String), Pages: S.optional(QueryPages) }),
-).annotate({ identifier: "Query" }) as any as S.Schema<Query>;
 export type Queries = Query[];
-export const Queries = /*@__PURE__*/ S.Array(Query);
 export interface QueriesConfig {
   Queries: Query[];
 }
-export const QueriesConfig = /*@__PURE__*/ S.suspend(() => S.Struct({ Queries: Queries })).annotate(
-  { identifier: "QueriesConfig" },
-) as any as S.Schema<QueriesConfig>;
 export type AdapterId = string;
 export type AdapterPage = string;
 export type AdapterPages = string[];
-export const AdapterPages = /*@__PURE__*/ S.Array(S.String);
 export type AdapterVersion = string;
 export interface Adapter {
   AdapterId: string;
-  Pages?: string[];
+  Pages?: string[] | undefined;
   Version: string;
 }
-export const Adapter = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AdapterId: S.String, Pages: S.optional(AdapterPages), Version: S.String }),
-).annotate({ identifier: "Adapter" }) as any as S.Schema<Adapter>;
 export type Adapters = Adapter[];
-export const Adapters = /*@__PURE__*/ S.Array(Adapter);
 export interface AdaptersConfig {
   Adapters: Adapter[];
 }
-export const AdaptersConfig = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Adapters: Adapters }),
-).annotate({ identifier: "AdaptersConfig" }) as any as S.Schema<AdaptersConfig>;
 export interface AnalyzeDocumentRequest {
   Document: Document;
   FeatureTypes: FeatureType[];
-  HumanLoopConfig?: HumanLoopConfig;
-  QueriesConfig?: QueriesConfig;
-  AdaptersConfig?: AdaptersConfig;
+  HumanLoopConfig?: HumanLoopConfig | undefined;
+  QueriesConfig?: QueriesConfig | undefined;
+  AdaptersConfig?: AdaptersConfig | undefined;
 }
-export const AnalyzeDocumentRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Document: Document,
-    FeatureTypes: FeatureTypes,
-    HumanLoopConfig: S.optional(HumanLoopConfig),
-    QueriesConfig: S.optional(QueriesConfig),
-    AdaptersConfig: S.optional(AdaptersConfig),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "AnalyzeDocumentRequest" }) as any as S.Schema<AnalyzeDocumentRequest>;
 export type UInteger = number;
 export interface DocumentMetadata {
-  Pages?: number;
+  Pages?: number | undefined;
 }
-export const DocumentMetadata = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Pages: S.optional(S.Number) }),
-).annotate({ identifier: "DocumentMetadata" }) as any as S.Schema<DocumentMetadata>;
 export type BlockType =
   | "KEY_VALUE_SET"
   | "PAGE"
@@ -311,48 +290,25 @@ export type BlockType =
   | "LAYOUT_TABLE"
   | "LAYOUT_KEY_VALUE"
   | (string & {});
-export const BlockType = S.String;
-
 export type Percent = number;
 export type TextType = "HANDWRITING" | "PRINTED" | (string & {});
-export const TextType = S.String;
-
 export interface BoundingBox {
-  Width?: number;
-  Height?: number;
-  Left?: number;
-  Top?: number;
+  Width?: number | undefined;
+  Height?: number | undefined;
+  Left?: number | undefined;
+  Top?: number | undefined;
 }
-export const BoundingBox = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Width: S.optional(S.Number),
-    Height: S.optional(S.Number),
-    Left: S.optional(S.Number),
-    Top: S.optional(S.Number),
-  }),
-).annotate({ identifier: "BoundingBox" }) as any as S.Schema<BoundingBox>;
 export interface Point {
-  X?: number;
-  Y?: number;
+  X?: number | undefined;
+  Y?: number | undefined;
 }
-export const Point = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ X: S.optional(S.Number), Y: S.optional(S.Number) }),
-).annotate({ identifier: "Point" }) as any as S.Schema<Point>;
 export type Polygon = Point[];
-export const Polygon = /*@__PURE__*/ S.Array(Point);
 export type Angle = number;
 export interface Geometry {
-  BoundingBox?: BoundingBox;
-  Polygon?: Point[];
-  RotationAngle?: number;
+  BoundingBox?: BoundingBox | undefined;
+  Polygon?: Point[] | undefined;
+  RotationAngle?: number | undefined;
 }
-export const Geometry = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    BoundingBox: S.optional(BoundingBox),
-    Polygon: S.optional(Polygon),
-    RotationAngle: S.optional(S.Number),
-  }),
-).annotate({ identifier: "Geometry" }) as any as S.Schema<Geometry>;
 export type NonEmptyString = string;
 export type RelationshipType =
   | "VALUE"
@@ -365,19 +321,12 @@ export type RelationshipType =
   | "TABLE_TITLE"
   | "TABLE_FOOTER"
   | (string & {});
-export const RelationshipType = S.String;
-
 export type IdList = string[];
-export const IdList = /*@__PURE__*/ S.Array(S.String);
 export interface Relationship {
-  Type?: RelationshipType;
-  Ids?: string[];
+  Type?: RelationshipType | undefined;
+  Ids?: string[] | undefined;
 }
-export const Relationship = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Type: S.optional(RelationshipType), Ids: S.optional(IdList) }),
-).annotate({ identifier: "Relationship" }) as any as S.Schema<Relationship>;
 export type RelationshipList = Relationship[];
-export const RelationshipList = /*@__PURE__*/ S.Array(Relationship);
 export type EntityType =
   | "KEY"
   | "VALUE"
@@ -389,429 +338,356 @@ export type EntityType =
   | "STRUCTURED_TABLE"
   | "SEMI_STRUCTURED_TABLE"
   | (string & {});
-export const EntityType = S.String;
-
 export type EntityTypes = EntityType[];
-export const EntityTypes = /*@__PURE__*/ S.Array(EntityType);
 export type SelectionStatus = "SELECTED" | "NOT_SELECTED" | (string & {});
-export const SelectionStatus = S.String;
-
 export interface Block {
-  BlockType?: BlockType;
-  Confidence?: number;
-  Text?: string;
-  TextType?: TextType;
-  RowIndex?: number;
-  ColumnIndex?: number;
-  RowSpan?: number;
-  ColumnSpan?: number;
-  Geometry?: Geometry;
-  Id?: string;
-  Relationships?: Relationship[];
-  EntityTypes?: EntityType[];
-  SelectionStatus?: SelectionStatus;
-  Page?: number;
-  Query?: Query;
+  BlockType?: BlockType | undefined;
+  Confidence?: number | undefined;
+  Text?: string | undefined;
+  TextType?: TextType | undefined;
+  RowIndex?: number | undefined;
+  ColumnIndex?: number | undefined;
+  RowSpan?: number | undefined;
+  ColumnSpan?: number | undefined;
+  Geometry?: Geometry | undefined;
+  Id?: string | undefined;
+  Relationships?: Relationship[] | undefined;
+  EntityTypes?: EntityType[] | undefined;
+  SelectionStatus?: SelectionStatus | undefined;
+  Page?: number | undefined;
+  Query?: Query | undefined;
 }
-export const Block = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    BlockType: S.optional(BlockType),
-    Confidence: S.optional(S.Number),
-    Text: S.optional(S.String),
-    TextType: S.optional(TextType),
-    RowIndex: S.optional(S.Number),
-    ColumnIndex: S.optional(S.Number),
-    RowSpan: S.optional(S.Number),
-    ColumnSpan: S.optional(S.Number),
-    Geometry: S.optional(Geometry),
-    Id: S.optional(S.String),
-    Relationships: S.optional(RelationshipList),
-    EntityTypes: S.optional(EntityTypes),
-    SelectionStatus: S.optional(SelectionStatus),
-    Page: S.optional(S.Number),
-    Query: S.optional(Query),
-  }),
-).annotate({ identifier: "Block" }) as any as S.Schema<Block>;
 export type BlockList = Block[];
-export const BlockList = /*@__PURE__*/ S.Array(Block);
 export type HumanLoopArn = string;
 export type HumanLoopActivationReason = string;
 export type HumanLoopActivationReasons = string[];
-export const HumanLoopActivationReasons = /*@__PURE__*/ S.Array(S.String);
 export type SynthesizedJsonHumanLoopActivationConditionsEvaluationResults = string;
 export interface HumanLoopActivationOutput {
-  HumanLoopArn?: string;
-  HumanLoopActivationReasons?: string[];
-  HumanLoopActivationConditionsEvaluationResults?: string;
+  HumanLoopArn?: string | undefined;
+  HumanLoopActivationReasons?: string[] | undefined;
+  HumanLoopActivationConditionsEvaluationResults?: string | undefined;
 }
-export const HumanLoopActivationOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    HumanLoopArn: S.optional(S.String),
-    HumanLoopActivationReasons: S.optional(HumanLoopActivationReasons),
-    HumanLoopActivationConditionsEvaluationResults: S.optional(S.String),
-  }),
-).annotate({
-  identifier: "HumanLoopActivationOutput",
-}) as any as S.Schema<HumanLoopActivationOutput>;
 export interface AnalyzeDocumentResponse {
-  DocumentMetadata?: DocumentMetadata;
-  Blocks?: Block[];
-  HumanLoopActivationOutput?: HumanLoopActivationOutput;
-  AnalyzeDocumentModelVersion?: string;
+  DocumentMetadata?: DocumentMetadata | undefined;
+  Blocks?: Block[] | undefined;
+  HumanLoopActivationOutput?: HumanLoopActivationOutput | undefined;
+  AnalyzeDocumentModelVersion?: string | undefined;
 }
-export const AnalyzeDocumentResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DocumentMetadata: S.optional(DocumentMetadata),
-    Blocks: S.optional(BlockList),
-    HumanLoopActivationOutput: S.optional(HumanLoopActivationOutput),
-    AnalyzeDocumentModelVersion: S.optional(S.String),
-  }),
-).annotate({ identifier: "AnalyzeDocumentResponse" }) as any as S.Schema<AnalyzeDocumentResponse>;
 export interface AnalyzeExpenseRequest {
   Document: Document;
 }
-export const AnalyzeExpenseRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Document: Document }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "AnalyzeExpenseRequest" }) as any as S.Schema<AnalyzeExpenseRequest>;
 export interface ExpenseType {
-  Text?: string;
-  Confidence?: number;
+  Text?: string | undefined;
+  Confidence?: number | undefined;
 }
-export const ExpenseType = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Text: S.optional(S.String), Confidence: S.optional(S.Number) }),
-).annotate({ identifier: "ExpenseType" }) as any as S.Schema<ExpenseType>;
 export interface ExpenseDetection {
-  Text?: string;
-  Geometry?: Geometry;
-  Confidence?: number;
+  Text?: string | undefined;
+  Geometry?: Geometry | undefined;
+  Confidence?: number | undefined;
 }
-export const ExpenseDetection = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Text: S.optional(S.String),
-    Geometry: S.optional(Geometry),
-    Confidence: S.optional(S.Number),
-  }),
-).annotate({ identifier: "ExpenseDetection" }) as any as S.Schema<ExpenseDetection>;
 export interface ExpenseCurrency {
-  Code?: string;
-  Confidence?: number;
+  Code?: string | undefined;
+  Confidence?: number | undefined;
 }
-export const ExpenseCurrency = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Code: S.optional(S.String), Confidence: S.optional(S.Number) }),
-).annotate({ identifier: "ExpenseCurrency" }) as any as S.Schema<ExpenseCurrency>;
 export type StringList = string[];
-export const StringList = /*@__PURE__*/ S.Array(S.String);
 export interface ExpenseGroupProperty {
-  Types?: string[];
-  Id?: string;
+  Types?: string[] | undefined;
+  Id?: string | undefined;
 }
-export const ExpenseGroupProperty = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Types: S.optional(StringList), Id: S.optional(S.String) }),
-).annotate({ identifier: "ExpenseGroupProperty" }) as any as S.Schema<ExpenseGroupProperty>;
 export type ExpenseGroupPropertyList = ExpenseGroupProperty[];
-export const ExpenseGroupPropertyList = /*@__PURE__*/ S.Array(ExpenseGroupProperty);
 export interface ExpenseField {
-  Type?: ExpenseType;
-  LabelDetection?: ExpenseDetection;
-  ValueDetection?: ExpenseDetection;
-  PageNumber?: number;
-  Currency?: ExpenseCurrency;
-  GroupProperties?: ExpenseGroupProperty[];
+  Type?: ExpenseType | undefined;
+  LabelDetection?: ExpenseDetection | undefined;
+  ValueDetection?: ExpenseDetection | undefined;
+  PageNumber?: number | undefined;
+  Currency?: ExpenseCurrency | undefined;
+  GroupProperties?: ExpenseGroupProperty[] | undefined;
 }
-export const ExpenseField = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Type: S.optional(ExpenseType),
-    LabelDetection: S.optional(ExpenseDetection),
-    ValueDetection: S.optional(ExpenseDetection),
-    PageNumber: S.optional(S.Number),
-    Currency: S.optional(ExpenseCurrency),
-    GroupProperties: S.optional(ExpenseGroupPropertyList),
-  }),
-).annotate({ identifier: "ExpenseField" }) as any as S.Schema<ExpenseField>;
 export type ExpenseFieldList = ExpenseField[];
-export const ExpenseFieldList = /*@__PURE__*/ S.Array(ExpenseField);
 export interface LineItemFields {
-  LineItemExpenseFields?: ExpenseField[];
+  LineItemExpenseFields?: ExpenseField[] | undefined;
 }
-export const LineItemFields = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ LineItemExpenseFields: S.optional(ExpenseFieldList) }),
-).annotate({ identifier: "LineItemFields" }) as any as S.Schema<LineItemFields>;
 export type LineItemList = LineItemFields[];
-export const LineItemList = /*@__PURE__*/ S.Array(LineItemFields);
 export interface LineItemGroup {
-  LineItemGroupIndex?: number;
-  LineItems?: LineItemFields[];
+  LineItemGroupIndex?: number | undefined;
+  LineItems?: LineItemFields[] | undefined;
 }
-export const LineItemGroup = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ LineItemGroupIndex: S.optional(S.Number), LineItems: S.optional(LineItemList) }),
-).annotate({ identifier: "LineItemGroup" }) as any as S.Schema<LineItemGroup>;
 export type LineItemGroupList = LineItemGroup[];
-export const LineItemGroupList = /*@__PURE__*/ S.Array(LineItemGroup);
 export interface ExpenseDocument {
-  ExpenseIndex?: number;
-  SummaryFields?: ExpenseField[];
-  LineItemGroups?: LineItemGroup[];
-  Blocks?: Block[];
+  ExpenseIndex?: number | undefined;
+  SummaryFields?: ExpenseField[] | undefined;
+  LineItemGroups?: LineItemGroup[] | undefined;
+  Blocks?: Block[] | undefined;
 }
-export const ExpenseDocument = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ExpenseIndex: S.optional(S.Number),
-    SummaryFields: S.optional(ExpenseFieldList),
-    LineItemGroups: S.optional(LineItemGroupList),
-    Blocks: S.optional(BlockList),
-  }),
-).annotate({ identifier: "ExpenseDocument" }) as any as S.Schema<ExpenseDocument>;
 export type ExpenseDocumentList = ExpenseDocument[];
-export const ExpenseDocumentList = /*@__PURE__*/ S.Array(ExpenseDocument);
 export interface AnalyzeExpenseResponse {
-  DocumentMetadata?: DocumentMetadata;
-  ExpenseDocuments?: ExpenseDocument[];
+  DocumentMetadata?: DocumentMetadata | undefined;
+  ExpenseDocuments?: ExpenseDocument[] | undefined;
 }
-export const AnalyzeExpenseResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DocumentMetadata: S.optional(DocumentMetadata),
-    ExpenseDocuments: S.optional(ExpenseDocumentList),
-  }),
-).annotate({ identifier: "AnalyzeExpenseResponse" }) as any as S.Schema<AnalyzeExpenseResponse>;
 export type DocumentPages = Document[];
-export const DocumentPages = /*@__PURE__*/ S.Array(Document);
 export interface AnalyzeIDRequest {
   DocumentPages: Document[];
 }
-export const AnalyzeIDRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ DocumentPages: DocumentPages }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "AnalyzeIDRequest" }) as any as S.Schema<AnalyzeIDRequest>;
 export type ValueType = "DATE" | (string & {});
-export const ValueType = S.String;
-
 export interface NormalizedValue {
-  Value?: string;
-  ValueType?: ValueType;
+  Value?: string | undefined;
+  ValueType?: ValueType | undefined;
 }
-export const NormalizedValue = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Value: S.optional(S.String), ValueType: S.optional(ValueType) }),
-).annotate({ identifier: "NormalizedValue" }) as any as S.Schema<NormalizedValue>;
 export interface AnalyzeIDDetections {
   Text: string;
-  NormalizedValue?: NormalizedValue;
-  Confidence?: number;
+  NormalizedValue?: NormalizedValue | undefined;
+  Confidence?: number | undefined;
 }
-export const AnalyzeIDDetections = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Text: S.String,
-    NormalizedValue: S.optional(NormalizedValue),
-    Confidence: S.optional(S.Number),
-  }),
-).annotate({ identifier: "AnalyzeIDDetections" }) as any as S.Schema<AnalyzeIDDetections>;
 export interface IdentityDocumentField {
-  Type?: AnalyzeIDDetections;
-  ValueDetection?: AnalyzeIDDetections;
+  Type?: AnalyzeIDDetections | undefined;
+  ValueDetection?: AnalyzeIDDetections | undefined;
 }
-export const IdentityDocumentField = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Type: S.optional(AnalyzeIDDetections),
-    ValueDetection: S.optional(AnalyzeIDDetections),
-  }),
-).annotate({ identifier: "IdentityDocumentField" }) as any as S.Schema<IdentityDocumentField>;
 export type IdentityDocumentFieldList = IdentityDocumentField[];
-export const IdentityDocumentFieldList = /*@__PURE__*/ S.Array(IdentityDocumentField);
 export interface IdentityDocument {
-  DocumentIndex?: number;
-  IdentityDocumentFields?: IdentityDocumentField[];
-  Blocks?: Block[];
+  DocumentIndex?: number | undefined;
+  IdentityDocumentFields?: IdentityDocumentField[] | undefined;
+  Blocks?: Block[] | undefined;
 }
-export const IdentityDocument = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DocumentIndex: S.optional(S.Number),
-    IdentityDocumentFields: S.optional(IdentityDocumentFieldList),
-    Blocks: S.optional(BlockList),
-  }),
-).annotate({ identifier: "IdentityDocument" }) as any as S.Schema<IdentityDocument>;
 export type IdentityDocumentList = IdentityDocument[];
-export const IdentityDocumentList = /*@__PURE__*/ S.Array(IdentityDocument);
 export interface AnalyzeIDResponse {
-  IdentityDocuments?: IdentityDocument[];
-  DocumentMetadata?: DocumentMetadata;
-  AnalyzeIDModelVersion?: string;
+  IdentityDocuments?: IdentityDocument[] | undefined;
+  DocumentMetadata?: DocumentMetadata | undefined;
+  AnalyzeIDModelVersion?: string | undefined;
 }
-export const AnalyzeIDResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    IdentityDocuments: S.optional(IdentityDocumentList),
-    DocumentMetadata: S.optional(DocumentMetadata),
-    AnalyzeIDModelVersion: S.optional(S.String),
-  }),
-).annotate({ identifier: "AnalyzeIDResponse" }) as any as S.Schema<AnalyzeIDResponse>;
 export type AdapterName = string;
 export type ClientRequestToken = string;
 export type AdapterDescription = string;
 export type AutoUpdate = "ENABLED" | "DISABLED" | (string & {});
-export const AutoUpdate = S.String;
-
 export type TagKey = string;
 export type TagValue = string;
 export type TagMap = { [key: string]: string | undefined };
-export const TagMap = /*@__PURE__*/ S.Record(S.String, S.String.pipe(S.optional));
 export interface CreateAdapterRequest {
   AdapterName: string;
-  ClientRequestToken?: string;
-  Description?: string;
+  ClientRequestToken?: string | undefined;
+  Description?: string | undefined;
   FeatureTypes: FeatureType[];
-  AutoUpdate?: AutoUpdate;
-  Tags?: { [key: string]: string | undefined };
+  AutoUpdate?: AutoUpdate | undefined;
+  Tags?: { [key: string]: string | undefined } | undefined;
 }
-export const CreateAdapterRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AdapterName: S.String,
-    ClientRequestToken: S.optional(S.String).pipe(T.IdempotencyToken()),
-    Description: S.optional(S.String),
-    FeatureTypes: FeatureTypes,
-    AutoUpdate: S.optional(AutoUpdate),
-    Tags: S.optional(TagMap),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "CreateAdapterRequest" }) as any as S.Schema<CreateAdapterRequest>;
 export interface CreateAdapterResponse {
-  AdapterId?: string;
+  AdapterId?: string | undefined;
 }
-export const CreateAdapterResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AdapterId: S.optional(S.String) }),
-).annotate({ identifier: "CreateAdapterResponse" }) as any as S.Schema<CreateAdapterResponse>;
 export interface AdapterVersionDatasetConfig {
-  ManifestS3Object?: S3Object;
+  ManifestS3Object?: S3Object | undefined;
 }
-export const AdapterVersionDatasetConfig = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ManifestS3Object: S.optional(S3Object) }),
-).annotate({
-  identifier: "AdapterVersionDatasetConfig",
-}) as any as S.Schema<AdapterVersionDatasetConfig>;
 export type KMSKeyId = string;
 export interface OutputConfig {
   S3Bucket: string;
-  S3Prefix?: string;
+  S3Prefix?: string | undefined;
 }
-export const OutputConfig = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ S3Bucket: S.String, S3Prefix: S.optional(S.String) }),
-).annotate({ identifier: "OutputConfig" }) as any as S.Schema<OutputConfig>;
 export interface CreateAdapterVersionRequest {
   AdapterId: string;
-  ClientRequestToken?: string;
+  ClientRequestToken?: string | undefined;
   DatasetConfig: AdapterVersionDatasetConfig;
-  KMSKeyId?: string;
+  KMSKeyId?: string | undefined;
   OutputConfig: OutputConfig;
-  Tags?: { [key: string]: string | undefined };
+  Tags?: { [key: string]: string | undefined } | undefined;
 }
-export const CreateAdapterVersionRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AdapterId: S.String,
-    ClientRequestToken: S.optional(S.String).pipe(T.IdempotencyToken()),
-    DatasetConfig: AdapterVersionDatasetConfig,
-    KMSKeyId: S.optional(S.String),
-    OutputConfig: OutputConfig,
-    Tags: S.optional(TagMap),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "CreateAdapterVersionRequest",
-}) as any as S.Schema<CreateAdapterVersionRequest>;
 export interface CreateAdapterVersionResponse {
-  AdapterId?: string;
-  AdapterVersion?: string;
+  AdapterId?: string | undefined;
+  AdapterVersion?: string | undefined;
 }
-export const CreateAdapterVersionResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AdapterId: S.optional(S.String), AdapterVersion: S.optional(S.String) }),
-).annotate({
-  identifier: "CreateAdapterVersionResponse",
-}) as any as S.Schema<CreateAdapterVersionResponse>;
+export type BlueprintName = string;
+export type BlueprintSchema = string;
+export type EncryptionKmsKeyId = string;
+export type EncryptionContextKey = string;
+export type EncryptionContextValue = string;
+export type KmsEncryptionContext = { [key: string]: string | undefined };
+export interface EncryptionConfiguration {
+  KmsKeyId: string;
+  KmsEncryptionContext?: { [key: string]: string | undefined } | undefined;
+}
+export interface CreateBlueprintRequest {
+  ClientRequestToken?: string | undefined;
+  BlueprintName: string;
+  Schema: string;
+  EncryptionConfiguration?: EncryptionConfiguration | undefined;
+  Tags?: { [key: string]: string | undefined } | undefined;
+}
+export type BlueprintArn = string;
+export interface CreateBlueprintResponse {
+  BlueprintArn: string;
+}
+export interface CreateBlueprintVersionRequest {
+  BlueprintArn: string;
+  ClientRequestToken?: string | undefined;
+}
+export type BlueprintVersion = string;
+export interface CreateBlueprintVersionResponse {
+  BlueprintArn: string;
+  BlueprintVersion: string;
+}
+export type ProjectName = string;
+export type ProjectDescription = string;
+export type State = "ENABLED" | "DISABLED" | (string & {});
+export interface BoundingBoxConfiguration {
+  State: State;
+}
+export type ExtractionGranularityType =
+  | "DOCUMENT"
+  | "PAGE"
+  | "ELEMENT"
+  | "WORD"
+  | "LINE"
+  | (string & {});
+export type ExtractionGranularityTypes = ExtractionGranularityType[];
+export interface ExtractionGranularity {
+  Types?: ExtractionGranularityType[] | undefined;
+}
+export interface OutputAdditionalFileFormat {
+  State: State;
+}
+export type OutputTextFormatType = "PLAIN_TEXT" | "MARKDOWN" | "HTML" | "CSV" | (string & {});
+export type OutputTextFormatTypes = OutputTextFormatType[];
+export interface OutputTextFormat {
+  Types?: OutputTextFormatType[] | undefined;
+}
+export interface OutputFormat {
+  AdditionalFileFormat: OutputAdditionalFileFormat;
+  TextFormat: OutputTextFormat;
+}
+export interface ExtractionConfiguration {
+  BoundingBox: BoundingBoxConfiguration;
+  Granularity: ExtractionGranularity;
+  OutputFormat: OutputFormat;
+}
+export interface SummarizationConfiguration {
+  State: State;
+}
+export interface FigureCaptionConfiguration {
+  State: State;
+}
+export interface GenerativeConfiguration {
+  Summarization?: SummarizationConfiguration | undefined;
+  FigureCaption?: FigureCaptionConfiguration | undefined;
+}
+export interface BlueprintItem {
+  BlueprintArn: string;
+  BlueprintVersion?: string | undefined;
+}
+export type BlueprintItems = BlueprintItem[];
+export type FallbackBlueprintItems = BlueprintItem[];
+export interface CustomConfiguration {
+  Blueprints: BlueprintItem[];
+  FallbackBlueprints?: BlueprintItem[] | undefined;
+}
+export interface SplitterConfiguration {
+  State: State;
+}
+export type SensitiveDataDetectionMode =
+  | "DETECTION"
+  | "DETECTION_AND_REDACTION"
+  | "DISABLED"
+  | (string & {});
+export type PIIEntityType =
+  | "ALL"
+  | "ADDRESS"
+  | "AGE"
+  | "NAME"
+  | "EMAIL"
+  | "PHONE"
+  | "USERNAME"
+  | "PASSWORD"
+  | "DRIVER_ID"
+  | "LICENSE_PLATE"
+  | "VEHICLE_IDENTIFICATION_NUMBER"
+  | "CREDIT_DEBIT_CARD_CVV"
+  | "CREDIT_DEBIT_CARD_EXPIRY"
+  | "CREDIT_DEBIT_CARD_NUMBER"
+  | "PIN"
+  | "INTERNATIONAL_BANK_ACCOUNT_NUMBER"
+  | "SWIFT_CODE"
+  | "IP_ADDRESS"
+  | "MAC_ADDRESS"
+  | "URL"
+  | "AWS_ACCESS_KEY"
+  | "AWS_SECRET_KEY"
+  | "US_BANK_ACCOUNT_NUMBER"
+  | "US_BANK_ROUTING_NUMBER"
+  | "US_INDIVIDUAL_TAX_IDENTIFICATION_NUMBER"
+  | "US_PASSPORT_NUMBER"
+  | "US_SOCIAL_SECURITY_NUMBER"
+  | "CA_HEALTH_NUMBER"
+  | "CA_SOCIAL_INSURANCE_NUMBER"
+  | "UK_NATIONAL_HEALTH_SERVICE_NUMBER"
+  | "UK_NATIONAL_INSURANCE_NUMBER"
+  | "UK_UNIQUE_TAXPAYER_REFERENCE_NUMBER"
+  | (string & {});
+export type PIIEntityTypes = PIIEntityType[];
+export type PIIRedactionMaskMode = "PII" | "ENTITY_TYPE" | (string & {});
+export interface PIIEntitiesConfiguration {
+  PiiEntityTypes: PIIEntityType[];
+  RedactionMaskMode: PIIRedactionMaskMode;
+}
+export interface SensitiveDataConfiguration {
+  DetectionMode: SensitiveDataDetectionMode;
+  PiiEntitiesConfiguration?: PIIEntitiesConfiguration | undefined;
+}
+export interface CreateProjectRequest {
+  ClientRequestToken?: string | undefined;
+  ProjectName: string;
+  ProjectDescription?: string | undefined;
+  ExtractionConfiguration: ExtractionConfiguration;
+  GenerativeConfiguration?: GenerativeConfiguration | undefined;
+  CustomConfiguration?: CustomConfiguration | undefined;
+  SplitterConfiguration?: SplitterConfiguration | undefined;
+  SensitiveDataConfiguration?: SensitiveDataConfiguration | undefined;
+  EncryptionConfiguration?: EncryptionConfiguration | undefined;
+  Tags?: { [key: string]: string | undefined } | undefined;
+}
+export type ProjectArn = string;
+export type ProjectStatus = "COMPLETED" | "FAILED" | (string & {});
+export interface CreateProjectResponse {
+  ProjectArn: string;
+  Status?: ProjectStatus | undefined;
+}
 export interface DeleteAdapterRequest {
   AdapterId: string;
 }
-export const DeleteAdapterRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AdapterId: S.String }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "DeleteAdapterRequest" }) as any as S.Schema<DeleteAdapterRequest>;
 export interface DeleteAdapterResponse {}
-export const DeleteAdapterResponse = /*@__PURE__*/ S.suspend(() => S.Struct({})).annotate({
-  identifier: "DeleteAdapterResponse",
-}) as any as S.Schema<DeleteAdapterResponse>;
 export interface DeleteAdapterVersionRequest {
   AdapterId: string;
   AdapterVersion: string;
 }
-export const DeleteAdapterVersionRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AdapterId: S.String, AdapterVersion: S.String }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DeleteAdapterVersionRequest",
-}) as any as S.Schema<DeleteAdapterVersionRequest>;
 export interface DeleteAdapterVersionResponse {}
-export const DeleteAdapterVersionResponse = /*@__PURE__*/ S.suspend(() => S.Struct({})).annotate({
-  identifier: "DeleteAdapterVersionResponse",
-}) as any as S.Schema<DeleteAdapterVersionResponse>;
+export interface DeleteBlueprintRequest {
+  BlueprintArn: string;
+  BlueprintVersion?: string | undefined;
+}
+export interface DeleteBlueprintResponse {}
+export interface DeleteProjectRequest {
+  ProjectArn: string;
+}
+export interface DeleteProjectResponse {}
 export interface DetectDocumentTextRequest {
   Document: Document;
 }
-export const DetectDocumentTextRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Document: Document }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DetectDocumentTextRequest",
-}) as any as S.Schema<DetectDocumentTextRequest>;
 export interface DetectDocumentTextResponse {
-  DocumentMetadata?: DocumentMetadata;
-  Blocks?: Block[];
-  DetectDocumentTextModelVersion?: string;
+  DocumentMetadata?: DocumentMetadata | undefined;
+  Blocks?: Block[] | undefined;
+  DetectDocumentTextModelVersion?: string | undefined;
 }
-export const DetectDocumentTextResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DocumentMetadata: S.optional(DocumentMetadata),
-    Blocks: S.optional(BlockList),
-    DetectDocumentTextModelVersion: S.optional(S.String),
-  }),
-).annotate({
-  identifier: "DetectDocumentTextResponse",
-}) as any as S.Schema<DetectDocumentTextResponse>;
 export interface GetAdapterRequest {
   AdapterId: string;
 }
-export const GetAdapterRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AdapterId: S.String }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "GetAdapterRequest" }) as any as S.Schema<GetAdapterRequest>;
 export interface GetAdapterResponse {
-  AdapterId?: string;
-  AdapterName?: string;
-  CreationTime?: Date;
-  Description?: string;
-  FeatureTypes?: FeatureType[];
-  AutoUpdate?: AutoUpdate;
-  Tags?: { [key: string]: string | undefined };
+  AdapterId?: string | undefined;
+  AdapterName?: string | undefined;
+  CreationTime?: Date | undefined;
+  Description?: string | undefined;
+  FeatureTypes?: FeatureType[] | undefined;
+  AutoUpdate?: AutoUpdate | undefined;
+  Tags?: { [key: string]: string | undefined } | undefined;
 }
-export const GetAdapterResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AdapterId: S.optional(S.String),
-    AdapterName: S.optional(S.String),
-    CreationTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    Description: S.optional(S.String),
-    FeatureTypes: S.optional(FeatureTypes),
-    AutoUpdate: S.optional(AutoUpdate),
-    Tags: S.optional(TagMap),
-  }),
-).annotate({ identifier: "GetAdapterResponse" }) as any as S.Schema<GetAdapterResponse>;
 export interface GetAdapterVersionRequest {
   AdapterId: string;
   AdapterVersion: string;
 }
-export const GetAdapterVersionRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AdapterId: S.String, AdapterVersion: S.String }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "GetAdapterVersionRequest" }) as any as S.Schema<GetAdapterVersionRequest>;
 export type AdapterVersionStatus =
   | "ACTIVE"
   | "AT_RISK"
@@ -819,519 +695,318 @@ export type AdapterVersionStatus =
   | "CREATION_ERROR"
   | "CREATION_IN_PROGRESS"
   | (string & {});
-export const AdapterVersionStatus = S.String;
-
 export type AdapterVersionStatusMessage = string;
 export interface EvaluationMetric {
-  F1Score?: number;
-  Precision?: number;
-  Recall?: number;
+  F1Score?: number | undefined;
+  Precision?: number | undefined;
+  Recall?: number | undefined;
 }
-export const EvaluationMetric = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    F1Score: S.optional(S.Number),
-    Precision: S.optional(S.Number),
-    Recall: S.optional(S.Number),
-  }),
-).annotate({ identifier: "EvaluationMetric" }) as any as S.Schema<EvaluationMetric>;
 export interface AdapterVersionEvaluationMetric {
-  Baseline?: EvaluationMetric;
-  AdapterVersion?: EvaluationMetric;
-  FeatureType?: FeatureType;
+  Baseline?: EvaluationMetric | undefined;
+  AdapterVersion?: EvaluationMetric | undefined;
+  FeatureType?: FeatureType | undefined;
 }
-export const AdapterVersionEvaluationMetric = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Baseline: S.optional(EvaluationMetric),
-    AdapterVersion: S.optional(EvaluationMetric),
-    FeatureType: S.optional(FeatureType),
-  }),
-).annotate({
-  identifier: "AdapterVersionEvaluationMetric",
-}) as any as S.Schema<AdapterVersionEvaluationMetric>;
 export type AdapterVersionEvaluationMetrics = AdapterVersionEvaluationMetric[];
-export const AdapterVersionEvaluationMetrics = /*@__PURE__*/ S.Array(
-  AdapterVersionEvaluationMetric,
-);
 export interface GetAdapterVersionResponse {
-  AdapterId?: string;
-  AdapterVersion?: string;
-  CreationTime?: Date;
-  FeatureTypes?: FeatureType[];
-  Status?: AdapterVersionStatus;
-  StatusMessage?: string;
-  DatasetConfig?: AdapterVersionDatasetConfig;
-  KMSKeyId?: string;
-  OutputConfig?: OutputConfig;
-  EvaluationMetrics?: AdapterVersionEvaluationMetric[];
-  Tags?: { [key: string]: string | undefined };
+  AdapterId?: string | undefined;
+  AdapterVersion?: string | undefined;
+  CreationTime?: Date | undefined;
+  FeatureTypes?: FeatureType[] | undefined;
+  Status?: AdapterVersionStatus | undefined;
+  StatusMessage?: string | undefined;
+  DatasetConfig?: AdapterVersionDatasetConfig | undefined;
+  KMSKeyId?: string | undefined;
+  OutputConfig?: OutputConfig | undefined;
+  EvaluationMetrics?: AdapterVersionEvaluationMetric[] | undefined;
+  Tags?: { [key: string]: string | undefined } | undefined;
 }
-export const GetAdapterVersionResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AdapterId: S.optional(S.String),
-    AdapterVersion: S.optional(S.String),
-    CreationTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    FeatureTypes: S.optional(FeatureTypes),
-    Status: S.optional(AdapterVersionStatus),
-    StatusMessage: S.optional(S.String),
-    DatasetConfig: S.optional(AdapterVersionDatasetConfig),
-    KMSKeyId: S.optional(S.String),
-    OutputConfig: S.optional(OutputConfig),
-    EvaluationMetrics: S.optional(AdapterVersionEvaluationMetrics),
-    Tags: S.optional(TagMap),
-  }),
-).annotate({
-  identifier: "GetAdapterVersionResponse",
-}) as any as S.Schema<GetAdapterVersionResponse>;
+export interface GetBlueprintRequest {
+  BlueprintArn: string;
+  BlueprintVersion?: string | undefined;
+}
+export interface GetBlueprintResponse {
+  BlueprintArn: string;
+  BlueprintName: string;
+  BlueprintVersion?: string | undefined;
+  Schema: string;
+  KmsKeyId?: string | undefined;
+  KmsEncryptionContext?: { [key: string]: string | undefined } | undefined;
+  CreationTime: Date;
+  LastModifiedTime: Date;
+}
 export type JobId = string;
 export type MaxResults = number;
 export type PaginationToken = string;
 export interface GetDocumentAnalysisRequest {
   JobId: string;
-  MaxResults?: number;
-  NextToken?: string;
+  MaxResults?: number | undefined;
+  NextToken?: string | undefined;
 }
-export const GetDocumentAnalysisRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    JobId: S.String,
-    MaxResults: S.optional(S.Number),
-    NextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "GetDocumentAnalysisRequest",
-}) as any as S.Schema<GetDocumentAnalysisRequest>;
 export type JobStatus = "IN_PROGRESS" | "SUCCEEDED" | "FAILED" | "PARTIAL_SUCCESS" | (string & {});
-export const JobStatus = S.String;
-
 export type ErrorCode = string;
 export type Pages = number[];
-export const Pages = /*@__PURE__*/ S.Array(S.Number);
 export interface Warning {
-  ErrorCode?: string;
-  Pages?: number[];
+  ErrorCode?: string | undefined;
+  Pages?: number[] | undefined;
 }
-export const Warning = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ErrorCode: S.optional(S.String), Pages: S.optional(Pages) }),
-).annotate({ identifier: "Warning" }) as any as S.Schema<Warning>;
 export type Warnings = Warning[];
-export const Warnings = /*@__PURE__*/ S.Array(Warning);
 export type StatusMessage = string;
 export interface GetDocumentAnalysisResponse {
-  DocumentMetadata?: DocumentMetadata;
-  JobStatus?: JobStatus;
-  NextToken?: string;
-  Blocks?: Block[];
-  Warnings?: Warning[];
-  StatusMessage?: string;
-  AnalyzeDocumentModelVersion?: string;
+  DocumentMetadata?: DocumentMetadata | undefined;
+  JobStatus?: JobStatus | undefined;
+  NextToken?: string | undefined;
+  Blocks?: Block[] | undefined;
+  Warnings?: Warning[] | undefined;
+  StatusMessage?: string | undefined;
+  AnalyzeDocumentModelVersion?: string | undefined;
 }
-export const GetDocumentAnalysisResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DocumentMetadata: S.optional(DocumentMetadata),
-    JobStatus: S.optional(JobStatus),
-    NextToken: S.optional(S.String),
-    Blocks: S.optional(BlockList),
-    Warnings: S.optional(Warnings),
-    StatusMessage: S.optional(S.String),
-    AnalyzeDocumentModelVersion: S.optional(S.String),
-  }),
-).annotate({
-  identifier: "GetDocumentAnalysisResponse",
-}) as any as S.Schema<GetDocumentAnalysisResponse>;
+export type JobArn = string;
+export interface GetDocumentInsightsRequest {
+  JobArn: string;
+}
+export type S3Uri = string;
+export interface OutputConfiguration {
+  S3Uri: string;
+}
+export type ErrorType = string;
+export type ErrorMessage = string;
+export interface GetDocumentInsightsResponse {
+  Status: JobStatus;
+  OutputConfiguration?: OutputConfiguration | undefined;
+  ErrorType?: string | undefined;
+  ErrorMessage?: string | undefined;
+}
 export interface GetDocumentTextDetectionRequest {
   JobId: string;
-  MaxResults?: number;
-  NextToken?: string;
+  MaxResults?: number | undefined;
+  NextToken?: string | undefined;
 }
-export const GetDocumentTextDetectionRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    JobId: S.String,
-    MaxResults: S.optional(S.Number),
-    NextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "GetDocumentTextDetectionRequest",
-}) as any as S.Schema<GetDocumentTextDetectionRequest>;
 export interface GetDocumentTextDetectionResponse {
-  DocumentMetadata?: DocumentMetadata;
-  JobStatus?: JobStatus;
-  NextToken?: string;
-  Blocks?: Block[];
-  Warnings?: Warning[];
-  StatusMessage?: string;
-  DetectDocumentTextModelVersion?: string;
+  DocumentMetadata?: DocumentMetadata | undefined;
+  JobStatus?: JobStatus | undefined;
+  NextToken?: string | undefined;
+  Blocks?: Block[] | undefined;
+  Warnings?: Warning[] | undefined;
+  StatusMessage?: string | undefined;
+  DetectDocumentTextModelVersion?: string | undefined;
 }
-export const GetDocumentTextDetectionResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DocumentMetadata: S.optional(DocumentMetadata),
-    JobStatus: S.optional(JobStatus),
-    NextToken: S.optional(S.String),
-    Blocks: S.optional(BlockList),
-    Warnings: S.optional(Warnings),
-    StatusMessage: S.optional(S.String),
-    DetectDocumentTextModelVersion: S.optional(S.String),
-  }),
-).annotate({
-  identifier: "GetDocumentTextDetectionResponse",
-}) as any as S.Schema<GetDocumentTextDetectionResponse>;
 export interface GetExpenseAnalysisRequest {
   JobId: string;
-  MaxResults?: number;
-  NextToken?: string;
+  MaxResults?: number | undefined;
+  NextToken?: string | undefined;
 }
-export const GetExpenseAnalysisRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    JobId: S.String,
-    MaxResults: S.optional(S.Number),
-    NextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "GetExpenseAnalysisRequest",
-}) as any as S.Schema<GetExpenseAnalysisRequest>;
 export interface GetExpenseAnalysisResponse {
-  DocumentMetadata?: DocumentMetadata;
-  JobStatus?: JobStatus;
-  NextToken?: string;
-  ExpenseDocuments?: ExpenseDocument[];
-  Warnings?: Warning[];
-  StatusMessage?: string;
-  AnalyzeExpenseModelVersion?: string;
+  DocumentMetadata?: DocumentMetadata | undefined;
+  JobStatus?: JobStatus | undefined;
+  NextToken?: string | undefined;
+  ExpenseDocuments?: ExpenseDocument[] | undefined;
+  Warnings?: Warning[] | undefined;
+  StatusMessage?: string | undefined;
+  AnalyzeExpenseModelVersion?: string | undefined;
 }
-export const GetExpenseAnalysisResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DocumentMetadata: S.optional(DocumentMetadata),
-    JobStatus: S.optional(JobStatus),
-    NextToken: S.optional(S.String),
-    ExpenseDocuments: S.optional(ExpenseDocumentList),
-    Warnings: S.optional(Warnings),
-    StatusMessage: S.optional(S.String),
-    AnalyzeExpenseModelVersion: S.optional(S.String),
-  }),
-).annotate({
-  identifier: "GetExpenseAnalysisResponse",
-}) as any as S.Schema<GetExpenseAnalysisResponse>;
 export interface GetLendingAnalysisRequest {
   JobId: string;
-  MaxResults?: number;
-  NextToken?: string;
+  MaxResults?: number | undefined;
+  NextToken?: string | undefined;
 }
-export const GetLendingAnalysisRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    JobId: S.String,
-    MaxResults: S.optional(S.Number),
-    NextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "GetLendingAnalysisRequest",
-}) as any as S.Schema<GetLendingAnalysisRequest>;
 export interface Prediction {
-  Value?: string;
-  Confidence?: number;
+  Value?: string | undefined;
+  Confidence?: number | undefined;
 }
-export const Prediction = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Value: S.optional(S.String), Confidence: S.optional(S.Number) }),
-).annotate({ identifier: "Prediction" }) as any as S.Schema<Prediction>;
 export type PredictionList = Prediction[];
-export const PredictionList = /*@__PURE__*/ S.Array(Prediction);
 export interface PageClassification {
   PageType: Prediction[];
   PageNumber: Prediction[];
 }
-export const PageClassification = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ PageType: PredictionList, PageNumber: PredictionList }),
-).annotate({ identifier: "PageClassification" }) as any as S.Schema<PageClassification>;
 export interface LendingDetection {
-  Text?: string;
-  SelectionStatus?: SelectionStatus;
-  Geometry?: Geometry;
-  Confidence?: number;
+  Text?: string | undefined;
+  SelectionStatus?: SelectionStatus | undefined;
+  Geometry?: Geometry | undefined;
+  Confidence?: number | undefined;
 }
-export const LendingDetection = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Text: S.optional(S.String),
-    SelectionStatus: S.optional(SelectionStatus),
-    Geometry: S.optional(Geometry),
-    Confidence: S.optional(S.Number),
-  }),
-).annotate({ identifier: "LendingDetection" }) as any as S.Schema<LendingDetection>;
 export type LendingDetectionList = LendingDetection[];
-export const LendingDetectionList = /*@__PURE__*/ S.Array(LendingDetection);
 export interface LendingField {
-  Type?: string;
-  KeyDetection?: LendingDetection;
-  ValueDetections?: LendingDetection[];
+  Type?: string | undefined;
+  KeyDetection?: LendingDetection | undefined;
+  ValueDetections?: LendingDetection[] | undefined;
 }
-export const LendingField = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Type: S.optional(S.String),
-    KeyDetection: S.optional(LendingDetection),
-    ValueDetections: S.optional(LendingDetectionList),
-  }),
-).annotate({ identifier: "LendingField" }) as any as S.Schema<LendingField>;
 export type LendingFieldList = LendingField[];
-export const LendingFieldList = /*@__PURE__*/ S.Array(LendingField);
 export interface SignatureDetection {
-  Confidence?: number;
-  Geometry?: Geometry;
+  Confidence?: number | undefined;
+  Geometry?: Geometry | undefined;
 }
-export const SignatureDetection = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Confidence: S.optional(S.Number), Geometry: S.optional(Geometry) }),
-).annotate({ identifier: "SignatureDetection" }) as any as S.Schema<SignatureDetection>;
 export type SignatureDetectionList = SignatureDetection[];
-export const SignatureDetectionList = /*@__PURE__*/ S.Array(SignatureDetection);
 export interface LendingDocument {
-  LendingFields?: LendingField[];
-  SignatureDetections?: SignatureDetection[];
+  LendingFields?: LendingField[] | undefined;
+  SignatureDetections?: SignatureDetection[] | undefined;
 }
-export const LendingDocument = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    LendingFields: S.optional(LendingFieldList),
-    SignatureDetections: S.optional(SignatureDetectionList),
-  }),
-).annotate({ identifier: "LendingDocument" }) as any as S.Schema<LendingDocument>;
 export interface Extraction {
-  LendingDocument?: LendingDocument;
-  ExpenseDocument?: ExpenseDocument;
-  IdentityDocument?: IdentityDocument;
+  LendingDocument?: LendingDocument | undefined;
+  ExpenseDocument?: ExpenseDocument | undefined;
+  IdentityDocument?: IdentityDocument | undefined;
 }
-export const Extraction = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    LendingDocument: S.optional(LendingDocument),
-    ExpenseDocument: S.optional(ExpenseDocument),
-    IdentityDocument: S.optional(IdentityDocument),
-  }),
-).annotate({ identifier: "Extraction" }) as any as S.Schema<Extraction>;
 export type ExtractionList = Extraction[];
-export const ExtractionList = /*@__PURE__*/ S.Array(Extraction);
 export interface LendingResult {
-  Page?: number;
-  PageClassification?: PageClassification;
-  Extractions?: Extraction[];
+  Page?: number | undefined;
+  PageClassification?: PageClassification | undefined;
+  Extractions?: Extraction[] | undefined;
 }
-export const LendingResult = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Page: S.optional(S.Number),
-    PageClassification: S.optional(PageClassification),
-    Extractions: S.optional(ExtractionList),
-  }),
-).annotate({ identifier: "LendingResult" }) as any as S.Schema<LendingResult>;
 export type LendingResultList = LendingResult[];
-export const LendingResultList = /*@__PURE__*/ S.Array(LendingResult);
 export interface GetLendingAnalysisResponse {
-  DocumentMetadata?: DocumentMetadata;
-  JobStatus?: JobStatus;
-  NextToken?: string;
-  Results?: LendingResult[];
-  Warnings?: Warning[];
-  StatusMessage?: string;
-  AnalyzeLendingModelVersion?: string;
+  DocumentMetadata?: DocumentMetadata | undefined;
+  JobStatus?: JobStatus | undefined;
+  NextToken?: string | undefined;
+  Results?: LendingResult[] | undefined;
+  Warnings?: Warning[] | undefined;
+  StatusMessage?: string | undefined;
+  AnalyzeLendingModelVersion?: string | undefined;
 }
-export const GetLendingAnalysisResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DocumentMetadata: S.optional(DocumentMetadata),
-    JobStatus: S.optional(JobStatus),
-    NextToken: S.optional(S.String),
-    Results: S.optional(LendingResultList),
-    Warnings: S.optional(Warnings),
-    StatusMessage: S.optional(S.String),
-    AnalyzeLendingModelVersion: S.optional(S.String),
-  }),
-).annotate({
-  identifier: "GetLendingAnalysisResponse",
-}) as any as S.Schema<GetLendingAnalysisResponse>;
 export interface GetLendingAnalysisSummaryRequest {
   JobId: string;
 }
-export const GetLendingAnalysisSummaryRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ JobId: S.String }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "GetLendingAnalysisSummaryRequest",
-}) as any as S.Schema<GetLendingAnalysisSummaryRequest>;
 export type PageList = number[];
-export const PageList = /*@__PURE__*/ S.Array(S.Number);
 export interface SplitDocument {
-  Index?: number;
-  Pages?: number[];
+  Index?: number | undefined;
+  Pages?: number[] | undefined;
 }
-export const SplitDocument = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Index: S.optional(S.Number), Pages: S.optional(PageList) }),
-).annotate({ identifier: "SplitDocument" }) as any as S.Schema<SplitDocument>;
 export type SplitDocumentList = SplitDocument[];
-export const SplitDocumentList = /*@__PURE__*/ S.Array(SplitDocument);
 export interface DetectedSignature {
-  Page?: number;
+  Page?: number | undefined;
 }
-export const DetectedSignature = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Page: S.optional(S.Number) }),
-).annotate({ identifier: "DetectedSignature" }) as any as S.Schema<DetectedSignature>;
 export type DetectedSignatureList = DetectedSignature[];
-export const DetectedSignatureList = /*@__PURE__*/ S.Array(DetectedSignature);
 export interface UndetectedSignature {
-  Page?: number;
+  Page?: number | undefined;
 }
-export const UndetectedSignature = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Page: S.optional(S.Number) }),
-).annotate({ identifier: "UndetectedSignature" }) as any as S.Schema<UndetectedSignature>;
 export type UndetectedSignatureList = UndetectedSignature[];
-export const UndetectedSignatureList = /*@__PURE__*/ S.Array(UndetectedSignature);
 export interface DocumentGroup {
-  Type?: string;
-  SplitDocuments?: SplitDocument[];
-  DetectedSignatures?: DetectedSignature[];
-  UndetectedSignatures?: UndetectedSignature[];
+  Type?: string | undefined;
+  SplitDocuments?: SplitDocument[] | undefined;
+  DetectedSignatures?: DetectedSignature[] | undefined;
+  UndetectedSignatures?: UndetectedSignature[] | undefined;
 }
-export const DocumentGroup = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Type: S.optional(S.String),
-    SplitDocuments: S.optional(SplitDocumentList),
-    DetectedSignatures: S.optional(DetectedSignatureList),
-    UndetectedSignatures: S.optional(UndetectedSignatureList),
-  }),
-).annotate({ identifier: "DocumentGroup" }) as any as S.Schema<DocumentGroup>;
 export type DocumentGroupList = DocumentGroup[];
-export const DocumentGroupList = /*@__PURE__*/ S.Array(DocumentGroup);
 export type UndetectedDocumentTypeList = string[];
-export const UndetectedDocumentTypeList = /*@__PURE__*/ S.Array(S.String);
 export interface LendingSummary {
-  DocumentGroups?: DocumentGroup[];
-  UndetectedDocumentTypes?: string[];
+  DocumentGroups?: DocumentGroup[] | undefined;
+  UndetectedDocumentTypes?: string[] | undefined;
 }
-export const LendingSummary = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DocumentGroups: S.optional(DocumentGroupList),
-    UndetectedDocumentTypes: S.optional(UndetectedDocumentTypeList),
-  }),
-).annotate({ identifier: "LendingSummary" }) as any as S.Schema<LendingSummary>;
 export interface GetLendingAnalysisSummaryResponse {
-  DocumentMetadata?: DocumentMetadata;
-  JobStatus?: JobStatus;
-  Summary?: LendingSummary;
-  Warnings?: Warning[];
-  StatusMessage?: string;
-  AnalyzeLendingModelVersion?: string;
+  DocumentMetadata?: DocumentMetadata | undefined;
+  JobStatus?: JobStatus | undefined;
+  Summary?: LendingSummary | undefined;
+  Warnings?: Warning[] | undefined;
+  StatusMessage?: string | undefined;
+  AnalyzeLendingModelVersion?: string | undefined;
 }
-export const GetLendingAnalysisSummaryResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DocumentMetadata: S.optional(DocumentMetadata),
-    JobStatus: S.optional(JobStatus),
-    Summary: S.optional(LendingSummary),
-    Warnings: S.optional(Warnings),
-    StatusMessage: S.optional(S.String),
-    AnalyzeLendingModelVersion: S.optional(S.String),
-  }),
-).annotate({
-  identifier: "GetLendingAnalysisSummaryResponse",
-}) as any as S.Schema<GetLendingAnalysisSummaryResponse>;
+export interface GetProjectRequest {
+  ProjectArn: string;
+}
+export interface GetProjectResponse {
+  ProjectArn: string;
+  ProjectName: string;
+  ProjectDescription?: string | undefined;
+  Status: ProjectStatus;
+  ExtractionConfiguration?: ExtractionConfiguration | undefined;
+  GenerativeConfiguration?: GenerativeConfiguration | undefined;
+  CustomConfiguration?: CustomConfiguration | undefined;
+  SplitterConfiguration?: SplitterConfiguration | undefined;
+  SensitiveDataConfiguration?: SensitiveDataConfiguration | undefined;
+  EncryptionConfiguration?: EncryptionConfiguration | undefined;
+  CreationTime: Date;
+  LastModifiedTime: Date;
+}
 export interface ListAdaptersRequest {
-  AfterCreationTime?: Date;
-  BeforeCreationTime?: Date;
-  MaxResults?: number;
-  NextToken?: string;
+  AfterCreationTime?: Date | undefined;
+  BeforeCreationTime?: Date | undefined;
+  MaxResults?: number | undefined;
+  NextToken?: string | undefined;
 }
-export const ListAdaptersRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AfterCreationTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    BeforeCreationTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    MaxResults: S.optional(S.Number),
-    NextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "ListAdaptersRequest" }) as any as S.Schema<ListAdaptersRequest>;
 export interface AdapterOverview {
-  AdapterId?: string;
-  AdapterName?: string;
-  CreationTime?: Date;
-  FeatureTypes?: FeatureType[];
+  AdapterId?: string | undefined;
+  AdapterName?: string | undefined;
+  CreationTime?: Date | undefined;
+  FeatureTypes?: FeatureType[] | undefined;
 }
-export const AdapterOverview = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AdapterId: S.optional(S.String),
-    AdapterName: S.optional(S.String),
-    CreationTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    FeatureTypes: S.optional(FeatureTypes),
-  }),
-).annotate({ identifier: "AdapterOverview" }) as any as S.Schema<AdapterOverview>;
 export type AdapterList = AdapterOverview[];
-export const AdapterList = /*@__PURE__*/ S.Array(AdapterOverview);
 export interface ListAdaptersResponse {
-  Adapters?: AdapterOverview[];
-  NextToken?: string;
+  Adapters?: AdapterOverview[] | undefined;
+  NextToken?: string | undefined;
 }
-export const ListAdaptersResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Adapters: S.optional(AdapterList), NextToken: S.optional(S.String) }),
-).annotate({ identifier: "ListAdaptersResponse" }) as any as S.Schema<ListAdaptersResponse>;
 export interface ListAdapterVersionsRequest {
-  AdapterId?: string;
-  AfterCreationTime?: Date;
-  BeforeCreationTime?: Date;
-  MaxResults?: number;
-  NextToken?: string;
+  AdapterId?: string | undefined;
+  AfterCreationTime?: Date | undefined;
+  BeforeCreationTime?: Date | undefined;
+  MaxResults?: number | undefined;
+  NextToken?: string | undefined;
 }
-export const ListAdapterVersionsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AdapterId: S.optional(S.String),
-    AfterCreationTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    BeforeCreationTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    MaxResults: S.optional(S.Number),
-    NextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListAdapterVersionsRequest",
-}) as any as S.Schema<ListAdapterVersionsRequest>;
 export interface AdapterVersionOverview {
-  AdapterId?: string;
-  AdapterVersion?: string;
-  CreationTime?: Date;
-  FeatureTypes?: FeatureType[];
-  Status?: AdapterVersionStatus;
-  StatusMessage?: string;
+  AdapterId?: string | undefined;
+  AdapterVersion?: string | undefined;
+  CreationTime?: Date | undefined;
+  FeatureTypes?: FeatureType[] | undefined;
+  Status?: AdapterVersionStatus | undefined;
+  StatusMessage?: string | undefined;
 }
-export const AdapterVersionOverview = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AdapterId: S.optional(S.String),
-    AdapterVersion: S.optional(S.String),
-    CreationTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    FeatureTypes: S.optional(FeatureTypes),
-    Status: S.optional(AdapterVersionStatus),
-    StatusMessage: S.optional(S.String),
-  }),
-).annotate({ identifier: "AdapterVersionOverview" }) as any as S.Schema<AdapterVersionOverview>;
 export type AdapterVersionList = AdapterVersionOverview[];
-export const AdapterVersionList = /*@__PURE__*/ S.Array(AdapterVersionOverview);
 export interface ListAdapterVersionsResponse {
-  AdapterVersions?: AdapterVersionOverview[];
-  NextToken?: string;
+  AdapterVersions?: AdapterVersionOverview[] | undefined;
+  NextToken?: string | undefined;
 }
-export const ListAdapterVersionsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AdapterVersions: S.optional(AdapterVersionList), NextToken: S.optional(S.String) }),
-).annotate({
-  identifier: "ListAdapterVersionsResponse",
-}) as any as S.Schema<ListAdapterVersionsResponse>;
+export type IntelligencePaginationToken = string;
+export interface ProjectFilter {
+  ProjectArn: string;
+}
+export type ResourceOwner = "ACCOUNT" | "SERVICE" | (string & {});
+export interface ListBlueprintsRequest {
+  MaxResults?: number | undefined;
+  NextToken?: string | undefined;
+  BlueprintArn?: string | undefined;
+  ProjectFilter?: ProjectFilter | undefined;
+  ResourceOwner?: ResourceOwner | undefined;
+}
+export interface BlueprintSummary {
+  BlueprintArn: string;
+  BlueprintName?: string | undefined;
+  BlueprintVersion?: string | undefined;
+  ResourceOwner?: ResourceOwner | undefined;
+  CreationTime: Date;
+  LastModifiedTime?: Date | undefined;
+}
+export type BlueprintSummaryList = BlueprintSummary[];
+export interface ListBlueprintsResponse {
+  Blueprints: BlueprintSummary[];
+  NextToken?: string | undefined;
+}
+export interface BlueprintFilter {
+  BlueprintArn: string;
+  BlueprintVersion?: string | undefined;
+}
+export interface ListProjectsRequest {
+  MaxResults?: number | undefined;
+  NextToken?: string | undefined;
+  BlueprintFilter?: BlueprintFilter | undefined;
+}
+export interface ProjectSummary {
+  ProjectArn: string;
+  ProjectName?: string | undefined;
+  CreationTime: Date;
+  LastModifiedTime?: Date | undefined;
+}
+export type ProjectSummaryList = ProjectSummary[];
+export interface ListProjectsResponse {
+  Projects: ProjectSummary[];
+  NextToken?: string | undefined;
+}
 export type AmazonResourceName = string;
 export interface ListTagsForResourceRequest {
   ResourceARN: string;
 }
-export const ListTagsForResourceRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ResourceARN: S.String }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "ListTagsForResourceRequest",
-}) as any as S.Schema<ListTagsForResourceRequest>;
 export interface ListTagsForResourceResponse {
-  Tags?: { [key: string]: string | undefined };
+  Tags?: { [key: string]: string | undefined } | undefined;
 }
-export const ListTagsForResourceResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Tags: S.optional(TagMap) }),
-).annotate({
-  identifier: "ListTagsForResourceResponse",
-}) as any as S.Schema<ListTagsForResourceResponse>;
 export interface DocumentLocation {
-  S3Object?: S3Object;
+  S3Object?: S3Object | undefined;
 }
-export const DocumentLocation = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ S3Object: S.optional(S3Object) }),
-).annotate({ identifier: "DocumentLocation" }) as any as S.Schema<DocumentLocation>;
 export type JobTag = string;
 export type SNSTopicArn = string;
 export type RoleArn = string;
@@ -1339,187 +1014,121 @@ export interface NotificationChannel {
   SNSTopicArn: string;
   RoleArn: string;
 }
-export const NotificationChannel = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ SNSTopicArn: S.String, RoleArn: S.String }),
-).annotate({ identifier: "NotificationChannel" }) as any as S.Schema<NotificationChannel>;
 export interface StartDocumentAnalysisRequest {
   DocumentLocation: DocumentLocation;
   FeatureTypes: FeatureType[];
-  ClientRequestToken?: string;
-  JobTag?: string;
-  NotificationChannel?: NotificationChannel;
-  OutputConfig?: OutputConfig;
-  KMSKeyId?: string;
-  QueriesConfig?: QueriesConfig;
-  AdaptersConfig?: AdaptersConfig;
+  ClientRequestToken?: string | undefined;
+  JobTag?: string | undefined;
+  NotificationChannel?: NotificationChannel | undefined;
+  OutputConfig?: OutputConfig | undefined;
+  KMSKeyId?: string | undefined;
+  QueriesConfig?: QueriesConfig | undefined;
+  AdaptersConfig?: AdaptersConfig | undefined;
 }
-export const StartDocumentAnalysisRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DocumentLocation: DocumentLocation,
-    FeatureTypes: FeatureTypes,
-    ClientRequestToken: S.optional(S.String),
-    JobTag: S.optional(S.String),
-    NotificationChannel: S.optional(NotificationChannel),
-    OutputConfig: S.optional(OutputConfig),
-    KMSKeyId: S.optional(S.String),
-    QueriesConfig: S.optional(QueriesConfig),
-    AdaptersConfig: S.optional(AdaptersConfig),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "StartDocumentAnalysisRequest",
-}) as any as S.Schema<StartDocumentAnalysisRequest>;
 export interface StartDocumentAnalysisResponse {
-  JobId?: string;
+  JobId?: string | undefined;
 }
-export const StartDocumentAnalysisResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ JobId: S.optional(S.String) }),
-).annotate({
-  identifier: "StartDocumentAnalysisResponse",
-}) as any as S.Schema<StartDocumentAnalysisResponse>;
+export interface InputConfiguration {
+  S3Uri: string;
+}
+export interface EventBridgeConfiguration {
+  State: State;
+}
+export interface NotificationConfiguration {
+  EventBridgeConfiguration: EventBridgeConfiguration;
+}
+export interface StartDocumentInsightsRequest {
+  InputConfiguration: InputConfiguration;
+  OutputConfiguration: OutputConfiguration;
+  ProjectArn?: string | undefined;
+  Blueprints?: BlueprintItem[] | undefined;
+  EncryptionConfiguration?: EncryptionConfiguration | undefined;
+  NotificationConfiguration?: NotificationConfiguration | undefined;
+  Tags?: { [key: string]: string | undefined } | undefined;
+}
+export interface StartDocumentInsightsResponse {
+  JobArn: string;
+}
 export interface StartDocumentTextDetectionRequest {
   DocumentLocation: DocumentLocation;
-  ClientRequestToken?: string;
-  JobTag?: string;
-  NotificationChannel?: NotificationChannel;
-  OutputConfig?: OutputConfig;
-  KMSKeyId?: string;
+  ClientRequestToken?: string | undefined;
+  JobTag?: string | undefined;
+  NotificationChannel?: NotificationChannel | undefined;
+  OutputConfig?: OutputConfig | undefined;
+  KMSKeyId?: string | undefined;
 }
-export const StartDocumentTextDetectionRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DocumentLocation: DocumentLocation,
-    ClientRequestToken: S.optional(S.String),
-    JobTag: S.optional(S.String),
-    NotificationChannel: S.optional(NotificationChannel),
-    OutputConfig: S.optional(OutputConfig),
-    KMSKeyId: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "StartDocumentTextDetectionRequest",
-}) as any as S.Schema<StartDocumentTextDetectionRequest>;
 export interface StartDocumentTextDetectionResponse {
-  JobId?: string;
+  JobId?: string | undefined;
 }
-export const StartDocumentTextDetectionResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ JobId: S.optional(S.String) }),
-).annotate({
-  identifier: "StartDocumentTextDetectionResponse",
-}) as any as S.Schema<StartDocumentTextDetectionResponse>;
 export interface StartExpenseAnalysisRequest {
   DocumentLocation: DocumentLocation;
-  ClientRequestToken?: string;
-  JobTag?: string;
-  NotificationChannel?: NotificationChannel;
-  OutputConfig?: OutputConfig;
-  KMSKeyId?: string;
+  ClientRequestToken?: string | undefined;
+  JobTag?: string | undefined;
+  NotificationChannel?: NotificationChannel | undefined;
+  OutputConfig?: OutputConfig | undefined;
+  KMSKeyId?: string | undefined;
 }
-export const StartExpenseAnalysisRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DocumentLocation: DocumentLocation,
-    ClientRequestToken: S.optional(S.String),
-    JobTag: S.optional(S.String),
-    NotificationChannel: S.optional(NotificationChannel),
-    OutputConfig: S.optional(OutputConfig),
-    KMSKeyId: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "StartExpenseAnalysisRequest",
-}) as any as S.Schema<StartExpenseAnalysisRequest>;
 export interface StartExpenseAnalysisResponse {
-  JobId?: string;
+  JobId?: string | undefined;
 }
-export const StartExpenseAnalysisResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ JobId: S.optional(S.String) }),
-).annotate({
-  identifier: "StartExpenseAnalysisResponse",
-}) as any as S.Schema<StartExpenseAnalysisResponse>;
 export interface StartLendingAnalysisRequest {
   DocumentLocation: DocumentLocation;
-  ClientRequestToken?: string;
-  JobTag?: string;
-  NotificationChannel?: NotificationChannel;
-  OutputConfig?: OutputConfig;
-  KMSKeyId?: string;
+  ClientRequestToken?: string | undefined;
+  JobTag?: string | undefined;
+  NotificationChannel?: NotificationChannel | undefined;
+  OutputConfig?: OutputConfig | undefined;
+  KMSKeyId?: string | undefined;
 }
-export const StartLendingAnalysisRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DocumentLocation: DocumentLocation,
-    ClientRequestToken: S.optional(S.String),
-    JobTag: S.optional(S.String),
-    NotificationChannel: S.optional(NotificationChannel),
-    OutputConfig: S.optional(OutputConfig),
-    KMSKeyId: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "StartLendingAnalysisRequest",
-}) as any as S.Schema<StartLendingAnalysisRequest>;
 export interface StartLendingAnalysisResponse {
-  JobId?: string;
+  JobId?: string | undefined;
 }
-export const StartLendingAnalysisResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ JobId: S.optional(S.String) }),
-).annotate({
-  identifier: "StartLendingAnalysisResponse",
-}) as any as S.Schema<StartLendingAnalysisResponse>;
 export interface TagResourceRequest {
   ResourceARN: string;
   Tags: { [key: string]: string | undefined };
 }
-export const TagResourceRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ResourceARN: S.String, Tags: TagMap }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "TagResourceRequest" }) as any as S.Schema<TagResourceRequest>;
 export interface TagResourceResponse {}
-export const TagResourceResponse = /*@__PURE__*/ S.suspend(() => S.Struct({})).annotate({
-  identifier: "TagResourceResponse",
-}) as any as S.Schema<TagResourceResponse>;
 export type TagKeyList = string[];
-export const TagKeyList = /*@__PURE__*/ S.Array(S.String);
 export interface UntagResourceRequest {
   ResourceARN: string;
   TagKeys: string[];
 }
-export const UntagResourceRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ResourceARN: S.String, TagKeys: TagKeyList }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "UntagResourceRequest" }) as any as S.Schema<UntagResourceRequest>;
 export interface UntagResourceResponse {}
-export const UntagResourceResponse = /*@__PURE__*/ S.suspend(() => S.Struct({})).annotate({
-  identifier: "UntagResourceResponse",
-}) as any as S.Schema<UntagResourceResponse>;
 export interface UpdateAdapterRequest {
   AdapterId: string;
-  Description?: string;
-  AdapterName?: string;
-  AutoUpdate?: AutoUpdate;
+  Description?: string | undefined;
+  AdapterName?: string | undefined;
+  AutoUpdate?: AutoUpdate | undefined;
 }
-export const UpdateAdapterRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AdapterId: S.String,
-    Description: S.optional(S.String),
-    AdapterName: S.optional(S.String),
-    AutoUpdate: S.optional(AutoUpdate),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "UpdateAdapterRequest" }) as any as S.Schema<UpdateAdapterRequest>;
 export interface UpdateAdapterResponse {
-  AdapterId?: string;
-  AdapterName?: string;
-  CreationTime?: Date;
-  Description?: string;
-  FeatureTypes?: FeatureType[];
-  AutoUpdate?: AutoUpdate;
+  AdapterId?: string | undefined;
+  AdapterName?: string | undefined;
+  CreationTime?: Date | undefined;
+  Description?: string | undefined;
+  FeatureTypes?: FeatureType[] | undefined;
+  AutoUpdate?: AutoUpdate | undefined;
 }
-export const UpdateAdapterResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AdapterId: S.optional(S.String),
-    AdapterName: S.optional(S.String),
-    CreationTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    Description: S.optional(S.String),
-    FeatureTypes: S.optional(FeatureTypes),
-    AutoUpdate: S.optional(AutoUpdate),
-  }),
-).annotate({ identifier: "UpdateAdapterResponse" }) as any as S.Schema<UpdateAdapterResponse>;
+export interface UpdateBlueprintRequest {
+  BlueprintArn: string;
+  Schema?: string | undefined;
+  EncryptionConfiguration?: EncryptionConfiguration | undefined;
+}
+export interface UpdateBlueprintResponse {
+  BlueprintArn: string;
+}
+export interface UpdateProjectRequest {
+  ProjectArn: string;
+  ProjectDescription?: string | undefined;
+  ExtractionConfiguration?: ExtractionConfiguration | undefined;
+  GenerativeConfiguration?: GenerativeConfiguration | undefined;
+  CustomConfiguration?: CustomConfiguration | undefined;
+  SplitterConfiguration?: SplitterConfiguration | undefined;
+  SensitiveDataConfiguration?: SensitiveDataConfiguration | undefined;
+  EncryptionConfiguration?: EncryptionConfiguration | undefined;
+}
+export interface UpdateProjectResponse {
+  ProjectArn: string;
+  Status?: ProjectStatus | undefined;
+}
 export type AnalyzeDocumentError =
   | AccessDeniedException
   | BadDocumentException
@@ -1579,13 +1188,13 @@ export type AnalyzeDocumentError =
  * Analysis.
  */
 export const analyzeDocument: API.OperationMethod<
-  AnalyzeDocumentRequest,
+  AnalyzeDocumentRequest & RegionInput,
   AnalyzeDocumentResponse,
   AnalyzeDocumentError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: AnalyzeDocumentRequest,
-  output: AnalyzeDocumentResponse,
+  input: __S(2, __c0, 2) as any as S.Schema<AnalyzeDocumentRequest>,
+  output: __S(4, __c0, 4) as any as S.Schema<AnalyzeDocumentResponse>,
   errors: [
     AccessDeniedException,
     BadDocumentException,
@@ -1598,9 +1207,12 @@ export const analyzeDocument: API.OperationMethod<
     ThrottlingException,
     UnsupportedDocumentException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "AnalyzeDocument",
+  telemetry: TELEMETRY,
+  span: "AnalyzeDocument",
 }));
 
 export type AnalyzeExpenseError =
@@ -1629,13 +1241,13 @@ export type AnalyzeExpenseError =
  * header information or the vendors name.
  */
 export const analyzeExpense: API.OperationMethod<
-  AnalyzeExpenseRequest,
+  AnalyzeExpenseRequest & RegionInput,
   AnalyzeExpenseResponse,
   AnalyzeExpenseError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: AnalyzeExpenseRequest,
-  output: AnalyzeExpenseResponse,
+  input: __S(144, __c9, 0) as any as S.Schema<AnalyzeExpenseRequest>,
+  output: __S(145, __c9, 1) as any as S.Schema<AnalyzeExpenseResponse>,
   errors: [
     AccessDeniedException,
     BadDocumentException,
@@ -1647,9 +1259,12 @@ export const analyzeExpense: API.OperationMethod<
     ThrottlingException,
     UnsupportedDocumentException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "AnalyzeExpense",
+  telemetry: TELEMETRY,
+  span: "AnalyzeExpense",
 }));
 
 export type AnalyzeIDError =
@@ -1670,13 +1285,13 @@ export type AnalyzeIDError =
  * `AnalyzeID` doesn't return any Geometry data.
  */
 export const analyzeID: API.OperationMethod<
-  AnalyzeIDRequest,
+  AnalyzeIDRequest & RegionInput,
   AnalyzeIDResponse,
   AnalyzeIDError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: AnalyzeIDRequest,
-  output: AnalyzeIDResponse,
+  input: __S(193, __c12, 1) as any as S.Schema<AnalyzeIDRequest>,
+  output: __S(195, __c12, 3) as any as S.Schema<AnalyzeIDResponse>,
   errors: [
     AccessDeniedException,
     BadDocumentException,
@@ -1688,9 +1303,12 @@ export const analyzeID: API.OperationMethod<
     ThrottlingException,
     UnsupportedDocumentException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "AnalyzeID",
+  telemetry: TELEMETRY,
+  span: "AnalyzeID",
 }));
 
 export type CreateAdapterError =
@@ -1713,13 +1331,13 @@ export type CreateAdapterError =
  * the AutoUpdate argument. By default, AutoUpdate is set to DISABLED.
  */
 export const createAdapter: API.OperationMethod<
-  CreateAdapterRequest,
+  CreateAdapterRequest & RegionInput,
   CreateAdapterResponse,
   CreateAdapterError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateAdapterRequest,
-  output: CreateAdapterResponse,
+  input: __S(224, __c14, 0) as any as S.Schema<CreateAdapterRequest>,
+  output: __S(225, __c14, 1) as any as S.Schema<CreateAdapterResponse>,
   errors: [
     AccessDeniedException,
     ConflictException,
@@ -1732,9 +1350,12 @@ export const createAdapter: API.OperationMethod<
     ThrottlingException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateAdapter",
+  telemetry: TELEMETRY,
+  span: "CreateAdapter",
 }));
 
 export type CreateAdapterVersionError =
@@ -1759,13 +1380,13 @@ export type CreateAdapterVersionError =
  * an optional ClientRequestToken, and optional tags.
  */
 export const createAdapterVersion: API.OperationMethod<
-  CreateAdapterVersionRequest,
+  CreateAdapterVersionRequest & RegionInput,
   CreateAdapterVersionResponse,
   CreateAdapterVersionError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateAdapterVersionRequest,
-  output: CreateAdapterVersionResponse,
+  input: __S(256, __c16, 0) as any as S.Schema<CreateAdapterVersionRequest>,
+  output: __S(257, __c16, 1) as any as S.Schema<CreateAdapterVersionResponse>,
   errors: [
     AccessDeniedException,
     ConflictException,
@@ -1781,9 +1402,130 @@ export const createAdapterVersion: API.OperationMethod<
     ThrottlingException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateAdapterVersion",
+  telemetry: TELEMETRY,
+  span: "CreateAdapterVersion",
+}));
+
+export type CreateBlueprintError =
+  | AccessDeniedException
+  | ConflictException
+  | InternalServerError
+  | InvalidParameterException
+  | LimitExceededException
+  | ProvisionedThroughputExceededException
+  | ValidationException
+  | CommonErrors;
+/**
+ * Creates a blueprint that defines the schema Amazon Textract uses to extract structured
+ * data from a document during a document insights job. A blueprint describes the fields
+ * to extract and how to normalize them.
+ */
+export const createBlueprint: API.OperationMethod<
+  CreateBlueprintRequest & RegionInput,
+  CreateBlueprintResponse,
+  CreateBlueprintError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(304, __c19, 0) as any as S.Schema<CreateBlueprintRequest>,
+  output: __S(336, __c21, 0) as any as S.Schema<CreateBlueprintResponse>,
+  errors: [
+    AccessDeniedException,
+    ConflictException,
+    InternalServerError,
+    InvalidParameterException,
+    LimitExceededException,
+    ProvisionedThroughputExceededException,
+    ValidationException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "CreateBlueprint",
+  telemetry: TELEMETRY,
+  span: "CreateBlueprint",
+}));
+
+export type CreateBlueprintVersionError =
+  | AccessDeniedException
+  | ConflictException
+  | InternalServerError
+  | InvalidParameterException
+  | LimitExceededException
+  | ProvisionedThroughputExceededException
+  | ResourceNotFoundException
+  | ValidationException
+  | CommonErrors;
+/**
+ * Creates a new, immutable version of an existing blueprint so that projects can pin to a
+ * specific version.
+ */
+export const createBlueprintVersion: API.OperationMethod<
+  CreateBlueprintVersionRequest & RegionInput,
+  CreateBlueprintVersionResponse,
+  CreateBlueprintVersionError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(352, __c22, 0) as any as S.Schema<CreateBlueprintVersionRequest>,
+  output: __S(353, __c22, 1) as any as S.Schema<CreateBlueprintVersionResponse>,
+  errors: [
+    AccessDeniedException,
+    ConflictException,
+    InternalServerError,
+    InvalidParameterException,
+    LimitExceededException,
+    ProvisionedThroughputExceededException,
+    ResourceNotFoundException,
+    ValidationException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "CreateBlueprintVersion",
+  telemetry: TELEMETRY,
+  span: "CreateBlueprintVersion",
+}));
+
+export type CreateProjectError =
+  | AccessDeniedException
+  | ConflictException
+  | InternalServerError
+  | InvalidParameterException
+  | LimitExceededException
+  | ProvisionedThroughputExceededException
+  | ResourceNotFoundException
+  | ValidationException
+  | CommonErrors;
+/**
+ * Creates a project that groups the configuration used to run document insights jobs.
+ */
+export const createProject: API.OperationMethod<
+  CreateProjectRequest & RegionInput,
+  CreateProjectResponse,
+  CreateProjectError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(368, __c23, 0) as any as S.Schema<CreateProjectRequest>,
+  output: __S(432, __c27, 0) as any as S.Schema<CreateProjectResponse>,
+  errors: [
+    AccessDeniedException,
+    ConflictException,
+    InternalServerError,
+    InvalidParameterException,
+    LimitExceededException,
+    ProvisionedThroughputExceededException,
+    ResourceNotFoundException,
+    ValidationException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "CreateProject",
+  telemetry: TELEMETRY,
+  span: "CreateProject",
 }));
 
 export type DeleteAdapterError =
@@ -1800,13 +1542,13 @@ export type DeleteAdapterError =
  * Deletes an Amazon Textract adapter. Takes an AdapterId and deletes the adapter specified by the ID.
  */
 export const deleteAdapter: API.OperationMethod<
-  DeleteAdapterRequest,
+  DeleteAdapterRequest & RegionInput,
   DeleteAdapterResponse,
   DeleteAdapterError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteAdapterRequest,
-  output: DeleteAdapterResponse,
+  input: __S(448, __c28, 0) as any as S.Schema<DeleteAdapterRequest>,
+  output: __S(464, __c29, 0) as any as S.Schema<DeleteAdapterResponse>,
   errors: [
     AccessDeniedException,
     ConflictException,
@@ -1817,9 +1559,12 @@ export const deleteAdapter: API.OperationMethod<
     ThrottlingException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteAdapter",
+  telemetry: TELEMETRY,
+  span: "DeleteAdapter",
 }));
 
 export type DeleteAdapterVersionError =
@@ -1837,13 +1582,13 @@ export type DeleteAdapterVersionError =
  * AdapterVersion. Deletes the adapter version specified by the AdapterId and the AdapterVersion.
  */
 export const deleteAdapterVersion: API.OperationMethod<
-  DeleteAdapterVersionRequest,
+  DeleteAdapterVersionRequest & RegionInput,
   DeleteAdapterVersionResponse,
   DeleteAdapterVersionError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteAdapterVersionRequest,
-  output: DeleteAdapterVersionResponse,
+  input: __S(480, __c30, 0) as any as S.Schema<DeleteAdapterVersionRequest>,
+  output: __S(464, __c29, 0) as any as S.Schema<DeleteAdapterVersionResponse>,
   errors: [
     AccessDeniedException,
     ConflictException,
@@ -1854,9 +1599,84 @@ export const deleteAdapterVersion: API.OperationMethod<
     ThrottlingException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteAdapterVersion",
+  telemetry: TELEMETRY,
+  span: "DeleteAdapterVersion",
+}));
+
+export type DeleteBlueprintError =
+  | AccessDeniedException
+  | ConflictException
+  | InternalServerError
+  | InvalidParameterException
+  | ProvisionedThroughputExceededException
+  | ResourceNotFoundException
+  | ValidationException
+  | CommonErrors;
+/**
+ * Deletes a blueprint, or a specific version of a blueprint.
+ */
+export const deleteBlueprint: API.OperationMethod<
+  DeleteBlueprintRequest & RegionInput,
+  DeleteBlueprintResponse,
+  DeleteBlueprintError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(496, __c31, 0) as any as S.Schema<DeleteBlueprintRequest>,
+  output: __S(464, __c29, 0) as any as S.Schema<DeleteBlueprintResponse>,
+  errors: [
+    AccessDeniedException,
+    ConflictException,
+    InternalServerError,
+    InvalidParameterException,
+    ProvisionedThroughputExceededException,
+    ResourceNotFoundException,
+    ValidationException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "DeleteBlueprint",
+  telemetry: TELEMETRY,
+  span: "DeleteBlueprint",
+}));
+
+export type DeleteProjectError =
+  | AccessDeniedException
+  | InternalServerError
+  | InvalidParameterException
+  | ProvisionedThroughputExceededException
+  | ResourceNotFoundException
+  | ValidationException
+  | CommonErrors;
+/**
+ * Deletes a project.
+ */
+export const deleteProject: API.OperationMethod<
+  DeleteProjectRequest & RegionInput,
+  DeleteProjectResponse,
+  DeleteProjectError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(512, __c32, 0) as any as S.Schema<DeleteProjectRequest>,
+  output: __S(464, __c29, 0) as any as S.Schema<DeleteProjectResponse>,
+  errors: [
+    AccessDeniedException,
+    InternalServerError,
+    InvalidParameterException,
+    ProvisionedThroughputExceededException,
+    ResourceNotFoundException,
+    ValidationException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "DeleteProject",
+  telemetry: TELEMETRY,
+  span: "DeleteProject",
 }));
 
 export type DetectDocumentTextError =
@@ -1886,13 +1706,13 @@ export type DetectDocumentTextError =
  * For more information, see Document Text Detection.
  */
 export const detectDocumentText: API.OperationMethod<
-  DetectDocumentTextRequest,
+  DetectDocumentTextRequest & RegionInput,
   DetectDocumentTextResponse,
   DetectDocumentTextError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DetectDocumentTextRequest,
-  output: DetectDocumentTextResponse,
+  input: __S(528, __c33, 0) as any as S.Schema<DetectDocumentTextRequest>,
+  output: __S(529, __c33, 1) as any as S.Schema<DetectDocumentTextResponse>,
   errors: [
     AccessDeniedException,
     BadDocumentException,
@@ -1904,9 +1724,12 @@ export const detectDocumentText: API.OperationMethod<
     ThrottlingException,
     UnsupportedDocumentException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DetectDocumentText",
+  telemetry: TELEMETRY,
+  span: "DetectDocumentText",
 }));
 
 export type GetAdapterError =
@@ -1923,13 +1746,13 @@ export type GetAdapterError =
  * CreationTime, AutoUpdate status, and FeatureTypes.
  */
 export const getAdapter: API.OperationMethod<
-  GetAdapterRequest,
+  GetAdapterRequest & RegionInput,
   GetAdapterResponse,
   GetAdapterError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetAdapterRequest,
-  output: GetAdapterResponse,
+  input: __S(544, __c34, 0) as any as S.Schema<GetAdapterRequest>,
+  output: __S(545, __c34, 1) as any as S.Schema<GetAdapterResponse>,
   errors: [
     AccessDeniedException,
     InternalServerError,
@@ -1939,9 +1762,12 @@ export const getAdapter: API.OperationMethod<
     ThrottlingException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetAdapter",
+  telemetry: TELEMETRY,
+  span: "GetAdapter",
 }));
 
 export type GetAdapterVersionError =
@@ -1959,13 +1785,13 @@ export type GetAdapterVersionError =
  * KMSKeyId, OutputConfig, Tags and EvaluationMetrics.
  */
 export const getAdapterVersion: API.OperationMethod<
-  GetAdapterVersionRequest,
+  GetAdapterVersionRequest & RegionInput,
   GetAdapterVersionResponse,
   GetAdapterVersionError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetAdapterVersionRequest,
-  output: GetAdapterVersionResponse,
+  input: __S(560, __c35, 0) as any as S.Schema<GetAdapterVersionRequest>,
+  output: __S(564, __c35, 4) as any as S.Schema<GetAdapterVersionResponse>,
   errors: [
     AccessDeniedException,
     InternalServerError,
@@ -1975,9 +1801,48 @@ export const getAdapterVersion: API.OperationMethod<
     ThrottlingException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetAdapterVersion",
+  telemetry: TELEMETRY,
+  span: "GetAdapterVersion",
+}));
+
+export type GetBlueprintError =
+  | AccessDeniedException
+  | InternalServerError
+  | InvalidParameterException
+  | ProvisionedThroughputExceededException
+  | ResourceNotFoundException
+  | ValidationException
+  | CommonErrors;
+/**
+ * Gets the details of a blueprint, including its schema, encryption settings, and
+ * timestamps.
+ */
+export const getBlueprint: API.OperationMethod<
+  GetBlueprintRequest & RegionInput,
+  GetBlueprintResponse,
+  GetBlueprintError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(576, __c36, 0) as any as S.Schema<GetBlueprintRequest>,
+  output: __S(577, __c36, 1) as any as S.Schema<GetBlueprintResponse>,
+  errors: [
+    AccessDeniedException,
+    InternalServerError,
+    InvalidParameterException,
+    ProvisionedThroughputExceededException,
+    ResourceNotFoundException,
+    ValidationException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "GetBlueprint",
+  telemetry: TELEMETRY,
+  span: "GetBlueprint",
 }));
 
 export type GetDocumentAnalysisError =
@@ -2032,7 +1897,7 @@ export type GetDocumentAnalysisError =
  * While processing a document with queries, look out for
  * `INVALID_REQUEST_PARAMETERS` output. This indicates that either the per
  * page query limit has been exceeded or that the operation is trying to query a page in
- * the document which doesn’t exist.
+ * the document which doesn't exist.
  *
  * Selection elements such as check boxes and option buttons (radio buttons) can be
  * detected in form data and in tables. A SELECTION_ELEMENT `Block` object contains
@@ -2050,13 +1915,13 @@ export type GetDocumentAnalysisError =
  * Analysis.
  */
 export const getDocumentAnalysis: API.OperationMethod<
-  GetDocumentAnalysisRequest,
+  GetDocumentAnalysisRequest & RegionInput,
   GetDocumentAnalysisResponse,
   GetDocumentAnalysisError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetDocumentAnalysisRequest,
-  output: GetDocumentAnalysisResponse,
+  input: __S(592, __c37, 0) as any as S.Schema<GetDocumentAnalysisRequest>,
+  output: __S(593, __c37, 1) as any as S.Schema<GetDocumentAnalysisResponse>,
   errors: [
     AccessDeniedException,
     InternalServerError,
@@ -2067,9 +1932,48 @@ export const getDocumentAnalysis: API.OperationMethod<
     ProvisionedThroughputExceededException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetDocumentAnalysis",
+  telemetry: TELEMETRY,
+  span: "GetDocumentAnalysis",
+}));
+
+export type GetDocumentInsightsError =
+  | AccessDeniedException
+  | InternalServerError
+  | InvalidJobIdException
+  | InvalidParameterException
+  | ProvisionedThroughputExceededException
+  | ValidationException
+  | CommonErrors;
+/**
+ * Gets the status and results of a document insights job that was started by
+ * StartDocumentInsights.
+ */
+export const getDocumentInsights: API.OperationMethod<
+  GetDocumentInsightsRequest & RegionInput,
+  GetDocumentInsightsResponse,
+  GetDocumentInsightsError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(624, __c39, 0) as any as S.Schema<GetDocumentInsightsRequest>,
+  output: __S(625, __c39, 1) as any as S.Schema<GetDocumentInsightsResponse>,
+  errors: [
+    AccessDeniedException,
+    InternalServerError,
+    InvalidJobIdException,
+    InvalidParameterException,
+    ProvisionedThroughputExceededException,
+    ValidationException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "GetDocumentInsights",
+  telemetry: TELEMETRY,
+  span: "GetDocumentInsights",
 }));
 
 export type GetDocumentTextDetectionError =
@@ -2113,13 +2017,13 @@ export type GetDocumentTextDetectionError =
  * For more information, see Document Text Detection.
  */
 export const getDocumentTextDetection: API.OperationMethod<
-  GetDocumentTextDetectionRequest,
+  GetDocumentTextDetectionRequest & RegionInput,
   GetDocumentTextDetectionResponse,
   GetDocumentTextDetectionError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetDocumentTextDetectionRequest,
-  output: GetDocumentTextDetectionResponse,
+  input: __S(656, __c41, 0) as any as S.Schema<GetDocumentTextDetectionRequest>,
+  output: __S(657, __c41, 1) as any as S.Schema<GetDocumentTextDetectionResponse>,
   errors: [
     AccessDeniedException,
     InternalServerError,
@@ -2130,9 +2034,12 @@ export const getDocumentTextDetection: API.OperationMethod<
     ProvisionedThroughputExceededException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetDocumentTextDetection",
+  telemetry: TELEMETRY,
+  span: "GetDocumentTextDetection",
 }));
 
 export type GetExpenseAnalysisError =
@@ -2168,13 +2075,13 @@ export type GetExpenseAnalysisError =
  * For more information, see Analyzing Invoices and Receipts.
  */
 export const getExpenseAnalysis: API.OperationMethod<
-  GetExpenseAnalysisRequest,
+  GetExpenseAnalysisRequest & RegionInput,
   GetExpenseAnalysisResponse,
   GetExpenseAnalysisError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetExpenseAnalysisRequest,
-  output: GetExpenseAnalysisResponse,
+  input: __S(672, __c42, 0) as any as S.Schema<GetExpenseAnalysisRequest>,
+  output: __S(673, __c42, 1) as any as S.Schema<GetExpenseAnalysisResponse>,
   errors: [
     AccessDeniedException,
     InternalServerError,
@@ -2185,9 +2092,12 @@ export const getExpenseAnalysis: API.OperationMethod<
     ProvisionedThroughputExceededException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetExpenseAnalysis",
+  telemetry: TELEMETRY,
+  span: "GetExpenseAnalysis",
 }));
 
 export type GetLendingAnalysisError =
@@ -2216,13 +2126,13 @@ export type GetLendingAnalysisError =
  * `StartLendingAnalysis`.
  */
 export const getLendingAnalysis: API.OperationMethod<
-  GetLendingAnalysisRequest,
+  GetLendingAnalysisRequest & RegionInput,
   GetLendingAnalysisResponse,
   GetLendingAnalysisError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetLendingAnalysisRequest,
-  output: GetLendingAnalysisResponse,
+  input: __S(688, __c43, 0) as any as S.Schema<GetLendingAnalysisRequest>,
+  output: __S(703, __c43, 15) as any as S.Schema<GetLendingAnalysisResponse>,
   errors: [
     AccessDeniedException,
     InternalServerError,
@@ -2233,9 +2143,12 @@ export const getLendingAnalysis: API.OperationMethod<
     ProvisionedThroughputExceededException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetLendingAnalysis",
+  telemetry: TELEMETRY,
+  span: "GetLendingAnalysis",
 }));
 
 export type GetLendingAnalysisSummaryError =
@@ -2265,13 +2178,13 @@ export type GetLendingAnalysisSummaryError =
  * the initial call to `StartLendingAnalysis`.
  */
 export const getLendingAnalysisSummary: API.OperationMethod<
-  GetLendingAnalysisSummaryRequest,
+  GetLendingAnalysisSummaryRequest & RegionInput,
   GetLendingAnalysisSummaryResponse,
   GetLendingAnalysisSummaryError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetLendingAnalysisSummaryRequest,
-  output: GetLendingAnalysisSummaryResponse,
+  input: __S(704, __c44, 0) as any as S.Schema<GetLendingAnalysisSummaryRequest>,
+  output: __S(712, __c44, 8) as any as S.Schema<GetLendingAnalysisSummaryResponse>,
   errors: [
     AccessDeniedException,
     InternalServerError,
@@ -2282,9 +2195,47 @@ export const getLendingAnalysisSummary: API.OperationMethod<
     ProvisionedThroughputExceededException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetLendingAnalysisSummary",
+  telemetry: TELEMETRY,
+  span: "GetLendingAnalysisSummary",
+}));
+
+export type GetProjectError =
+  | AccessDeniedException
+  | InternalServerError
+  | InvalidParameterException
+  | ProvisionedThroughputExceededException
+  | ResourceNotFoundException
+  | ValidationException
+  | CommonErrors;
+/**
+ * Gets the details of a project, including its configuration, status, and timestamps.
+ */
+export const getProject: API.OperationMethod<
+  GetProjectRequest & RegionInput,
+  GetProjectResponse,
+  GetProjectError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(720, __c45, 0) as any as S.Schema<GetProjectRequest>,
+  output: __S(721, __c45, 1) as any as S.Schema<GetProjectResponse>,
+  errors: [
+    AccessDeniedException,
+    InternalServerError,
+    InvalidParameterException,
+    ProvisionedThroughputExceededException,
+    ResourceNotFoundException,
+    ValidationException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "GetProject",
+  telemetry: TELEMETRY,
+  span: "GetProject",
 }));
 
 export type ListAdaptersError =
@@ -2299,14 +2250,14 @@ export type ListAdaptersError =
  * Lists all adapters that match the specified filtration criteria.
  */
 export const listAdapters: API.PaginatedOperationMethod<
-  ListAdaptersRequest,
+  ListAdaptersRequest & RegionInput,
   ListAdaptersResponse,
   ListAdaptersError,
   Credentials | HttpClient.HttpClient,
   AdapterOverview
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListAdaptersRequest,
-  output: ListAdaptersResponse,
+  input: __S(736, __c46, 0) as any as S.Schema<ListAdaptersRequest>,
+  output: __S(739, __c46, 3) as any as S.Schema<ListAdaptersResponse>,
   errors: [
     AccessDeniedException,
     InternalServerError,
@@ -2315,6 +2266,7 @@ export const listAdapters: API.PaginatedOperationMethod<
     ThrottlingException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListAdapters",
@@ -2324,6 +2276,8 @@ export const listAdapters: API.PaginatedOperationMethod<
     items: "Adapters",
     pageSize: "MaxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListAdapters",
 })) as any;
 
 export type ListAdapterVersionsError =
@@ -2339,14 +2293,14 @@ export type ListAdapterVersionsError =
  * List all version of an adapter that meet the specified filtration criteria.
  */
 export const listAdapterVersions: API.PaginatedOperationMethod<
-  ListAdapterVersionsRequest,
+  ListAdapterVersionsRequest & RegionInput,
   ListAdapterVersionsResponse,
   ListAdapterVersionsError,
   Credentials | HttpClient.HttpClient,
   AdapterVersionOverview
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListAdapterVersionsRequest,
-  output: ListAdapterVersionsResponse,
+  input: __S(752, __c47, 0) as any as S.Schema<ListAdapterVersionsRequest>,
+  output: __S(755, __c47, 3) as any as S.Schema<ListAdapterVersionsResponse>,
   errors: [
     AccessDeniedException,
     InternalServerError,
@@ -2356,6 +2310,7 @@ export const listAdapterVersions: API.PaginatedOperationMethod<
     ThrottlingException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListAdapterVersions",
@@ -2365,6 +2320,97 @@ export const listAdapterVersions: API.PaginatedOperationMethod<
     items: "AdapterVersions",
     pageSize: "MaxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListAdapterVersions",
+})) as any;
+
+export type ListBlueprintsError =
+  | AccessDeniedException
+  | InternalServerError
+  | InvalidParameterException
+  | ProvisionedThroughputExceededException
+  | ResourceNotFoundException
+  | ValidationException
+  | CommonErrors;
+/**
+ * Lists the blueprints that are available to the caller, with optional filtering by
+ * project and resource owner. The results are paginated. If the response includes a
+ * `NextToken` value, pass it in a subsequent call to retrieve the next page of
+ * results.
+ */
+export const listBlueprints: API.PaginatedOperationMethod<
+  ListBlueprintsRequest & RegionInput,
+  ListBlueprintsResponse,
+  ListBlueprintsError,
+  Credentials | HttpClient.HttpClient,
+  BlueprintSummary
+> = /*@__PURE__*/ API.makePaginated(() => ({
+  input: __S(769, __c48, 1) as any as S.Schema<ListBlueprintsRequest>,
+  output: __S(772, __c48, 4) as any as S.Schema<ListBlueprintsResponse>,
+  errors: [
+    AccessDeniedException,
+    InternalServerError,
+    InvalidParameterException,
+    ProvisionedThroughputExceededException,
+    ResourceNotFoundException,
+    ValidationException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "ListBlueprints",
+  pagination: {
+    inputToken: "NextToken",
+    outputToken: "NextToken",
+    items: "Blueprints",
+    pageSize: "MaxResults",
+  } as const,
+  telemetry: TELEMETRY,
+  span: "ListBlueprints",
+})) as any;
+
+export type ListProjectsError =
+  | AccessDeniedException
+  | InternalServerError
+  | InvalidParameterException
+  | ProvisionedThroughputExceededException
+  | ResourceNotFoundException
+  | ValidationException
+  | CommonErrors;
+/**
+ * Lists the projects that are available to the caller, with optional filtering by
+ * blueprint. The results are paginated. If the response includes a `NextToken`
+ * value, pass it in a subsequent call to retrieve the next page of results.
+ */
+export const listProjects: API.PaginatedOperationMethod<
+  ListProjectsRequest & RegionInput,
+  ListProjectsResponse,
+  ListProjectsError,
+  Credentials | HttpClient.HttpClient,
+  ProjectSummary
+> = /*@__PURE__*/ API.makePaginated(() => ({
+  input: __S(784, __c49, 0) as any as S.Schema<ListProjectsRequest>,
+  output: __S(787, __c49, 3) as any as S.Schema<ListProjectsResponse>,
+  errors: [
+    AccessDeniedException,
+    InternalServerError,
+    InvalidParameterException,
+    ProvisionedThroughputExceededException,
+    ResourceNotFoundException,
+    ValidationException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "ListProjects",
+  pagination: {
+    inputToken: "NextToken",
+    outputToken: "NextToken",
+    items: "Projects",
+    pageSize: "MaxResults",
+  } as const,
+  telemetry: TELEMETRY,
+  span: "ListProjects",
 })) as any;
 
 export type ListTagsForResourceError =
@@ -2380,13 +2426,13 @@ export type ListTagsForResourceError =
  * Lists all tags for an Amazon Textract resource.
  */
 export const listTagsForResource: API.OperationMethod<
-  ListTagsForResourceRequest,
+  ListTagsForResourceRequest & RegionInput,
   ListTagsForResourceResponse,
   ListTagsForResourceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: ListTagsForResourceRequest,
-  output: ListTagsForResourceResponse,
+  input: __S(800, __c50, 0) as any as S.Schema<ListTagsForResourceRequest>,
+  output: __S(801, __c50, 1) as any as S.Schema<ListTagsForResourceResponse>,
   errors: [
     AccessDeniedException,
     InternalServerError,
@@ -2396,9 +2442,12 @@ export const listTagsForResource: API.OperationMethod<
     ThrottlingException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListTagsForResource",
+  telemetry: TELEMETRY,
+  span: "ListTagsForResource",
 }));
 
 export type StartDocumentAnalysisError =
@@ -2435,13 +2484,13 @@ export type StartDocumentAnalysisError =
  * For more information, see Document Text Analysis.
  */
 export const startDocumentAnalysis: API.OperationMethod<
-  StartDocumentAnalysisRequest,
+  StartDocumentAnalysisRequest & RegionInput,
   StartDocumentAnalysisResponse,
   StartDocumentAnalysisError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: StartDocumentAnalysisRequest,
-  output: StartDocumentAnalysisResponse,
+  input: __S(816, __c51, 0) as any as S.Schema<StartDocumentAnalysisRequest>,
+  output: __S(834, __c52, 2) as any as S.Schema<StartDocumentAnalysisResponse>,
   errors: [
     AccessDeniedException,
     BadDocumentException,
@@ -2456,9 +2505,51 @@ export const startDocumentAnalysis: API.OperationMethod<
     ThrottlingException,
     UnsupportedDocumentException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "StartDocumentAnalysis",
+  telemetry: TELEMETRY,
+  span: "StartDocumentAnalysis",
+}));
+
+export type StartDocumentInsightsError =
+  | AccessDeniedException
+  | InternalServerError
+  | InvalidParameterException
+  | LimitExceededException
+  | ProvisionedThroughputExceededException
+  | ResourceNotFoundException
+  | ValidationException
+  | CommonErrors;
+/**
+ * Starts an asynchronous job that analyzes a document using the configuration defined by a
+ * project or a set of blueprints. Use GetDocumentInsights to
+ * retrieve the results of the job.
+ */
+export const startDocumentInsights: API.OperationMethod<
+  StartDocumentInsightsRequest & RegionInput,
+  StartDocumentInsightsResponse,
+  StartDocumentInsightsError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(849, __c53, 1) as any as S.Schema<StartDocumentInsightsRequest>,
+  output: __S(850, __c53, 2) as any as S.Schema<StartDocumentInsightsResponse>,
+  errors: [
+    AccessDeniedException,
+    InternalServerError,
+    InvalidParameterException,
+    LimitExceededException,
+    ProvisionedThroughputExceededException,
+    ResourceNotFoundException,
+    ValidationException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "StartDocumentInsights",
+  telemetry: TELEMETRY,
+  span: "StartDocumentInsights",
 }));
 
 export type StartDocumentTextDetectionError =
@@ -2495,13 +2586,13 @@ export type StartDocumentTextDetectionError =
  * For more information, see Document Text Detection.
  */
 export const startDocumentTextDetection: API.OperationMethod<
-  StartDocumentTextDetectionRequest,
+  StartDocumentTextDetectionRequest & RegionInput,
   StartDocumentTextDetectionResponse,
   StartDocumentTextDetectionError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: StartDocumentTextDetectionRequest,
-  output: StartDocumentTextDetectionResponse,
+  input: __S(864, __c54, 0) as any as S.Schema<StartDocumentTextDetectionRequest>,
+  output: __S(834, __c52, 2) as any as S.Schema<StartDocumentTextDetectionResponse>,
   errors: [
     AccessDeniedException,
     BadDocumentException,
@@ -2516,9 +2607,12 @@ export const startDocumentTextDetection: API.OperationMethod<
     ThrottlingException,
     UnsupportedDocumentException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "StartDocumentTextDetection",
+  telemetry: TELEMETRY,
+  span: "StartDocumentTextDetection",
 }));
 
 export type StartExpenseAnalysisError =
@@ -2554,13 +2648,13 @@ export type StartExpenseAnalysisError =
  * For more information, see Analyzing Invoices and Receipts.
  */
 export const startExpenseAnalysis: API.OperationMethod<
-  StartExpenseAnalysisRequest,
+  StartExpenseAnalysisRequest & RegionInput,
   StartExpenseAnalysisResponse,
   StartExpenseAnalysisError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: StartExpenseAnalysisRequest,
-  output: StartExpenseAnalysisResponse,
+  input: __S(880, __c55, 0) as any as S.Schema<StartExpenseAnalysisRequest>,
+  output: __S(834, __c52, 2) as any as S.Schema<StartExpenseAnalysisResponse>,
   errors: [
     AccessDeniedException,
     BadDocumentException,
@@ -2575,9 +2669,12 @@ export const startExpenseAnalysis: API.OperationMethod<
     ThrottlingException,
     UnsupportedDocumentException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "StartExpenseAnalysis",
+  telemetry: TELEMETRY,
+  span: "StartExpenseAnalysis",
 }));
 
 export type StartLendingAnalysisError =
@@ -2624,13 +2721,13 @@ export type StartLendingAnalysisError =
  * - splitDocuments (documents split across logical boundaries)
  */
 export const startLendingAnalysis: API.OperationMethod<
-  StartLendingAnalysisRequest,
+  StartLendingAnalysisRequest & RegionInput,
   StartLendingAnalysisResponse,
   StartLendingAnalysisError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: StartLendingAnalysisRequest,
-  output: StartLendingAnalysisResponse,
+  input: __S(896, __c56, 0) as any as S.Schema<StartLendingAnalysisRequest>,
+  output: __S(834, __c52, 2) as any as S.Schema<StartLendingAnalysisResponse>,
   errors: [
     AccessDeniedException,
     BadDocumentException,
@@ -2645,9 +2742,12 @@ export const startLendingAnalysis: API.OperationMethod<
     ThrottlingException,
     UnsupportedDocumentException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "StartLendingAnalysis",
+  telemetry: TELEMETRY,
+  span: "StartLendingAnalysis",
 }));
 
 export type TagResourceError =
@@ -2664,13 +2764,13 @@ export type TagResourceError =
  * Adds one or more tags to the specified resource.
  */
 export const tagResource: API.OperationMethod<
-  TagResourceRequest,
+  TagResourceRequest & RegionInput,
   TagResourceResponse,
   TagResourceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: TagResourceRequest,
-  output: TagResourceResponse,
+  input: __S(912, __c57, 0) as any as S.Schema<TagResourceRequest>,
+  output: __S(464, __c29, 0) as any as S.Schema<TagResourceResponse>,
   errors: [
     AccessDeniedException,
     InternalServerError,
@@ -2681,9 +2781,12 @@ export const tagResource: API.OperationMethod<
     ThrottlingException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "TagResource",
+  telemetry: TELEMETRY,
+  span: "TagResource",
 }));
 
 export type UntagResourceError =
@@ -2699,13 +2802,13 @@ export type UntagResourceError =
  * Removes any tags with the specified keys from the specified resource.
  */
 export const untagResource: API.OperationMethod<
-  UntagResourceRequest,
+  UntagResourceRequest & RegionInput,
   UntagResourceResponse,
   UntagResourceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UntagResourceRequest,
-  output: UntagResourceResponse,
+  input: __S(928, __c58, 0) as any as S.Schema<UntagResourceRequest>,
+  output: __S(464, __c29, 0) as any as S.Schema<UntagResourceResponse>,
   errors: [
     AccessDeniedException,
     InternalServerError,
@@ -2715,9 +2818,12 @@ export const untagResource: API.OperationMethod<
     ThrottlingException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UntagResource",
+  telemetry: TELEMETRY,
+  span: "UntagResource",
 }));
 
 export type UpdateAdapterError =
@@ -2735,13 +2841,13 @@ export type UpdateAdapterError =
  * At least one new parameter must be specified as an argument.
  */
 export const updateAdapter: API.OperationMethod<
-  UpdateAdapterRequest,
+  UpdateAdapterRequest & RegionInput,
   UpdateAdapterResponse,
   UpdateAdapterError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateAdapterRequest,
-  output: UpdateAdapterResponse,
+  input: __S(944, __c59, 0) as any as S.Schema<UpdateAdapterRequest>,
+  output: __S(945, __c59, 1) as any as S.Schema<UpdateAdapterResponse>,
   errors: [
     AccessDeniedException,
     ConflictException,
@@ -2752,7 +2858,1344 @@ export const updateAdapter: API.OperationMethod<
     ThrottlingException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateAdapter",
+  telemetry: TELEMETRY,
+  span: "UpdateAdapter",
 }));
+
+export type UpdateBlueprintError =
+  | AccessDeniedException
+  | ConflictException
+  | InternalServerError
+  | InvalidParameterException
+  | ProvisionedThroughputExceededException
+  | ResourceNotFoundException
+  | ValidationException
+  | CommonErrors;
+/**
+ * Updates an existing blueprint, replacing its schema and, optionally, its encryption
+ * configuration.
+ */
+export const updateBlueprint: API.OperationMethod<
+  UpdateBlueprintRequest & RegionInput,
+  UpdateBlueprintResponse,
+  UpdateBlueprintError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(960, __c60, 0) as any as S.Schema<UpdateBlueprintRequest>,
+  output: __S(336, __c21, 0) as any as S.Schema<UpdateBlueprintResponse>,
+  errors: [
+    AccessDeniedException,
+    ConflictException,
+    InternalServerError,
+    InvalidParameterException,
+    ProvisionedThroughputExceededException,
+    ResourceNotFoundException,
+    ValidationException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "UpdateBlueprint",
+  telemetry: TELEMETRY,
+  span: "UpdateBlueprint",
+}));
+
+export type UpdateProjectError =
+  | AccessDeniedException
+  | ConflictException
+  | InternalServerError
+  | InvalidParameterException
+  | LimitExceededException
+  | ProvisionedThroughputExceededException
+  | ResourceNotFoundException
+  | ValidationException
+  | CommonErrors;
+/**
+ * Updates the configuration of an existing project. If you omit a configuration, UpdateProject leaves it unchanged.
+ * A configuration that you supply replaces the stored one, so include every setting that you want to keep.
+ */
+export const updateProject: API.OperationMethod<
+  UpdateProjectRequest & RegionInput,
+  UpdateProjectResponse,
+  UpdateProjectError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(976, __c61, 0) as any as S.Schema<UpdateProjectRequest>,
+  output: __S(432, __c27, 0) as any as S.Schema<UpdateProjectResponse>,
+  errors: [
+    AccessDeniedException,
+    ConflictException,
+    InternalServerError,
+    InvalidParameterException,
+    LimitExceededException,
+    ProvisionedThroughputExceededException,
+    ResourceNotFoundException,
+    ValidationException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "UpdateProject",
+  telemetry: TELEMETRY,
+  span: "UpdateProject",
+}));
+
+// Schema builders: each runs one schema initializer, on that schema's first use.
+function __c0(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ContentClassifiers: S.optional(__S(16, __c1, 0)) }),
+      ).annotate({ identifier: "HumanLoopDataAttributes" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          HumanLoopName: S.String,
+          FlowDefinitionArn: S.String,
+          DataAttributes: S.optional(__S(0, __c0, 0)),
+        }),
+      ).annotate({ identifier: "HumanLoopConfig" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          Document: __S(48, __c3, 0),
+          FeatureTypes: __S(16, __c1, 0),
+          HumanLoopConfig: S.optional(__S(1, __c0, 1)),
+          QueriesConfig: S.optional(__S(129, __c8, 1)),
+          AdaptersConfig: S.optional(__S(132, __c8, 4)),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "AnalyzeDocumentRequest" });
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          HumanLoopArn: S.optional(S.String),
+          HumanLoopActivationReasons: S.optional(__S(96, __c6, 0)),
+          HumanLoopActivationConditionsEvaluationResults: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "HumanLoopActivationOutput" });
+    case 4:
+      return S.suspend(() =>
+        S.Struct({
+          DocumentMetadata: S.optional(__S(80, __c5, 0)),
+          Blocks: S.optional(__S(71, __c4, 7)),
+          HumanLoopActivationOutput: S.optional(__S(3, __c0, 3)),
+          AnalyzeDocumentModelVersion: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "AnalyzeDocumentResponse" });
+  }
+}
+function __c1(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+  }
+}
+function __c2(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Bucket: S.optional(S.String),
+          Name: S.optional(S.String),
+          Version: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "S3Object" });
+  }
+}
+function __c3(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ Bytes: S.optional(T.Blob), S3Object: S.optional(__S(32, __c2, 0)) }),
+      ).annotate({ identifier: "Document" });
+  }
+}
+function __c4(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Width: S.optional(S.Number),
+          Height: S.optional(S.Number),
+          Left: S.optional(S.Number),
+          Top: S.optional(S.Number),
+        }),
+      ).annotate({ identifier: "BoundingBox" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ X: S.optional(S.Number), Y: S.optional(S.Number) }),
+      ).annotate({ identifier: "Point" });
+    case 2:
+      return S.Array(__S(65, __c4, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          BoundingBox: S.optional(__S(64, __c4, 0)),
+          Polygon: S.optional(__S(66, __c4, 2)),
+          RotationAngle: S.optional(S.Number),
+        }),
+      ).annotate({ identifier: "Geometry" });
+    case 4:
+      return S.suspend(() =>
+        S.Struct({ Type: S.optional(S.String), Ids: S.optional(__S(96, __c6, 0)) }),
+      ).annotate({ identifier: "Relationship" });
+    case 5:
+      return S.Array(__S(68, __c4, 4));
+    case 6:
+      return S.suspend(() =>
+        S.Struct({
+          BlockType: S.optional(S.String),
+          Confidence: S.optional(S.Number),
+          Text: S.optional(S.String),
+          TextType: S.optional(S.String),
+          RowIndex: S.optional(S.Number),
+          ColumnIndex: S.optional(S.Number),
+          RowSpan: S.optional(S.Number),
+          ColumnSpan: S.optional(S.Number),
+          Geometry: S.optional(__S(67, __c4, 3)),
+          Id: S.optional(S.String),
+          Relationships: S.optional(__S(69, __c4, 5)),
+          EntityTypes: S.optional(__S(16, __c1, 0)),
+          SelectionStatus: S.optional(S.String),
+          Page: S.optional(S.Number),
+          Query: S.optional(__S(112, __c7, 0)),
+        }),
+      ).annotate({ identifier: "Block" });
+    case 7:
+      return S.Array(__S(70, __c4, 6));
+  }
+}
+function __c5(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ Pages: S.optional(S.Number) })).annotate({
+        identifier: "DocumentMetadata",
+      });
+  }
+}
+function __c6(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+  }
+}
+function __c7(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Text: S.String,
+          Alias: S.optional(S.String),
+          Pages: S.optional(__S(96, __c6, 0)),
+        }),
+      ).annotate({ identifier: "Query" });
+  }
+}
+function __c8(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(__S(112, __c7, 0));
+    case 1:
+      return S.suspend(() => S.Struct({ Queries: __S(128, __c8, 0) })).annotate({
+        identifier: "QueriesConfig",
+      });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({ AdapterId: S.String, Pages: S.optional(__S(96, __c6, 0)), Version: S.String }),
+      ).annotate({ identifier: "Adapter" });
+    case 3:
+      return S.Array(__S(130, __c8, 2));
+    case 4:
+      return S.suspend(() => S.Struct({ Adapters: __S(131, __c8, 3) })).annotate({
+        identifier: "AdaptersConfig",
+      });
+  }
+}
+function __c9(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ Document: __S(48, __c3, 0) }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "AnalyzeExpenseRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          DocumentMetadata: S.optional(__S(80, __c5, 0)),
+          ExpenseDocuments: S.optional(__S(160, __c10, 0)),
+        }),
+      ).annotate({ identifier: "AnalyzeExpenseResponse" });
+  }
+}
+function __c10(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(__S(187, __c11, 11));
+  }
+}
+function __c11(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ Text: S.optional(S.String), Confidence: S.optional(S.Number) }),
+      ).annotate({ identifier: "ExpenseType" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Text: S.optional(S.String),
+          Geometry: S.optional(__S(67, __c4, 3)),
+          Confidence: S.optional(S.Number),
+        }),
+      ).annotate({ identifier: "ExpenseDetection" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({ Code: S.optional(S.String), Confidence: S.optional(S.Number) }),
+      ).annotate({ identifier: "ExpenseCurrency" });
+    case 3:
+      return S.suspend(() =>
+        S.Struct({ Types: S.optional(__S(96, __c6, 0)), Id: S.optional(S.String) }),
+      ).annotate({ identifier: "ExpenseGroupProperty" });
+    case 4:
+      return S.Array(__S(179, __c11, 3));
+    case 5:
+      return S.suspend(() =>
+        S.Struct({
+          Type: S.optional(__S(176, __c11, 0)),
+          LabelDetection: S.optional(__S(177, __c11, 1)),
+          ValueDetection: S.optional(__S(177, __c11, 1)),
+          PageNumber: S.optional(S.Number),
+          Currency: S.optional(__S(178, __c11, 2)),
+          GroupProperties: S.optional(__S(180, __c11, 4)),
+        }),
+      ).annotate({ identifier: "ExpenseField" });
+    case 6:
+      return S.Array(__S(181, __c11, 5));
+    case 7:
+      return S.suspend(() =>
+        S.Struct({ LineItemExpenseFields: S.optional(__S(182, __c11, 6)) }),
+      ).annotate({ identifier: "LineItemFields" });
+    case 8:
+      return S.Array(__S(183, __c11, 7));
+    case 9:
+      return S.suspend(() =>
+        S.Struct({
+          LineItemGroupIndex: S.optional(S.Number),
+          LineItems: S.optional(__S(184, __c11, 8)),
+        }),
+      ).annotate({ identifier: "LineItemGroup" });
+    case 10:
+      return S.Array(__S(185, __c11, 9));
+    case 11:
+      return S.suspend(() =>
+        S.Struct({
+          ExpenseIndex: S.optional(S.Number),
+          SummaryFields: S.optional(__S(182, __c11, 6)),
+          LineItemGroups: S.optional(__S(186, __c11, 10)),
+          Blocks: S.optional(__S(71, __c4, 7)),
+        }),
+      ).annotate({ identifier: "ExpenseDocument" });
+  }
+}
+function __c12(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(__S(48, __c3, 0));
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ DocumentPages: __S(192, __c12, 0) }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "AnalyzeIDRequest" });
+    case 2:
+      return S.Array(__S(212, __c13, 4));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          IdentityDocuments: S.optional(__S(194, __c12, 2)),
+          DocumentMetadata: S.optional(__S(80, __c5, 0)),
+          AnalyzeIDModelVersion: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "AnalyzeIDResponse" });
+  }
+}
+function __c13(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ Value: S.optional(S.String), ValueType: S.optional(S.String) }),
+      ).annotate({ identifier: "NormalizedValue" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Text: S.String,
+          NormalizedValue: S.optional(__S(208, __c13, 0)),
+          Confidence: S.optional(S.Number),
+        }),
+      ).annotate({ identifier: "AnalyzeIDDetections" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          Type: S.optional(__S(209, __c13, 1)),
+          ValueDetection: S.optional(__S(209, __c13, 1)),
+        }),
+      ).annotate({ identifier: "IdentityDocumentField" });
+    case 3:
+      return S.Array(__S(210, __c13, 2));
+    case 4:
+      return S.suspend(() =>
+        S.Struct({
+          DocumentIndex: S.optional(S.Number),
+          IdentityDocumentFields: S.optional(__S(211, __c13, 3)),
+          Blocks: S.optional(__S(71, __c4, 7)),
+        }),
+      ).annotate({ identifier: "IdentityDocument" });
+  }
+}
+function __c14(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AdapterName: S.String,
+          ClientRequestToken: S.optional(S.String).pipe(T.IdempotencyToken()),
+          Description: S.optional(S.String),
+          FeatureTypes: __S(16, __c1, 0),
+          AutoUpdate: S.optional(S.String),
+          Tags: S.optional(__S(240, __c15, 0)),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateAdapterRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ AdapterId: S.optional(S.String) })).annotate({
+        identifier: "CreateAdapterResponse",
+      });
+  }
+}
+function __c15(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Record(S.String, /*@__PURE__*/ S.String.pipe(S.optional));
+  }
+}
+function __c16(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AdapterId: S.String,
+          ClientRequestToken: S.optional(S.String).pipe(T.IdempotencyToken()),
+          DatasetConfig: __S(272, __c17, 0),
+          KMSKeyId: S.optional(S.String),
+          OutputConfig: __S(288, __c18, 0),
+          Tags: S.optional(__S(240, __c15, 0)),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateAdapterVersionRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ AdapterId: S.optional(S.String), AdapterVersion: S.optional(S.String) }),
+      ).annotate({ identifier: "CreateAdapterVersionResponse" });
+  }
+}
+function __c17(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ ManifestS3Object: S.optional(__S(32, __c2, 0)) })).annotate(
+        { identifier: "AdapterVersionDatasetConfig" },
+      );
+  }
+}
+function __c18(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ S3Bucket: S.String, S3Prefix: S.optional(S.String) }),
+      ).annotate({ identifier: "OutputConfig" });
+  }
+}
+function __c19(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ClientRequestToken: S.optional(S.String).pipe(T.IdempotencyToken()),
+          BlueprintName: S.String,
+          Schema: S.String,
+          EncryptionConfiguration: S.optional(__S(320, __c20, 0)),
+          Tags: S.optional(__S(240, __c15, 0)),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateBlueprintRequest" });
+  }
+}
+function __c20(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ KmsKeyId: S.String, KmsEncryptionContext: S.optional(__S(240, __c15, 0)) }),
+      ).annotate({ identifier: "EncryptionConfiguration" });
+  }
+}
+function __c21(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ BlueprintArn: S.String })).annotate({
+        identifier: "CreateBlueprintResponse",
+      });
+  }
+}
+function __c22(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          BlueprintArn: S.String,
+          ClientRequestToken: S.optional(S.String).pipe(T.IdempotencyToken()),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateBlueprintVersionRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ BlueprintArn: S.String, BlueprintVersion: S.String }),
+      ).annotate({ identifier: "CreateBlueprintVersionResponse" });
+  }
+}
+function __c23(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ClientRequestToken: S.optional(S.String).pipe(T.IdempotencyToken()),
+          ProjectName: S.String,
+          ProjectDescription: S.optional(S.String),
+          ExtractionConfiguration: __S(418, __c26, 2),
+          GenerativeConfiguration: S.optional(__S(419, __c26, 3)),
+          CustomConfiguration: S.optional(__S(420, __c26, 4)),
+          SplitterConfiguration: S.optional(__S(400, __c25, 0)),
+          SensitiveDataConfiguration: S.optional(__S(422, __c26, 6)),
+          EncryptionConfiguration: S.optional(__S(320, __c20, 0)),
+          Tags: S.optional(__S(240, __c15, 0)),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateProjectRequest" });
+  }
+}
+function __c24(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ BlueprintArn: S.String, BlueprintVersion: S.optional(S.String) }),
+      ).annotate({ identifier: "BlueprintItem" });
+  }
+}
+function __c25(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ State: S.String })).annotate({
+        identifier: "BoundingBoxConfiguration",
+      });
+    case 1:
+      return S.Array(__S(384, __c24, 0));
+  }
+}
+function __c26(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ Types: S.optional(__S(16, __c1, 0)) })).annotate({
+        identifier: "ExtractionGranularity",
+      });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ AdditionalFileFormat: __S(400, __c25, 0), TextFormat: __S(416, __c26, 0) }),
+      ).annotate({ identifier: "OutputFormat" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          BoundingBox: __S(400, __c25, 0),
+          Granularity: __S(416, __c26, 0),
+          OutputFormat: __S(417, __c26, 1),
+        }),
+      ).annotate({ identifier: "ExtractionConfiguration" });
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          Summarization: S.optional(__S(400, __c25, 0)),
+          FigureCaption: S.optional(__S(400, __c25, 0)),
+        }),
+      ).annotate({ identifier: "GenerativeConfiguration" });
+    case 4:
+      return S.suspend(() =>
+        S.Struct({
+          Blueprints: __S(401, __c25, 1),
+          FallbackBlueprints: S.optional(__S(401, __c25, 1)),
+        }),
+      ).annotate({ identifier: "CustomConfiguration" });
+    case 5:
+      return S.suspend(() =>
+        S.Struct({ PiiEntityTypes: __S(16, __c1, 0), RedactionMaskMode: S.String }),
+      ).annotate({ identifier: "PIIEntitiesConfiguration" });
+    case 6:
+      return S.suspend(() =>
+        S.Struct({
+          DetectionMode: S.String,
+          PiiEntitiesConfiguration: S.optional(__S(421, __c26, 5)),
+        }),
+      ).annotate({ identifier: "SensitiveDataConfiguration" });
+  }
+}
+function __c27(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ProjectArn: S.String, Status: S.optional(S.String) }),
+      ).annotate({ identifier: "CreateProjectResponse" });
+  }
+}
+function __c28(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ AdapterId: S.String }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteAdapterRequest" });
+  }
+}
+function __c29(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({})).annotate({ identifier: "DeleteAdapterResponse" });
+  }
+}
+function __c30(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ AdapterId: S.String, AdapterVersion: S.String }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteAdapterVersionRequest" });
+  }
+}
+function __c31(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ BlueprintArn: S.String, BlueprintVersion: S.optional(S.String) }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteBlueprintRequest" });
+  }
+}
+function __c32(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ProjectArn: S.String }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteProjectRequest" });
+  }
+}
+function __c33(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ Document: __S(48, __c3, 0) }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DetectDocumentTextRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          DocumentMetadata: S.optional(__S(80, __c5, 0)),
+          Blocks: S.optional(__S(71, __c4, 7)),
+          DetectDocumentTextModelVersion: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "DetectDocumentTextResponse" });
+  }
+}
+function __c34(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ AdapterId: S.String }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetAdapterRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          AdapterId: S.optional(S.String),
+          AdapterName: S.optional(S.String),
+          CreationTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          Description: S.optional(S.String),
+          FeatureTypes: S.optional(__S(16, __c1, 0)),
+          AutoUpdate: S.optional(S.String),
+          Tags: S.optional(__S(240, __c15, 0)),
+        }),
+      ).annotate({ identifier: "GetAdapterResponse" });
+  }
+}
+function __c35(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ AdapterId: S.String, AdapterVersion: S.String }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetAdapterVersionRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          F1Score: S.optional(S.Number),
+          Precision: S.optional(S.Number),
+          Recall: S.optional(S.Number),
+        }),
+      ).annotate({ identifier: "EvaluationMetric" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          Baseline: S.optional(__S(561, __c35, 1)),
+          AdapterVersion: S.optional(__S(561, __c35, 1)),
+          FeatureType: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "AdapterVersionEvaluationMetric" });
+    case 3:
+      return S.Array(__S(562, __c35, 2));
+    case 4:
+      return S.suspend(() =>
+        S.Struct({
+          AdapterId: S.optional(S.String),
+          AdapterVersion: S.optional(S.String),
+          CreationTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          FeatureTypes: S.optional(__S(16, __c1, 0)),
+          Status: S.optional(S.String),
+          StatusMessage: S.optional(S.String),
+          DatasetConfig: S.optional(__S(272, __c17, 0)),
+          KMSKeyId: S.optional(S.String),
+          OutputConfig: S.optional(__S(288, __c18, 0)),
+          EvaluationMetrics: S.optional(__S(563, __c35, 3)),
+          Tags: S.optional(__S(240, __c15, 0)),
+        }),
+      ).annotate({ identifier: "GetAdapterVersionResponse" });
+  }
+}
+function __c36(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ BlueprintArn: S.String, BlueprintVersion: S.optional(S.String) }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetBlueprintRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          BlueprintArn: S.String,
+          BlueprintName: S.String,
+          BlueprintVersion: S.optional(S.String),
+          Schema: S.String,
+          KmsKeyId: S.optional(S.String),
+          KmsEncryptionContext: S.optional(__S(240, __c15, 0)),
+          CreationTime: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+          LastModifiedTime: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+        }),
+      ).annotate({ identifier: "GetBlueprintResponse" });
+  }
+}
+function __c37(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          JobId: S.String,
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "GetDocumentAnalysisRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          DocumentMetadata: S.optional(__S(80, __c5, 0)),
+          JobStatus: S.optional(S.String),
+          NextToken: S.optional(S.String),
+          Blocks: S.optional(__S(71, __c4, 7)),
+          Warnings: S.optional(__S(610, __c38, 2)),
+          StatusMessage: S.optional(S.String),
+          AnalyzeDocumentModelVersion: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "GetDocumentAnalysisResponse" });
+  }
+}
+function __c38(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.Number);
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ ErrorCode: S.optional(S.String), Pages: S.optional(__S(608, __c38, 0)) }),
+      ).annotate({ identifier: "Warning" });
+    case 2:
+      return S.Array(__S(609, __c38, 1));
+  }
+}
+function __c39(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ JobArn: S.String }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetDocumentInsightsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Status: S.String,
+          OutputConfiguration: S.optional(__S(640, __c40, 0)),
+          ErrorType: S.optional(S.String),
+          ErrorMessage: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "GetDocumentInsightsResponse" });
+  }
+}
+function __c40(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ S3Uri: S.String })).annotate({
+        identifier: "OutputConfiguration",
+      });
+  }
+}
+function __c41(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          JobId: S.String,
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "GetDocumentTextDetectionRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          DocumentMetadata: S.optional(__S(80, __c5, 0)),
+          JobStatus: S.optional(S.String),
+          NextToken: S.optional(S.String),
+          Blocks: S.optional(__S(71, __c4, 7)),
+          Warnings: S.optional(__S(610, __c38, 2)),
+          StatusMessage: S.optional(S.String),
+          DetectDocumentTextModelVersion: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "GetDocumentTextDetectionResponse" });
+  }
+}
+function __c42(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          JobId: S.String,
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "GetExpenseAnalysisRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          DocumentMetadata: S.optional(__S(80, __c5, 0)),
+          JobStatus: S.optional(S.String),
+          NextToken: S.optional(S.String),
+          ExpenseDocuments: S.optional(__S(160, __c10, 0)),
+          Warnings: S.optional(__S(610, __c38, 2)),
+          StatusMessage: S.optional(S.String),
+          AnalyzeExpenseModelVersion: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "GetExpenseAnalysisResponse" });
+  }
+}
+function __c43(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          JobId: S.String,
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "GetLendingAnalysisRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ Value: S.optional(S.String), Confidence: S.optional(S.Number) }),
+      ).annotate({ identifier: "Prediction" });
+    case 2:
+      return S.Array(__S(689, __c43, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({ PageType: __S(690, __c43, 2), PageNumber: __S(690, __c43, 2) }),
+      ).annotate({ identifier: "PageClassification" });
+    case 4:
+      return S.suspend(() =>
+        S.Struct({
+          Text: S.optional(S.String),
+          SelectionStatus: S.optional(S.String),
+          Geometry: S.optional(__S(67, __c4, 3)),
+          Confidence: S.optional(S.Number),
+        }),
+      ).annotate({ identifier: "LendingDetection" });
+    case 5:
+      return S.Array(__S(692, __c43, 4));
+    case 6:
+      return S.suspend(() =>
+        S.Struct({
+          Type: S.optional(S.String),
+          KeyDetection: S.optional(__S(692, __c43, 4)),
+          ValueDetections: S.optional(__S(693, __c43, 5)),
+        }),
+      ).annotate({ identifier: "LendingField" });
+    case 7:
+      return S.Array(__S(694, __c43, 6));
+    case 8:
+      return S.suspend(() =>
+        S.Struct({ Confidence: S.optional(S.Number), Geometry: S.optional(__S(67, __c4, 3)) }),
+      ).annotate({ identifier: "SignatureDetection" });
+    case 9:
+      return S.Array(__S(696, __c43, 8));
+    case 10:
+      return S.suspend(() =>
+        S.Struct({
+          LendingFields: S.optional(__S(695, __c43, 7)),
+          SignatureDetections: S.optional(__S(697, __c43, 9)),
+        }),
+      ).annotate({ identifier: "LendingDocument" });
+    case 11:
+      return S.suspend(() =>
+        S.Struct({
+          LendingDocument: S.optional(__S(698, __c43, 10)),
+          ExpenseDocument: S.optional(__S(187, __c11, 11)),
+          IdentityDocument: S.optional(__S(212, __c13, 4)),
+        }),
+      ).annotate({ identifier: "Extraction" });
+    case 12:
+      return S.Array(__S(699, __c43, 11));
+    case 13:
+      return S.suspend(() =>
+        S.Struct({
+          Page: S.optional(S.Number),
+          PageClassification: S.optional(__S(691, __c43, 3)),
+          Extractions: S.optional(__S(700, __c43, 12)),
+        }),
+      ).annotate({ identifier: "LendingResult" });
+    case 14:
+      return S.Array(__S(701, __c43, 13));
+    case 15:
+      return S.suspend(() =>
+        S.Struct({
+          DocumentMetadata: S.optional(__S(80, __c5, 0)),
+          JobStatus: S.optional(S.String),
+          NextToken: S.optional(S.String),
+          Results: S.optional(__S(702, __c43, 14)),
+          Warnings: S.optional(__S(610, __c38, 2)),
+          StatusMessage: S.optional(S.String),
+          AnalyzeLendingModelVersion: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "GetLendingAnalysisResponse" });
+  }
+}
+function __c44(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ JobId: S.String }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetLendingAnalysisSummaryRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ Index: S.optional(S.Number), Pages: S.optional(__S(608, __c38, 0)) }),
+      ).annotate({ identifier: "SplitDocument" });
+    case 2:
+      return S.Array(__S(705, __c44, 1));
+    case 3:
+      return S.suspend(() => S.Struct({ Page: S.optional(S.Number) })).annotate({
+        identifier: "DetectedSignature",
+      });
+    case 4:
+      return S.Array(__S(707, __c44, 3));
+    case 5:
+      return S.suspend(() =>
+        S.Struct({
+          Type: S.optional(S.String),
+          SplitDocuments: S.optional(__S(706, __c44, 2)),
+          DetectedSignatures: S.optional(__S(708, __c44, 4)),
+          UndetectedSignatures: S.optional(__S(708, __c44, 4)),
+        }),
+      ).annotate({ identifier: "DocumentGroup" });
+    case 6:
+      return S.Array(__S(709, __c44, 5));
+    case 7:
+      return S.suspend(() =>
+        S.Struct({
+          DocumentGroups: S.optional(__S(710, __c44, 6)),
+          UndetectedDocumentTypes: S.optional(__S(96, __c6, 0)),
+        }),
+      ).annotate({ identifier: "LendingSummary" });
+    case 8:
+      return S.suspend(() =>
+        S.Struct({
+          DocumentMetadata: S.optional(__S(80, __c5, 0)),
+          JobStatus: S.optional(S.String),
+          Summary: S.optional(__S(711, __c44, 7)),
+          Warnings: S.optional(__S(610, __c38, 2)),
+          StatusMessage: S.optional(S.String),
+          AnalyzeLendingModelVersion: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "GetLendingAnalysisSummaryResponse" });
+  }
+}
+function __c45(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ProjectArn: S.String }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetProjectRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          ProjectArn: S.String,
+          ProjectName: S.String,
+          ProjectDescription: S.optional(S.String),
+          Status: S.String,
+          ExtractionConfiguration: S.optional(__S(418, __c26, 2)),
+          GenerativeConfiguration: S.optional(__S(419, __c26, 3)),
+          CustomConfiguration: S.optional(__S(420, __c26, 4)),
+          SplitterConfiguration: S.optional(__S(400, __c25, 0)),
+          SensitiveDataConfiguration: S.optional(__S(422, __c26, 6)),
+          EncryptionConfiguration: S.optional(__S(320, __c20, 0)),
+          CreationTime: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+          LastModifiedTime: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+        }),
+      ).annotate({ identifier: "GetProjectResponse" });
+  }
+}
+function __c46(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AfterCreationTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          BeforeCreationTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListAdaptersRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          AdapterId: S.optional(S.String),
+          AdapterName: S.optional(S.String),
+          CreationTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          FeatureTypes: S.optional(__S(16, __c1, 0)),
+        }),
+      ).annotate({ identifier: "AdapterOverview" });
+    case 2:
+      return S.Array(__S(737, __c46, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({ Adapters: S.optional(__S(738, __c46, 2)), NextToken: S.optional(S.String) }),
+      ).annotate({ identifier: "ListAdaptersResponse" });
+  }
+}
+function __c47(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AdapterId: S.optional(S.String),
+          AfterCreationTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          BeforeCreationTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListAdapterVersionsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          AdapterId: S.optional(S.String),
+          AdapterVersion: S.optional(S.String),
+          CreationTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          FeatureTypes: S.optional(__S(16, __c1, 0)),
+          Status: S.optional(S.String),
+          StatusMessage: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "AdapterVersionOverview" });
+    case 2:
+      return S.Array(__S(753, __c47, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          AdapterVersions: S.optional(__S(754, __c47, 2)),
+          NextToken: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "ListAdapterVersionsResponse" });
+  }
+}
+function __c48(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ ProjectArn: S.String })).annotate({
+        identifier: "ProjectFilter",
+      });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(S.String),
+          BlueprintArn: S.optional(S.String),
+          ProjectFilter: S.optional(__S(768, __c48, 0)),
+          ResourceOwner: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListBlueprintsRequest" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          BlueprintArn: S.String,
+          BlueprintName: S.optional(S.String),
+          BlueprintVersion: S.optional(S.String),
+          ResourceOwner: S.optional(S.String),
+          CreationTime: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+          LastModifiedTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+        }),
+      ).annotate({ identifier: "BlueprintSummary" });
+    case 3:
+      return S.Array(__S(770, __c48, 2));
+    case 4:
+      return S.suspend(() =>
+        S.Struct({ Blueprints: __S(771, __c48, 3), NextToken: S.optional(S.String) }),
+      ).annotate({ identifier: "ListBlueprintsResponse" });
+  }
+}
+function __c49(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(S.String),
+          BlueprintFilter: S.optional(__S(384, __c24, 0)),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListProjectsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          ProjectArn: S.String,
+          ProjectName: S.optional(S.String),
+          CreationTime: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+          LastModifiedTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+        }),
+      ).annotate({ identifier: "ProjectSummary" });
+    case 2:
+      return S.Array(__S(785, __c49, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({ Projects: __S(786, __c49, 2), NextToken: S.optional(S.String) }),
+      ).annotate({ identifier: "ListProjectsResponse" });
+  }
+}
+function __c50(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ResourceARN: S.String }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "ListTagsForResourceRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ Tags: S.optional(__S(240, __c15, 0)) })).annotate({
+        identifier: "ListTagsForResourceResponse",
+      });
+  }
+}
+function __c51(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          DocumentLocation: __S(832, __c52, 0),
+          FeatureTypes: __S(16, __c1, 0),
+          ClientRequestToken: S.optional(S.String),
+          JobTag: S.optional(S.String),
+          NotificationChannel: S.optional(__S(833, __c52, 1)),
+          OutputConfig: S.optional(__S(288, __c18, 0)),
+          KMSKeyId: S.optional(S.String),
+          QueriesConfig: S.optional(__S(129, __c8, 1)),
+          AdaptersConfig: S.optional(__S(132, __c8, 4)),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "StartDocumentAnalysisRequest" });
+  }
+}
+function __c52(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ S3Object: S.optional(__S(32, __c2, 0)) })).annotate({
+        identifier: "DocumentLocation",
+      });
+    case 1:
+      return S.suspend(() => S.Struct({ SNSTopicArn: S.String, RoleArn: S.String })).annotate({
+        identifier: "NotificationChannel",
+      });
+    case 2:
+      return S.suspend(() => S.Struct({ JobId: S.optional(S.String) })).annotate({
+        identifier: "StartDocumentAnalysisResponse",
+      });
+  }
+}
+function __c53(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ EventBridgeConfiguration: __S(400, __c25, 0) })).annotate({
+        identifier: "NotificationConfiguration",
+      });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          InputConfiguration: __S(640, __c40, 0),
+          OutputConfiguration: __S(640, __c40, 0),
+          ProjectArn: S.optional(S.String),
+          Blueprints: S.optional(__S(401, __c25, 1)),
+          EncryptionConfiguration: S.optional(__S(320, __c20, 0)),
+          NotificationConfiguration: S.optional(__S(848, __c53, 0)),
+          Tags: S.optional(__S(240, __c15, 0)),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "StartDocumentInsightsRequest" });
+    case 2:
+      return S.suspend(() => S.Struct({ JobArn: S.String })).annotate({
+        identifier: "StartDocumentInsightsResponse",
+      });
+  }
+}
+function __c54(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          DocumentLocation: __S(832, __c52, 0),
+          ClientRequestToken: S.optional(S.String),
+          JobTag: S.optional(S.String),
+          NotificationChannel: S.optional(__S(833, __c52, 1)),
+          OutputConfig: S.optional(__S(288, __c18, 0)),
+          KMSKeyId: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "StartDocumentTextDetectionRequest" });
+  }
+}
+function __c55(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          DocumentLocation: __S(832, __c52, 0),
+          ClientRequestToken: S.optional(S.String),
+          JobTag: S.optional(S.String),
+          NotificationChannel: S.optional(__S(833, __c52, 1)),
+          OutputConfig: S.optional(__S(288, __c18, 0)),
+          KMSKeyId: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "StartExpenseAnalysisRequest" });
+  }
+}
+function __c56(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          DocumentLocation: __S(832, __c52, 0),
+          ClientRequestToken: S.optional(S.String),
+          JobTag: S.optional(S.String),
+          NotificationChannel: S.optional(__S(833, __c52, 1)),
+          OutputConfig: S.optional(__S(288, __c18, 0)),
+          KMSKeyId: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "StartLendingAnalysisRequest" });
+  }
+}
+function __c57(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ResourceARN: S.String, Tags: __S(240, __c15, 0) }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "TagResourceRequest" });
+  }
+}
+function __c58(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ResourceARN: S.String, TagKeys: __S(96, __c6, 0) }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UntagResourceRequest" });
+  }
+}
+function __c59(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AdapterId: S.String,
+          Description: S.optional(S.String),
+          AdapterName: S.optional(S.String),
+          AutoUpdate: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UpdateAdapterRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          AdapterId: S.optional(S.String),
+          AdapterName: S.optional(S.String),
+          CreationTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          Description: S.optional(S.String),
+          FeatureTypes: S.optional(__S(16, __c1, 0)),
+          AutoUpdate: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "UpdateAdapterResponse" });
+  }
+}
+function __c60(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          BlueprintArn: S.String,
+          Schema: S.optional(S.String),
+          EncryptionConfiguration: S.optional(__S(320, __c20, 0)),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UpdateBlueprintRequest" });
+  }
+}
+function __c61(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ProjectArn: S.String,
+          ProjectDescription: S.optional(S.String),
+          ExtractionConfiguration: S.optional(__S(418, __c26, 2)),
+          GenerativeConfiguration: S.optional(__S(419, __c26, 3)),
+          CustomConfiguration: S.optional(__S(420, __c26, 4)),
+          SplitterConfiguration: S.optional(__S(400, __c25, 0)),
+          SensitiveDataConfiguration: S.optional(__S(422, __c26, 6)),
+          EncryptionConfiguration: S.optional(__S(320, __c20, 0)),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UpdateProjectRequest" });
+  }
+}
+// Schema table: entry i is schema j of builder f, made on first reach.
+function __S(i: number, f: (j: number) => unknown, j: number): any {
+  return (__s[i] ??= __L.at(f, j));
+}

@@ -204,10 +204,12 @@ const normalizeForHashing = (code: string): { normalized: string; templateVars: 
     }
 
     // Handle _.getAttr(varName, "path") - extract the variable reference
-    const getAttrMatch = exprContent.match(/^_\.getAttr\(([a-zA-Z_][a-zA-Z0-9_]*),\s*"([^"]+)"\)$/);
+    const getAttrMatch = exprContent.match(
+      /^_\.getAttr\(([a-zA-Z_][a-zA-Z0-9_]*),\s*("(?:[^"\\]|\\.)+")\)$/,
+    );
     if (getAttrMatch) {
-      const [, varName, path] = getAttrMatch;
-      return `\${_.getAttr(${getPlaceholder(varName)}, "${path}")}`;
+      const [, varName, quotedPath] = getAttrMatch;
+      return `\${_.getAttr(${getPlaceholder(varName)}, ${quotedPath})}`;
     }
 
     // For other complex expressions, extract all identifiers that look like variables
@@ -445,6 +447,7 @@ const isFunction = (
 
 /**
  * Compile a template string like "{Region}.{PartitionResult#dnsSuffix}" to a JS template literal.
+ * Text outside the `{…}` references is escaped so a template literal reads it as text only.
  */
 const compileTemplateString = (template: string): string => {
   // If no interpolation needed, return as regular string
@@ -452,23 +455,23 @@ const compileTemplateString = (template: string): string => {
     return JSON.stringify(template);
   }
 
-  // Escape backticks in the template before converting to JS template literal
-  // Also escape backslashes to prevent them from escaping our escapes
-  let escaped = template.replace(/\\/g, "\\\\").replace(/`/g, "\\`");
+  const text = (part: string) =>
+    part.replace(/\\/g, "\\\\").replace(/`/g, "\\`").replace(/\$\{/g, "\\${");
 
-  // Replace {var} and {var#prop} patterns with ${...} expressions
-  const compiled = escaped.replace(/\{([^}]+)\}/g, (_, expr) => {
-    const parts = expr.split("#");
-    if (parts.length === 1) {
-      // Simple reference: {Region} -> ${Region}
-      return `\${${sanitizeVarName(parts[0])}}`;
-    } else {
-      // Property access: {PartitionResult#dnsSuffix} -> ${PartitionResult.dnsSuffix}
-      const [refName, ...pathParts] = parts;
-      const path = pathParts.join(".");
-      return `\${_.getAttr(${sanitizeVarName(refName)}, "${path}")}`;
-    }
-  });
+  let compiled = "";
+  let last = 0;
+  for (const match of template.matchAll(/\{([^}]+)\}/g)) {
+    compiled += text(template.slice(last, match.index));
+    const [refName, ...pathParts] = match[1]!.split("#");
+    compiled +=
+      pathParts.length === 0
+        ? // Simple reference: {Region} -> ${Region}
+          `\${${sanitizeVarName(refName!)}}`
+        : // Property access: {PartitionResult#dnsSuffix} -> ${_.getAttr(PartitionResult, "dnsSuffix")}
+          `\${_.getAttr(${sanitizeVarName(refName!)}, ${JSON.stringify(pathParts.join("."))})}`;
+    last = match.index + match[0].length;
+  }
+  compiled += text(template.slice(last));
 
   return "`" + compiled + "`";
 };
@@ -846,14 +849,16 @@ import {
   isVirtualHostableS3Bucket,
   parseArn,
   partition,
-} from "../src/rules-engine/aws-functions.ts";
+  partitionsData,
+  regionDnsSuffix,
+} from "@distilled.cloud/s3/rules-engine/aws-functions";
 import {
   getAttr,
   isValidHostLabel,
   parseURL,
   substring,
   uriEncode,
-} from "../src/rules-engine/standard-functions.ts";
+} from "@distilled.cloud/s3/rules-engine/standard-functions";
 
 /**
  * Recursively resolve template values in nested objects/arrays
@@ -918,4 +923,51 @@ export const resolveEndpointCompiled = (
   }
 
   return result.endpoint;
+};
+
+/**
+ * The Region-only endpoint template of a rule set (see `T.EndpointTemplate`):
+ * the rules run once for every region partitions.json names, with `Region`
+ * as the only parameter; each endpoint is written as JSON with the region
+ * replaced by `{R}` and its partition's DNS suffix by `{D}`, and the most
+ * common form becomes the template. A region is an exception unless the
+ * template reproduces its endpoint exactly. `undefined` when no template
+ * covers at least half of the regions.
+ */
+export const endpointTemplate = (
+  ruleSet: RuleSetObject,
+): { template: string; exceptions: string[] } | undefined => {
+  const resolve = compileRuleSet(ruleSet);
+  const regions = [...new Set(partitionsData.partitions.flatMap((p) => Object.keys(p.regions)))];
+  const fill = (template: string, region: string, dns: string) =>
+    template.replaceAll("{R}", region).replaceAll("{D}", dns);
+  const expected = new Map<string, string | undefined>();
+  const counts = new Map<string, number>();
+  for (const region of regions) {
+    const dns = regionDnsSuffix(region)!;
+    let result: CompiledResult;
+    try {
+      result = resolve({ Region: region });
+    } catch {
+      expected.set(region, undefined);
+      continue;
+    }
+    if (result.type !== "endpoint") {
+      expected.set(region, undefined);
+      continue;
+    }
+    const json = JSON.stringify(result.endpoint);
+    expected.set(region, json);
+    if (json.includes("{R}") || json.includes("{D}")) continue;
+    const template = json.split(region).join("{R}").split(dns).join("{D}");
+    counts.set(template, (counts.get(template) ?? 0) + 1);
+  }
+  const [best] = [...counts].sort((a, b) => b[1] - a[1]);
+  if (!best) return undefined;
+  const template = best[0];
+  const exceptions = regions.filter(
+    (region) => fill(template, region, regionDnsSuffix(region)!) !== expected.get(region),
+  );
+  if (exceptions.length * 2 > regions.length) return undefined;
+  return { template, exceptions };
 };

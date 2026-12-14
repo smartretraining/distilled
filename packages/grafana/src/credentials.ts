@@ -1,9 +1,8 @@
-import { ConfigError } from "@distilled.cloud/core/errors";
 /**
- * Grafana credentials — hand-written.
+ * Grafana credentials -- hand-written.
  *
  * The `Credentials` service holds an *effect* that resolves the current
- * credentials on every request (the protocol layer resolves it per request
+ * credentials on every request (the protocol resolves it per request
  * on the calling fiber).
  *
  * Grafana authenticates HTTP API requests with a service account token
@@ -14,6 +13,8 @@ import { ConfigError } from "@distilled.cloud/core/errors";
  * relative to that prefix, so the protocol appends `/api` to the instance
  * origin (`apiBaseUrl`).
  */
+
+import { ConfigError } from "@distilled.cloud/core/errors";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -28,9 +29,10 @@ export interface Config {
   readonly orgId?: number | string;
 }
 
-export class Credentials extends Context.Service<Credentials, Effect.Effect<Config>>()(
-  "GrafanaCredentials",
-) {}
+export class Credentials
+  extends /*@__PURE__*/ Context.Service<Credentials, Effect.Effect<Config>>()(
+    "GrafanaCredentials",
+  ) {}
 
 /** Layer from a redacted service-account token + optional instance URL / org. */
 export const fromApiKey = (config: {
@@ -50,22 +52,28 @@ export const fromApiKey = (config: {
 /**
  * Reads GRAFANA_TOKEN (required), GRAFANA_URL (optional instance origin),
  * and GRAFANA_ORG_ID (optional).
+ *
+ * Its configuration is read and checked once, when the layer is built: a
+ * problem there fails the layer with `ConfigError`.
  */
-export const CredentialsFromEnv: Layer.Layer<Credentials> = Layer.succeed(
+export const CredentialsFromEnv: Layer.Layer<Credentials, ConfigError> = /*@__PURE__*/ Layer.effect(
   Credentials,
-  Effect.gen(function* () {
-    const token = process.env.GRAFANA_TOKEN;
+  /*@__PURE__*/ Effect.map(
+    /*@__PURE__*/ Effect.gen(function* () {
+      const token = process.env.GRAFANA_TOKEN;
 
-    if (!token) {
-      return yield* new ConfigError({
-        message: "GRAFANA_TOKEN environment variable is required",
-      });
-    }
+      if (!token) {
+        return yield* new ConfigError({
+          message: "GRAFANA_TOKEN environment variable is required",
+        });
+      }
 
-    return {
-      token: Redacted.make(token),
-      apiBaseUrl: process.env.GRAFANA_URL ?? DEFAULT_API_BASE_URL,
-      orgId: process.env.GRAFANA_ORG_ID,
-    };
-  }).pipe(Effect.orDie),
+      return {
+        token: Redacted.make(token),
+        apiBaseUrl: process.env.GRAFANA_URL ?? DEFAULT_API_BASE_URL,
+        orgId: process.env.GRAFANA_ORG_ID,
+      };
+    }),
+    (config) => Effect.succeed(config),
+  ),
 );

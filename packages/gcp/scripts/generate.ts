@@ -1,28 +1,33 @@
 #!/usr/bin/env -S node --conditions=bun
 /**
- * generate — turn the Smithy JSON models in .generated-specs into an Effect SDK.
+ * generate — run scripts/convert.ts in memory and compile its Smithy models
+ * into an Effect SDK.
  *
- * Input:  .generated-specs/stable/<service>.json   (default; see --smithy)
- * Output: src/services/<service>.ts + services/index.ts (default; see --out)
+ * Input:  the models convert.ts converts (in memory)
+ * Output: src/services/<service>.ts + index.ts            (stable)
+ *         src/unstable-services/<service>.ts + index.ts   (marked smithy.api#unstable)
  *
  * The smithy→SDK compiler and CLI pipeline live in
- * `@distilled.cloud/core/codegen`; this script is GCP's provider spec: the
+ * `@distilled.cloud/dev/codegen`; this script is GCP's provider spec: the
  * per-service base URL baked into each op's `T.Http` trait, the GCP error
  * envelope fields on the standard 4xx error classes, simple-shape aliases
  * (discovery primitive/any schemas), the token pagination profile, and the
  * protocol/retry names.
- *
- * Run twice to cover both trees (see package.json `generate`):
- *   node --conditions=bun scripts/generate.ts
- *   node --conditions=bun scripts/generate.ts --smithy .generated-specs/unstable --out src/unstable-services
  */
 
-import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
-import { PURE } from "@distilled.cloud/core/codegen/emit";
-import { type SdkSpec } from "@distilled.cloud/core/codegen/generator";
-import { lowerFirst } from "@distilled.cloud/core/codegen/naming";
+import { runGeneratorCli } from "@distilled.cloud/dev/codegen/cli";
+import { PURE } from "@distilled.cloud/dev/codegen/emit";
+import { flattenStructurePayloads } from "@distilled.cloud/dev/codegen/flatten-payload";
+import { type SdkSpec } from "@distilled.cloud/dev/codegen/generator";
+import { lowerFirst } from "@distilled.cloud/dev/codegen/naming";
 
 const ERROR_MATCHERS_TRAIT = "com.gcp.protocols#errorMatchers";
+const SENSITIVE_TRAIT = "smithy.api#sensitive";
+// Media upload (see scripts/convert.ts): the op trait goes into `T.Http`,
+// the two members it adds bind to `T.Media()` and `T.MediaContentType()`.
+const MEDIA_UPLOAD_TRAIT = "com.gcp.protocols#mediaUpload";
+const MEDIA_TRAIT = "com.gcp.protocols#media";
+const MEDIA_CONTENT_TYPE_TRAIT = "com.gcp.protocols#mediaContentType";
 
 /** Discovery simple shapes → TS type / schema expression. */
 const SIMPLE_SHAPES: Record<string, readonly [string, string]> = {
@@ -44,14 +49,45 @@ const makeGcpSpec = (metadata: { baseUrl?: string }): SdkSpec => ({
   errorMatchersTrait: ERROR_MATCHERS_TRAIT,
   sourceNote: ".generated-specs (converted Google Discovery documents)",
 
+  // Sensitive strings (passwords, keys, tokens): the schema member carries
+  // T.SensitiveValue; the protocol delivers Redacted values and accepts
+  // string | Redacted on input.
+  memberTraitPipes: {
+    [SENSITIVE_TRAIT]: "T.SensitiveValue",
+  },
+  memberTsType: (m) =>
+    SENSITIVE_TRAIT in m.traits
+      ? `string | Redacted.Redacted<string>${m.nullable ? " | null" : ""}`
+      : undefined,
+  // Sensitive member types reference Redacted; pull the import in when used.
+  postProcess: (code) =>
+    code.includes("Redacted.Redacted<")
+      ? code.replace(
+          `import * as S from "@distilled.cloud/core/schema-lite";\n`,
+          `import * as S from "@distilled.cloud/core/schema-lite";\nimport * as Redacted from "effect/Redacted";\n`,
+        )
+      : code,
+
+  // A media upload's file is core's `RawBody` (bytes, a string, a Blob or a
+  // stream), and its content type a plain string; GcpProtocol reads both.
+  extraBindings: [
+    { trait: MEDIA_TRAIT, binding: "media", pipe: "T.Media()", tsType: "RawBody" },
+    { trait: MEDIA_CONTENT_TYPE_TRAIT, binding: "mediaContentType", pipe: "T.MediaContentType()" },
+  ],
+  memberSchema: (m) => (m.binding === "media" ? "RawBody" : undefined),
+
   // Each Google service has its own host: bake `rootUrl + servicePath` from
-  // the model metadata into the op's Http trait (read by GcpProtocol).
-  structPipes: ({ httpTrait }) =>
+  // the model metadata into the op's Http trait (read by GcpProtocol), and
+  // the upload URL of a method that takes a file.
+  structPipes: ({ httpTrait, opTraits }) =>
     httpTrait
       ? [
           `T.Http(${JSON.stringify({
             ...(httpTrait as Record<string, unknown>),
             baseUrl: metadata.baseUrl ?? "",
+            ...(opTraits?.[MEDIA_UPLOAD_TRAIT] !== undefined
+              ? { media: opTraits[MEDIA_UPLOAD_TRAIT] }
+              : {}),
           })})`,
         ]
       : [],
@@ -66,14 +102,12 @@ const makeGcpSpec = (metadata: { baseUrl?: string }): SdkSpec => ({
 
   // The standard GCP error envelope fields, declared on every generated 4xx
   // error class so catch-site narrowing sees the envelope's gRPC-style
-  // `status` and typed `details[]` (populated by GcpProtocol's tack-on).
+  // `status` and typed `details[]` (core reads them under the body's `error`).
   errors: {
     defaultFields: () => [
       `  code: S.optional(S.Number),`,
       `  message: S.String,`,
       `  status: S.optional(S.String),`,
-      `  reason: S.optional(S.String),`,
-      `  domain: S.optional(S.String),`,
       `  details: S.optional(S.Array(S.Unknown)),`,
     ],
   },
@@ -94,7 +128,7 @@ const makeGcpSpec = (metadata: { baseUrl?: string }): SdkSpec => ({
   operationDecl: {
     contextType: "GcpOpContext",
     commonErrorType: "GcpOpError",
-    commonErrorClasses: ["UnknownGCPError"],
+    serviceErrors: "GcpServiceErrors",
     protocol: "GcpProtocol",
     retry: "Retry.Retry",
   },
@@ -102,8 +136,11 @@ const makeGcpSpec = (metadata: { baseUrl?: string }): SdkSpec => ({
 
 runGeneratorCli({
   description: "Generate the GCP Effect SDK from the Smithy models",
+  convert: () => import("./convert.ts"),
   root: `${import.meta.dirname}/..`,
-  smithyDir: ".generated-specs/stable",
-  outDir: "src/services",
+  // A request body schema becomes top-level input fields, as in every other
+  // SDK, after convert has applied the patches to it.
+  transformModel: (model) => flattenStructurePayloads(model),
+  unstableOutDir: "src/unstable-services",
   spec: (model) => makeGcpSpec(model.metadata ?? {}),
 });

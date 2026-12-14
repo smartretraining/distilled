@@ -1,0 +1,313 @@
+{
+  "description": "Match response shapes to what Resend sends. Live responses (2026-10-29) and resend-node, the maintained official SDK, disagree with the spec: getBroadcast, sendBroadcast and createDomain always return `object`, and updateContactTopics always returns the contact `id`; the spec lists these members as optional. getEmail also returns `topic_id`. A permissive batch returns the rejected items in `errors`. getEmailMetrics rows carry each requested metric beside the dimension columns, as resend-node's `EmailMetricsDataRow` types them.",
+  "patches": [
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#GetBroadcastResponseSuccess/members/object",
+      "value": {
+        "target": "smithy.api#String",
+        "traits": {
+          "smithy.api#documentation": "The object type, `broadcast`.",
+          "smithy.api#required": {}
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#SendBroadcastResponseSuccess/members/object",
+      "value": {
+        "target": "smithy.api#String",
+        "traits": {
+          "smithy.api#documentation": "The object type, `broadcast`.",
+          "smithy.api#required": {}
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#UpdateContactTopicsResponseSuccess/members/id",
+      "value": {
+        "target": "smithy.api#String",
+        "traits": {
+          "smithy.api#documentation": "The ID of the contact.",
+          "smithy.api#required": {}
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#CreateDomainResponse/members/object",
+      "value": {
+        "target": "smithy.api#String",
+        "traits": {
+          "smithy.api#documentation": "The object type, `domain`.",
+          "smithy.api#required": {}
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/received",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `received` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/delivered",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `delivered` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/complained",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `complained` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/suppressed",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `suppressed` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/bounced",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `bounced` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/bounced_transient",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `bounced_transient` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/bounced_permanent",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `bounced_permanent` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/bounced_undetermined",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `bounced_undetermined` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/opened",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `opened` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/clicked",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `clicked` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/unsubscribed",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `unsubscribed` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/delivery_delayed",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `delivery_delayed` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/failed",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `failed` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/sent",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `sent` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/unique_opened",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `unique_opened` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/unique_clicked",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `unique_clicked` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/delivery_rate",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `delivery_rate` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/open_rate",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `open_rate` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/click_rate",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `click_rate` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/bounce_rate",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `bounce_rate` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/complaint_rate",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `complaint_rate` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#EmailMetricsDataRow/members/unsubscribe_rate",
+      "value": {
+        "target": "smithy.api#Double",
+        "traits": {
+          "smithy.api#documentation": "The `unsubscribe_rate` metric for this row. Present when it is among the requested metrics."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#Email/members/topic_id",
+      "value": {
+        "target": "smithy.api#String",
+        "traits": {
+          "smithy.api#documentation": "The topic the email was sent under, if any.",
+          "com.distilled.openapi#nullable": {}
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#CreateBatchEmailsResponseError",
+      "value": {
+        "type": "structure",
+        "members": {
+          "index": {
+            "target": "smithy.api#Integer",
+            "traits": {
+              "smithy.api#documentation": "The position of the rejected email in the request.",
+              "smithy.api#required": {}
+            }
+          },
+          "message": {
+            "target": "smithy.api#String",
+            "traits": {
+              "smithy.api#documentation": "Why it was rejected.",
+              "smithy.api#required": {}
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.resend.api#CreateBatchEmailsResponseErrorsList",
+      "value": {
+        "type": "list",
+        "member": {
+          "target": "com.resend.api#CreateBatchEmailsResponseError"
+        }
+      }
+    }
+  ]
+}

@@ -19,21 +19,36 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+# Each job grants itself what it needs. Only `publish` holds the npm OIDC
+# identity, and it installs with --ignore-scripts and no dependency cache.
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 env:
   ALCHEMY_REPO: alchemy-run/distilled
 
 jobs:
+  # The nightly Compatibility tests (compat.yml): the effect peer range, Bun
+  # and workerd. A failure stops the release before anything is committed.
+  compat:
+    name: Compatibility tests
+    permissions:
+      contents: read
+    uses: ./.github/workflows/compat-tests.yml
+
+  # Runs `pnpm install` with lifecycle scripts, so it gets no `id-token`.
+  # The release commit and tag are pushed with the bot token from checkout.
   build:
     name: Build and pack
+    needs: compat
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       sha: ${{ steps.commit.outputs.sha }}
       version: ${{ steps.release.outputs.version }}
       channel: ${{ steps.release.outputs.channel }}
+      dist-tag: ${{ steps.release.outputs.dist-tag }}
     steps:
       - name: Generate bot token
         id: bot-token
@@ -64,6 +79,17 @@ jobs:
       - name: Typecheck and build all packages
         run: pnpm typecheck:ci
 
+      # The chunked lib/ that preview packages ship (`pnpm build`), with
+      # the opt-in `distilled-lazy` stubs in lib/services.lazy that the
+      # packages' `exports` name.
+      - name: Bundle compiled JavaScript
+        run: node scripts/bundle-lib.ts
+
+      # Doc comments stay in .d.ts; shipping them in .js costs heap in every
+      # process that imports an SDK (V8 keeps module source text).
+      - name: Strip doc comments from compiled JavaScript
+        run: node scripts/strip-lib-docs.ts
+
       - name: Pack release artifacts
         run: |
           set -euo pipefail
@@ -71,6 +97,11 @@ jobs:
           while IFS= read -r dir; do
             pnpm --dir "$dir" pack --pack-destination "$GITHUB_WORKSPACE/release-packages"
           done < <(jq -r '.[].dir' release-packages.json)
+
+      # Installs every tarball into a scratch project and imports each entry
+      # of each package's `exports`, before anything is committed or published.
+      - name: Install and import the packed tarballs
+        run: node scripts/release/smoke.ts --dir release-packages
 
       - id: commit
         name: Commit and tag
@@ -91,6 +122,11 @@ jobs:
     name: Publish
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      # The GitHub release.
+      contents: write
+      # npm trusted publishing.
+      id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -98,10 +134,12 @@ jobs:
           ref: ${{ needs.build.outputs.sha }}
           fetch-depth: 0
 
+      # No dependency cache: other workflows write it, and this job runs the
+      # installed packages while it holds the publish identity.
       - name: Setup pnpm and Node.js
         uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
         with:
-          cache: true
+          cache: false
           install: false
 
       # Release scripts import changelogithub and effect, but publishing does
@@ -119,7 +157,9 @@ jobs:
           path: release-packages
 
       - name: Publish tarballs with OIDC
-        run: node scripts/release/publish.ts
+        env:
+          DIST_TAG: ${{ needs.build.outputs.dist-tag }}
+        run: node scripts/release/publish.ts --tag "$DIST_TAG"
 
       - name: Create GitHub release
         if: needs.build.outputs.channel != 'tag'

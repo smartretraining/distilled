@@ -1,13 +1,10 @@
-import type * as API from "@distilled.cloud/core/api";
-import type { API_ERRORS, ConfigError } from "@distilled.cloud/core/errors";
-import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
 /**
- * OpencodeProtocol — hand-written.
+ * OpencodeProtocol -- hand-written.
  *
  * OpenCode speaks plain JSON REST (no response envelope), so the whole
- * protocol is one `makeRestProtocol` call from `core/protocol-rest`:
+ * protocol is one `restProtocol` call from `core/protocol-rest`:
  *
- *   request:  credentials → optional `Authorization: Basic <user:pass>` +
+ *   request:  credentials -> optional `Authorization: Basic <user:pass>` +
  *             base URL (default http://127.0.0.1:4096), resolved from the
  *             calling fiber on every request
  *
@@ -16,52 +13,42 @@ import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
  *             operation's typed error classes by status, then the shared
  *             HTTP-status classes, then {@link UnknownOpencodeError}.
  */
+
+import { toBase64 } from "@distilled.cloud/core/base64";
+import type { ErrorOf } from "@distilled.cloud/core/protocol";
+import { restProtocol, unknownErrorProps } from "@distilled.cloud/core/protocol-rest";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
-import type * as HttpClientError from "effect/http/HttpClientError";
-import type * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { Credentials, type Config } from "./credentials.ts";
-import { UnknownOpencodeError, OpencodeParseError } from "./errors.ts";
+import { Credentials } from "./credentials.ts";
+import { UnknownOpencodeError, OpencodeParseError, type OpencodeServiceError } from "./errors.ts";
 
 /**
- * Error channel shared by every generated OpenCode operation. Generated
- * service files annotate operations with `API.OperationMethod<I, O,
- * OpencodeOpError, OpencodeOpContext>` explicitly so the compiler never
- * infers these back out of the schema generics.
+ * What every generated OpenCode operation fails with besides its own errors:
+ * the service's errors, the protocol's, and what resolving the credentials
+ * fails with. Generated service files annotate operations with
+ * `API.OperationMethod<I, O, OpencodeOpError, OpencodeOpContext>` explicitly
+ * so the compiler never infers these back out of the schema generics.
  */
-export type OpencodeOpError =
-  | InstanceType<(typeof API_ERRORS)[number]>
-  | UnknownOpencodeError
-  | ConfigError
-  | HttpClientError.HttpClientError
-  | OpencodeParseError;
+export type OpencodeOpError = OpencodeServiceError | ErrorOf<typeof OpencodeProtocol>;
 
 /** Context (requirements) shared by every generated OpenCode operation. */
 export type OpencodeOpContext = Credentials | HttpClient.HttpClient;
 
-export const OpencodeProtocol: Layer.Layer<API.Protocol> = makeRestProtocol<Config>({
-  // The Credentials service holds an effect — resolving it here (per
+export const OpencodeProtocol = /*@__PURE__*/ restProtocol({
+  // The Credentials service holds an effect -- resolving it here (per
   // request, on the calling fiber) picks up context-provided credentials.
-  credentials: Effect.gen(function* () {
-    const resolve = yield* Credentials;
-    return yield* resolve;
-  }),
+  credentials: /*@__PURE__*/ Effect.flatten(Credentials),
   baseUrl: (creds) => creds.apiBaseUrl,
   headers: (creds): Record<string, string> => {
     const headers: Record<string, string> = {};
     if (creds.password !== undefined) {
-      headers.Authorization = `Basic ${btoa(`${creds.username}:${Redacted.value(creds.password)}`)}`;
+      headers.Authorization = `Basic ${toBase64(`${creds.username}:${Redacted.value(creds.password)}`)}`;
     }
     return headers;
   },
-  // OpenCode's error body is `{ name?, message }` — the factory's default
+  // OpenCode's error body is `{ name?, message }` -- the factory's default
   // lenient envelope covers it.
-  unknownError: ({ code, message, body }) =>
-    new UnknownOpencodeError({
-      code: typeof code === "string" ? code : code !== undefined ? String(code) : undefined,
-      message,
-      body,
-    }),
+  unknownError: (info) => new UnknownOpencodeError(unknownErrorProps(info)),
   parseError: ({ body, cause }) => new OpencodeParseError({ body, cause }),
 });

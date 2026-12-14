@@ -1,12 +1,5 @@
-import {
-  getItems,
-  getPath,
-  isTerminalToken,
-  type PaginatedTrait,
-  type PaginationStrategy,
-} from "@distilled.cloud/core/pagination";
 /**
- * Box+Dice pagination — hand-written.
+ * Box+Dice pagination -- hand-written.
  *
  * Every collection is a REPLICATION FEED, not a page-through list. Records
  * come back oldest-first ordered by last-modified, and a record that changes
@@ -23,8 +16,8 @@ import {
  * `next` is an absolute URL rather than a bare cursor, so {@link nextCursor}
  * reads the `after` parameter back out of it instead of following the URL
  * directly. That is deliberate: the blueprint's own examples return `next`
- * URLs pointing at `/aire_api/` and `/rebot_api/` — partner paths that are not
- * necessarily the one the key is provisioned for — and one of them names a
+ * URLs pointing at `/aire_api/` and `/rebot_api/` -- partner paths that are not
+ * necessarily the one the key is provisioned for -- and one of them names a
  * different collection entirely than the endpoint that produced it. Following
  * those verbatim would walk off the API. Taking only the cursor keeps
  * traversal on the host and path the credentials chose.
@@ -35,12 +28,20 @@ import {
  *
  * TERMINATION. Box+Dice does not omit `next` at the end of a collection. It
  * answers HTTP 204 with an empty body, which the REST protocol decodes to
- * `{}` — no `data`, no `paging`. {@link paginateAfter} ends the stream there.
+ * `{}` -- no `data`, no `paging`. {@link paginateAfter} ends the stream there.
  * The API's own advice is to wait and re-request the same URL, which is how a
  * long-running sync stays live; this strategy deliberately does NOT do that,
  * because a `Stream` that never ends is the wrong shape for `.pages()`. Resume
  * later by passing the last cursor back in as `after`.
  */
+
+import {
+  getItems,
+  getPath,
+  isTerminalToken,
+  type PaginatedTrait,
+  type PaginationStrategy,
+} from "@distilled.cloud/core/pagination";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 
@@ -50,7 +51,7 @@ export { getItems, paginateSingle, isTerminalToken } from "@distilled.cloud/core
  * Extract the `after` cursor from a `paging.next` URL.
  *
  * Returns `undefined` for a missing, non-string, or unparseable `next`, and
- * for a `next` that carries no `after` — all of which end the traversal rather
+ * for a `next` that carries no `after` -- all of which end the traversal rather
  * than looping on the page just read.
  */
 export const nextCursor = (next: unknown): string | undefined => {
@@ -63,7 +64,13 @@ export const nextCursor = (next: unknown): string | undefined => {
     // relative `next` (which the blueprint never shows, but which costs
     // nothing to tolerate) still advances.
     const match = /[?&]after=([^&]+)/.exec(next);
-    return match ? decodeURIComponent(match[1]!) : undefined;
+    if (!match) return undefined;
+    try {
+      return decodeURIComponent(match[1]!);
+    } catch {
+      // A malformed escape: no cursor, so the traversal ends here.
+      return undefined;
+    }
   }
 };
 
@@ -72,7 +79,7 @@ export const nextCursor = (next: unknown): string | undefined => {
  *
  * Stops at whichever comes first: a page whose `paging.next` carries no
  * cursor, a 204 (which arrives as a page with no `data`), or a cursor that
- * repeats — the last of which cannot happen per the documented contract but
+ * repeats -- the last of which cannot happen per the documented contract but
  * would otherwise spin forever against a misbehaving tenant.
  */
 export const paginateAfter: PaginationStrategy = <
@@ -112,8 +119,8 @@ export const paginateAfter: PaginationStrategy = <
         const page = yield* operation(requestPayload);
 
         // A 204 decodes to `{}`. No `data` member at all means the feed is
-        // caught up. An empty `data` array means the same thing — the API
-        // only sends the member when it has records — but both are checked
+        // caught up. An empty `data` array means the same thing -- the API
+        // only sends the member when it has records -- but both are checked
         // because only the first is documented.
         const raw = getPath(page, itemsPath);
         const empty = raw === undefined || raw === null || getItems(page, itemsPath).length === 0;

@@ -1,0 +1,28 @@
+{
+  "description": "openapi.json now has GET and PUT /accounts/{account_id}/r2/buckets/{bucket_name}/local-uploads (R2 Local Uploads). Two fixes stay from the hand-written operations the SDK carried before (transcribed from cloudflare/workers-sdk packages/wrangler/src/r2/helpers/local-uploads.ts and its tests, commit 253a85de5e; alchemy-run/distilled#883): GET always answers `{ \"enabled\": boolean }`, so `enabled` is required; and both operations carry the R2 typed errors NoSuchBucket and InvalidRoute (shapes in _errors.json). The PUT result stays untyped, as in openapi.json: the live API omits `enabled` from it (observed 2026-10-22).",
+  "patches": [
+    {
+      "op": "add",
+      "path": "/shapes/com.cloudflare.r2#GetBucketLocalUploadsResponse/members/enabled/traits/smithy.api#required",
+      "value": {}
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.cloudflare.r2#GetBucketLocalUploads/errors",
+      "before": "traits",
+      "value": [
+        { "target": "com.cloudflare.r2#NoSuchBucket" },
+        { "target": "com.cloudflare.r2#InvalidRoute" }
+      ]
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.cloudflare.r2#PutBucketLocalUploads/errors",
+      "before": "traits",
+      "value": [
+        { "target": "com.cloudflare.r2#NoSuchBucket" },
+        { "target": "com.cloudflare.r2#InvalidRoute" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+# Expected failures of core's tests on Bun (scripts/compat/bun-tests.ts).
+# The runner fails on a failure missing from this list and on a test in it
+# that passes. One test per line: `<file> > <describe and test names>`, or
+# `<file> (file)` for a failing hook. The text after `#` is a note.
+#
+# Recorded on Bun 1.4.4 (the version compat-tests.yml pins) with effect
+# 4.1.4. Remove a line when Bun or core fixes it.
+
+# Bun's Blob reports `text/html;charset=utf-8` for `new Blob([..], { type:
+# "text/html" })`, and core sends the Blob's own type.
+packages/core/test/protocol-rest.test.ts > restProtocol raw request bodies with neither, a Blob body is sent under its own type
+
+# Bun's `undici` has no `Dispatcher.request`, so Effect's
+# `NodeHttpClient.layerUndici` fails every request on Bun.
+packages/core/test/send-redirect.test.ts > undici client a cross-origin hop drops credentials and keeps the safe headers
+packages/core/test/send-redirect.test.ts > undici client the Location is requested as sent, so a signed query stays intact
+packages/core/test/send-redirect.test.ts > undici client a same-origin hop keeps every header
+packages/core/test/send-redirect.test.ts > undici client a 303 turns a POST into a GET without its body
+packages/core/test/send-redirect.test.ts > undici client a 307 keeps the method and the body
+packages/core/test/send-redirect.test.ts > undici client a 307 with a spent stream body is the response
+packages/core/test/send-redirect.test.ts > undici client after 5 hops the last 3xx is the response

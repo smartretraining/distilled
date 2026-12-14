@@ -15,15 +15,26 @@
  *   2. Stamp `smithy.api#paginated` on list operations that take `page` /
  *      `pageSize` and answer with `totalPages` plus a collection array —
  *      see {@link paginationFor}.
+ *   3. Mark an alpha or beta product version (`info.version` `1alpha`,
+ *      `1beta.0.0`) `smithy.api#unstable`, so generate writes it to
+ *      `src/unstable-services/`. A patch can add or remove the mark.
  *
  * `scripts/generate.ts` then compiles the models. Patches, when added, live
  * in `patches/<name>/*.json` and apply here via `runOpenApiConvert`.
  */
+
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { runOpenApiConvert } from "@distilled.cloud/core/codegen/openapi-cli";
-import { finalizeConvert } from "@distilled.cloud/core/codegen/patches";
-import { resolveSpecPath } from "@distilled.cloud/core/codegen/spec-path";
+import {
+  modelExists,
+  readModel,
+  removeModel,
+  writeModel,
+} from "@distilled.cloud/dev/codegen/models";
+import { runOpenApiConvert } from "@distilled.cloud/dev/codegen/openapi-cli";
+import { finalizeConvert } from "@distilled.cloud/dev/codegen/patches";
+import { resolveSpecPath } from "@distilled.cloud/dev/codegen/spec-path";
+import { markUnstable } from "@distilled.cloud/dev/codegen/stability";
 
 const root = path.resolve(import.meta.dirname, "..");
 const manifestPath = resolveSpecPath(root, "specs/spec-mirror-stackit/specs/_manifest.json");
@@ -154,8 +165,8 @@ for (const entry of manifest) {
   const slug = entry.output.replace(/\.json$/, "");
   const spec = JSON.parse(fs.readFileSync(path.join(specsDir, entry.output), "utf8"));
   const modelPath = path.join(outDir, `${slug}.json`);
-  if (!fs.existsSync(modelPath)) continue;
-  const model = JSON.parse(fs.readFileSync(modelPath, "utf8"));
+  if (!modelExists(modelPath)) continue;
+  const model = readModel(modelPath);
   const opCount = Object.values<any>(model.shapes ?? {}).filter(
     (s) => s?.type === "operation",
   ).length;
@@ -163,7 +174,7 @@ for (const entry of manifest) {
     // STACKIT Redis v2 is fully deprecated (Valkey replaced it); skip
     // writing an empty module rather than generating a hollow service.
     console.warn(`   ⚠️  ${slug}: no operations (all deprecated?) — dropped`);
-    fs.unlinkSync(modelPath);
+    removeModel(modelPath);
     continue;
   }
   const serverUrl = specServerUrl(spec);
@@ -199,7 +210,11 @@ for (const entry of manifest) {
     );
   }
   stampedPages += paginated;
-  fs.writeFileSync(modelPath, JSON.stringify(model, null, 2) + "\n");
+  // STACKIT labels a version that is not GA in its number (`1alpha`,
+  // `1beta.0.0`, from the `v1alpha` / `v1beta` API directory); GA versions
+  // are plain numbers (`2.0.0`).
+  if (/alpha|beta/i.test(String(spec.info?.version))) markUnstable(model);
+  writeModel(modelPath, model);
 }
 
 console.log(`🔗 stamped ${stampedUrls} operation baseUrl(s), ${stampedPages} paginated`);

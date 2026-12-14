@@ -283,10 +283,6 @@
     },
     {
       "op": "remove",
-      "path": "/shapes/com.posthog.logs#LogsAlertsDestinationsDeleteCreateRequest/members/hog_function_ids/traits/smithy.api#required"
-    },
-    {
-      "op": "remove",
       "path": "/shapes/com.posthog.logs#PaginatedLogsAlertEventList/members/count/traits"
     },
     {
@@ -564,10 +560,6 @@
     {
       "op": "remove",
       "path": "/shapes/com.posthog.logs#LogsSparklineCreateRequest/members/query/traits/smithy.api#required"
-    },
-    {
-      "op": "remove",
-      "path": "/shapes/com.posthog.logs#LogsSparklineResponse/members/results/traits/smithy.api#required"
     },
     {
       "op": "remove",

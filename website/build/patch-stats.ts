@@ -1,19 +1,16 @@
 /**
  * Per-package spec-patch statistics for the /shame page and the homepage
- * award. Read-only over `packages/<dir>/{patches,src/services}`.
+ * award. Read-only over `packages/<dir>/{patches,src/services,src/unstable-services}`.
  *
  * "Fixes" are counted from the committed patch files, not by running the
- * generator:
- * - RFC-6902 files (`{ patches: [...] }`, every package but AWS): one fix per
- *   operation in `patches`.
- * - AWS's declarative `patches/<sdkId>.json`: one fix per named entry under
- *   `operations`, `structures`, `errors` and `errorCategories`.
+ * generator: one fix per RFC-6902 operation in a file's `patches`.
  *
  * "Operations" are the `API.OperationMethod` / `API.PaginatedOperationMethod`
  * exports in the generated services, plus the `client.operation(…)` exports a
  * GraphQL package generates into `src/*.ts` instead, so the ratio is fixes per
  * 100 SDK calls either way.
  */
+
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -44,17 +41,6 @@ const walk = async (dir: string, out: string[] = []): Promise<string[]> => {
   return out;
 };
 
-const countDeclarativeAws = (doc: Record<string, unknown>): number => {
-  let n = 0;
-  for (const key of ["operations", "structures", "errors", "errorCategories"]) {
-    const section = doc[key];
-    if (section && typeof section === "object") {
-      n += Object.keys(section as object).length;
-    }
-  }
-  return n;
-};
-
 const REST_OPERATION = /^export const [A-Za-z0-9_]+: API\.(?:Paginated)?OperationMethod</gm;
 const GRAPHQL_OPERATION = /^export const [A-Za-z0-9_]+ = client\.operation\(/gm;
 
@@ -79,11 +65,13 @@ const listFiles = async (dir: string): Promise<string[]> => {
 
 /**
  * REST packages declare one `API.OperationMethod` per call under
- * `src/services`; a GraphQL package has no services directory and binds its
- * operations in the module beside it (`railway/src/graphql.ts`).
+ * `src/services` and `src/unstable-services` (patches apply to both); a
+ * GraphQL package has no services directory and binds its operations in the
+ * module beside it (`railway/src/graphql.ts`).
  */
 const countOperations = async (srcDir: string): Promise<number> =>
   (await countMatches(await walk(join(srcDir, "services")), REST_OPERATION)) +
+  (await countMatches(await walk(join(srcDir, "unstable-services")), REST_OPERATION)) +
   (await countMatches(await listFiles(srcDir), GRAPHQL_OPERATION));
 
 export const readPatchStats = async (packagesDir: string, dir: string): Promise<PatchStats> => {
@@ -109,10 +97,6 @@ export const readPatchStats = async (packagesDir: string, dir: string): Promise<
       if (Array.isArray(rec.patches)) {
         fixes += rec.patches.length;
         for (const op of rec.patches) tally(ops, op);
-      } else {
-        const n = countDeclarativeAws(rec);
-        fixes += n;
-        ops.declare = (ops.declare ?? 0) + n;
       }
     }
   }

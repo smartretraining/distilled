@@ -1,5 +1,5 @@
 /**
- * ZeroSSL credentials — hand-written.
+ * ZeroSSL credentials -- hand-written.
  *
  * ZeroSSL's REST API authenticates with the account's access key, sent as
  * the `Authorization: ApiKey` header on every request. The `Credentials`
@@ -8,8 +8,9 @@
  *
  * Reads `ZEROSSL_ACCESS_KEY`, falling back to `ZERO_SSL_KEY`.
  */
+
+import * as EffectConfig from "@distilled.cloud/core/config";
 import { ConfigError } from "@distilled.cloud/core/errors";
-import * as EffectConfig from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -22,28 +23,35 @@ export interface Config {
   readonly apiBaseUrl: string;
 }
 
-export class Credentials extends Context.Service<Credentials, Effect.Effect<Config>>()(
-  "ZeroSslCredentials",
-) {}
+export class Credentials
+  extends /*@__PURE__*/ Context.Service<Credentials, Effect.Effect<Config>>()(
+    "ZeroSslCredentials",
+  ) {}
 
-const envConfig = EffectConfig.Redacted("ZEROSSL_ACCESS_KEY").pipe(
-  EffectConfig.orElse(() => EffectConfig.Redacted("ZERO_SSL_KEY")),
+const envConfig = /*@__PURE__*/ EffectConfig.Redacted("ZEROSSL_ACCESS_KEY").pipe(
+  /*@__PURE__*/ EffectConfig.orElse(() => EffectConfig.Redacted("ZERO_SSL_KEY")),
 );
 
-export const CredentialsFromEnv = Layer.succeed(
+/**
+ * Its configuration is read and checked once, when the layer is built: a
+ * problem there fails the layer with `ConfigError`.
+ */
+export const CredentialsFromEnv = /*@__PURE__*/ Layer.effect(
   Credentials,
-  envConfig.pipe(
-    Effect.mapError(
-      () =>
-        new ConfigError({
-          message: "ZEROSSL_ACCESS_KEY (or ZERO_SSL_KEY) environment variable is required",
-        }),
+  /*@__PURE__*/ Effect.map(
+    /*@__PURE__*/ envConfig.pipe(
+      /*@__PURE__*/ Effect.mapError(
+        () =>
+          new ConfigError({
+            message: "ZEROSSL_ACCESS_KEY (or ZERO_SSL_KEY) environment variable is required",
+          }),
+      ),
+      /*@__PURE__*/ Effect.map((accessKey): Config => ({
+        accessKey,
+        apiBaseUrl: DEFAULT_API_BASE_URL,
+      })),
     ),
-    Effect.map((accessKey): Config => ({
-      accessKey,
-      apiBaseUrl: DEFAULT_API_BASE_URL,
-    })),
-    Effect.orDie,
+    (config) => Effect.succeed(config),
   ),
 );
 

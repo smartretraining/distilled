@@ -1,9 +1,9 @@
 /**
  * Iceberg REST Catalog error types.
  *
- * Every failure carries one envelope — `{ "error": { "message", "type",
- * "code" } }` — where `type` names the exception (`NoSuchTableException`,
- * `CommitFailedException`, …). The exceptions an operation documents are
+ * Every failure carries one envelope -- `{ "error": { "message", "type",
+ * "code" } }` -- where `type` names the exception (`NoSuchTableException`,
+ * `CommitFailedException`, ...). The exceptions an operation documents are
  * generated per operation in `services/catalog.ts` and matched on status
  * plus `error.type`; this module holds what every route shares: core's
  * HTTP status errors, the 419 the spec adds, and the unknown-error and
@@ -36,40 +36,38 @@ import type {
   NotFound as CoreNotFound,
   UnprocessableEntity as CoreUnprocessableEntity,
 } from "@distilled.cloud/core/errors";
-import * as Schema from "effect/Schema";
+import { API_ERRORS, UnknownErrorFields } from "@distilled.cloud/core/errors";
+import * as Schema from "@distilled.cloud/core/schema-lite-typed";
+import { applyErrorMatchers } from "@distilled.cloud/core/trait";
 
 /**
- * HTTP 419 — `AuthenticationTimeoutException`: the token expired. The spec
+ * HTTP 419 -- `AuthenticationTimeoutException`: the token expired. The spec
  * lets a catalog send this instead of 401; refresh the token and retry.
  */
-export class AuthenticationTimeout extends Schema.TaggedError<AuthenticationTimeout>()(
-  "AuthenticationTimeout",
-  {
-    message: Schema.String,
-  },
-).pipe(Category.withAuthError) {}
+export class AuthenticationTimeout
+  extends /*@__PURE__*/ applyErrorMatchers(
+    /*@__PURE__*/ Schema.TaggedError<AuthenticationTimeout>()("AuthenticationTimeout", {
+      message: Schema.String,
+    }).pipe(Category.withAuthError),
+    [{ status: 419 }],
+  ) {}
 
 /**
- * Unknown Iceberg error — a failed response nothing else matched. `code` is
+ * Unknown Iceberg error -- a failed response nothing else matched. `code` is
  * the envelope's `error.code` (the HTTP status the server reported).
  */
-export class UnknownIcebergError extends Schema.TaggedError<UnknownIcebergError>()(
-  "UnknownIcebergError",
-  {
-    code: Schema.optional(Schema.String),
-    message: Schema.optional(Schema.String),
-    body: Schema.Unknown,
-  },
-).pipe(Category.withServerError) {}
+export class UnknownIcebergError
+  extends /*@__PURE__*/ Schema.TaggedError<UnknownIcebergError>()(
+    "UnknownIcebergError",
+    UnknownErrorFields,
+  ) {}
 
 /** Schema parse error wrapper. */
-export class IcebergParseError extends Schema.TaggedError<IcebergParseError>()(
-  "IcebergParseError",
-  {
+export class IcebergParseError
+  extends /*@__PURE__*/ Schema.TaggedError<IcebergParseError>()("IcebergParseError", {
     body: Schema.Unknown,
     cause: Schema.Unknown,
-  },
-).pipe(Category.withParseError) {}
+  }).pipe(Category.withParseError) {}
 
 /**
  * Errors any Iceberg operation may surface in addition to the shared HTTP
@@ -94,3 +92,12 @@ export type DefaultErrors =
   | CoreConflict
   | CoreUnprocessableEntity
   | ClientErrors;
+
+/**
+ * The errors declared on the Iceberg service: any operation can return them,
+ * and every generated operation lists them as its `serviceErrors`. Each of
+ * core's status classes, and {@link AuthenticationTimeout} for 419, matched by
+ * its status like an operation's own errors.
+ */
+export const IcebergServiceErrors = [...API_ERRORS, AuthenticationTimeout] as const;
+export type IcebergServiceError = InstanceType<(typeof IcebergServiceErrors)[number]>;

@@ -1,10 +1,5 @@
-import {
-  getPath,
-  type PaginatedTrait,
-  type PaginationStrategy,
-} from "@distilled.cloud/core/pagination";
 /**
- * Reapit pagination — hand-written.
+ * Reapit pagination -- hand-written.
  *
  * Every Reapit collection endpoint takes `page` (1-based) and `limit` and
  * answers with the page's metadata alongside the items:
@@ -16,7 +11,7 @@ import {
  * `items` is the TOTAL record count (not this page's length), `current` is
  * the page just returned, and `last` is the final page number. Note that all
  * three arrive as JSON strings; the generated schemas coerce them to numbers,
- * so {@link paginatePages} sees numbers — but it tolerates strings anyway,
+ * so {@link paginatePages} sees numbers -- but it tolerates strings anyway,
  * since a caller with a hand-rolled schema could leave them as-is.
  *
  * Core's `paginatePageNumber` fits the wire shape but can only stop by
@@ -25,6 +20,12 @@ import {
  * where the end is up front, so this strategy stops exactly on it and saves
  * a request per traversal.
  */
+
+import {
+  getPath,
+  type PaginatedTrait,
+  type PaginationStrategy,
+} from "@distilled.cloud/core/pagination";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 
@@ -83,7 +84,7 @@ export const paginatePages: PaginationStrategy = <
       const done =
         (last !== undefined && current >= last) ||
         (items !== undefined && items.length === 0) ||
-        // No page metadata at all — emit this page and stop rather than loop.
+        // No page metadata at all -- emit this page and stop rather than loop.
         (last === undefined && items === undefined);
 
       return [response, { page: state.page + 1, done }] as const;

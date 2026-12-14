@@ -1,6 +1,6 @@
+import * as Cloudflare from "@alchemy.run/cloudflare";
+import * as GitHub from "@alchemy.run/github";
 import * as Alchemy from "alchemy";
-import * as Cloudflare from "alchemy/Cloudflare";
-import * as GitHub from "alchemy/GitHub";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -116,7 +116,10 @@ export default Alchemy.Stack(
             // Without a first commit there is no branch for the scaffold to
             // land on. Ignored for the repositories that already exist.
             autoInit: true,
+            // Mirrors take no contributions: a mirror's issues are filed on
+            // alchemy-run/distilled, and its workflow is the only writer.
             hasIssues: false,
+            hasPullRequests: false,
             hasProjects: false,
             hasWiki: false,
             deleteBranchOnMerge: true,

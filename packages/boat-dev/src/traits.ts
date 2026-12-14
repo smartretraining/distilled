@@ -1,5 +1,5 @@
 /**
- * Boat SDK trait surface — hand-written.
+ * Boat SDK trait surface -- hand-written.
  *
  * Re-exports the generic protocol traits from core (so generated operations
  * import everything from one place). Boat has no envelope of its own; the
@@ -9,6 +9,7 @@
 export {
   Body,
   Header,
+  IdempotencyToken,
   Query,
   Label,
   Http,
@@ -42,3 +43,6 @@ export {
   rawResponseSymbol,
   rawResponseRootSymbol,
 } from "@distilled.cloud/core/protocol-rest";
+
+/** The body framing of server-streaming operations (attachCommand). */
+export { ndjson } from "@distilled.cloud/core/ndjson";

@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
 /**
  * generate — turn the Smithy JSON model in .generated-specs into the Rex
  * Effect SDK.
@@ -8,7 +7,7 @@ import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
  * Output: src/services/rex.ts  +  src/services/index.ts
  *
  * The smithy→SDK compiler and CLI pipeline live in
- * `@distilled.cloud/core/codegen`; this script is Rex's provider spec.
+ * `@distilled.cloud/dev/codegen`; this script is Rex's provider spec.
  *
  * Rex keeps the wire's snake_case member names on the TS surface — Rex's
  * own `describe` output, the REST payloads, and existing consumers all use
@@ -18,7 +17,9 @@ import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
  * logical failures as HTTP 200 with a non-null envelope `error`, which
  * `src/protocol.ts` converts into that typed failure.
  */
-import type { SdkSpec } from "@distilled.cloud/core/codegen/generator";
+
+import { runGeneratorCli } from "@distilled.cloud/dev/codegen/cli";
+import type { SdkSpec } from "@distilled.cloud/dev/codegen/generator";
 
 const NULLABLE_TRAIT = "com.distilled.openapi#nullable";
 const ERROR_MATCHERS_TRAIT = "com.distilled.openapi#errorMatchers";
@@ -51,9 +52,9 @@ const rexSpec: SdkSpec = {
   operationDecl: {
     contextType: "RexOpContext",
     commonErrorType: "RexOpError",
-    // RexApiError is raised by the protocol for HTTP-200 envelope failures,
-    // so it belongs on every operation's error list.
-    commonErrorClasses: ["UnknownRexError", "RexApiError"],
+    // RexApiError, raised by the protocol for HTTP-200 envelope failures,
+    // reaches every operation through the protocol's error type.
+    serviceErrors: "RexServiceErrors",
     protocol: "RexProtocol",
     retry: "Retry.Retry",
   },
@@ -63,6 +64,7 @@ const rexSpec: SdkSpec = {
 
 runGeneratorCli({
   description: "Generate the Rex Effect SDK from the Smithy model",
+  convert: () => import("./convert.ts"),
   root: `${import.meta.dirname}/..`,
   // patches/ holds OpenAPI-document patches consumed by scripts/convert.ts;
   // there is no smithy-model patch chain.

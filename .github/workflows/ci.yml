@@ -2,15 +2,15 @@ name: CI
 
 # Typecheck gate for PRs and pushes to main.
 #
-# `tsconfig.base.json` sets `noCheck: true` so day-to-day `tsc -b` (and
+# `tsconfig.base.json` sets `noCheck: true` so day-to-day `tsrs -b` (and
 # every editor/intellisense engine) only EMITS the generated SDKs instead
 # of checking them — checking 20 generated SDKs costs minutes and GBs.
 # CI is where that cost is worth paying: `typecheck:ci` re-enables
-# checking (`tsc -b --noCheck false`) across every package, so a
+# checking (`tsrs -b --noCheck false`) across every package, so a
 # generator or patch bug can't reach npm.
 #
 # `stacks/*` are workspace members but are NOT in the root tsconfig's project
-# references, so `tsc -b` never sees them. They get their own job.
+# references, so `tsrs -b` never sees them. They get their own job.
 
 on:
   push:
@@ -18,6 +18,10 @@ on:
   pull_request:
     # `labeled` so adding the `force-ci` label re-triggers the run.
     types: [opened, synchronize, reopened, labeled]
+  # Every job here is a required check of main's merge queue
+  # (stacks/distilled-monorepo), so each one must also report on the queue's
+  # merge commit, or the queue waits for it until the check timeout.
+  merge_group:
   workflow_dispatch:
 
 concurrency:
@@ -52,6 +56,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # The conformance suites are the only submodules CI checks out: shallow,
+      # one commit.
+      - name: Fetch the conformance suites
+        run: git submodule update --init --depth 1 -- packages/core/conformance/connect packages/core/conformance/protobuf
+
       - name: Setup pnpm, Node.js and install dependencies
         uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
         with:
@@ -59,11 +68,106 @@ jobs:
           install: true
           require-lockfile: true
 
-      # Every test in the repo (vitest.config.ts): core's protocol, codegen and
-      # cross-SDK checks (packages/core/src/sdks.test.ts), plus the tests next
-      # to hand-written provider code. No network, no credentials.
+      # Building conformance_test_runner takes minutes; key it on the pinned
+      # protobuf commit.
+      - name: Read the pinned protobuf commit
+        id: pin
+        run: echo "sha=$(git rev-parse HEAD:packages/core/conformance/protobuf)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the protobuf conformance runner
+        id: runner
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          # The runner and the jsoncpp it links, found by rpath in the build dir.
+          path: |
+            packages/core/conformance/.build/protobuf/conformance_test_runner
+            packages/core/conformance/.build/protobuf/_deps/jsoncpp-build/src/lib_json
+          key: protobuf-conformance-runner-v2-${{ runner.os }}-${{ steps.pin.outputs.sha }}
+
+      # Every suite at once (scripts/test.ts): every vitest test in the repo
+      # (vitest.config.ts), among them core's protocol, codegen and cross-SDK
+      # checks and the Smithy AWS protocol tests, plus the protobuf and gRPC
+      # conformance suites. No network but the conformance downloads, no
+      # credentials.
       - name: Run tests
-        run: pnpm vitest run
+        run: pnpm test
+
+      # Also when a test failed: the runner built fine.
+      - name: Save the protobuf conformance runner
+        if: ${{ !cancelled() && steps.runner.outputs.cache-hit != 'true' && hashFiles('packages/core/conformance/.build/protobuf/conformance_test_runner') != '' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          # The runner and the jsoncpp it links, found by rpath in the build dir.
+          path: |
+            packages/core/conformance/.build/protobuf/conformance_test_runner
+            packages/core/conformance/.build/protobuf/_deps/jsoncpp-build/src/lib_json
+          key: ${{ steps.runner.outputs.cache-primary-key }}
+
+  bundlers:
+    name: Bundlers
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm, Node.js and install dependencies
+        uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
+        with:
+          cache: true
+          install: true
+          require-lockfile: true
+
+      # Builds and packs core, aws4signer, upload, s3, aws, cloudflare and prisma, then
+      # bundles a program that triggers every lazy import() of the published
+      # SDKs with esbuild, rolldown, Vite, webpack and wrangler's settings, and
+      # runs each bundle (benches/bundlers). No network.
+      - name: Bundle the published SDKs
+        run: pnpm --filter @distilled.cloud/bench-bundlers test
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm, Node.js and install dependencies
+        uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
+        with:
+          cache: true
+          install: true
+          require-lockfile: true
+
+      # oxlint (oxlint.config.ts). Errors fail the job; warnings don't. Shipped
+      # SDK code (packages/*/src) must not die: no Effect.die / orDie, no
+      # Effect.promise, no `throw` inside Effect code, no empty `catch`, no
+      # code built from strings (scripts/oxlint-plugin.ts).
+      - name: Run oxlint
+        run: pnpm lint
+
+      # In the merge queue only: regenerates every SDK the queued change
+      # touches, from its pinned spec mirror, and fails if the committed code
+      # differs. A hand edit under src/services or a patch without its
+      # regeneration regenerates that one SDK; a change to the shared
+      # generator (packages/dev/src/codegen) regenerates all of them
+      # (scripts/check-generated.ts). On a PR the step is skipped and the job
+      # still reports, as the queue requires.
+      - name: Check generated code matches the generator
+        if: github.event_name == 'merge_group'
+        run: node scripts/check-generated.ts "$BASE_SHA"
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+
+  # The effect peer range's floor, Node 22.19.0 / 22 / 26, Bun and workerd.
+  # The newest effect runs nightly (compat.yml) and before a release.
+  # The tests run only in the merge queue. Elsewhere the jobs still report and
+  # pass at once: the queue requires them on the PR too, before it enqueues.
+  compat:
+    name: Compatibility
+    uses: ./.github/workflows/compat-tests.yml
+    with:
+      effect-latest: false
+      skip: ${{ github.event_name != 'merge_group' }}
 
   typecheck-stacks:
     name: Typecheck (deployment stacks)
@@ -94,6 +198,18 @@ jobs:
       - name: Check spec mirrors
         run: pnpm specs:check
 
+      # A full generate rewrites each services barrel from exactly the models
+      # it generated; a module the spec dropped falls out of the barrel. This
+      # fails on such a file, so a dead service can't ship frozen.
+      - name: Check generated service modules
+        run: pnpm services:check
+
+      # AGENTS.md rule 18: ConfigError is a setup error. This asks the
+      # compiler whether an SDK's operations can fail with it, and fails for
+      # an SDK that is not on the script's lists.
+      - name: Check that no operation fails with ConfigError for its setup
+        run: pnpm config-errors:check
+
   website:
     name: Website (typecheck & static build)
     runs-on: ubuntu-latest
@@ -116,7 +232,7 @@ jobs:
         run: pnpm install --frozen-lockfile --filter "./website..."
 
       # website/ is a workspace member but is not under stacks/* and is not
-      # in the root tsconfig project references (so `tsc -b` never sees it).
+      # in the root tsconfig project references (so `tsrs -b` never sees it).
       - name: Typecheck
         run: pnpm --filter "./website" run typecheck
 

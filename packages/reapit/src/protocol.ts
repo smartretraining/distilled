@@ -1,8 +1,5 @@
-import * as API from "@distilled.cloud/core/api";
-import type { API_ERRORS, ConfigError } from "@distilled.cloud/core/errors";
-import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
 /**
- * ReapitProtocol — hand-written.
+ * ReapitProtocol -- hand-written.
  *
  * Reapit (Agentbox) speaks header-authenticated JSON REST with two quirks
  * that this layer absorbs so generated operations stay clean:
@@ -18,8 +15,8 @@ import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
  *    `{ "response": { "items": "6894", "current": "1", "last": "2298",
  *    "contacts": [...] } }`. `transformResponse` unwraps it, so generated
  *    output schemas describe the inner object. (The vendor OpenAPI document
- *    is inconsistent about this — it models the envelope on some operations
- *    and omits it on others — but the live API is uniform. See
+ *    is inconsistent about this -- it models the envelope on some operations
+ *    and omits it on others -- but the live API is uniform. See
  *    `scripts/convert.ts`, which normalises the document to match.)
  *
  * Errors arrive in three interchangeable shapes, sometimes two at once:
@@ -32,39 +29,35 @@ import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
  * {@link ReapitVersionError} (code 300), a status-mapped class, or
  * {@link ReapitApiError}.
  *
- * NOTE ON NUMBERS: Reapit returns every scalar as a JSON string — `"6894"`,
+ * NOTE ON NUMBERS: Reapit returns every scalar as a JSON string -- `"6894"`,
  * `"1"`, ids like `"12P0168"`. Only booleans are real booleans. Numeric
  * coercion is handled in the generated schemas (see `scripts/convert.ts`),
  * not here, so the raw wire shape stays visible at this layer.
  */
+
+import type { ErrorOf, Protocol } from "@distilled.cloud/core/protocol";
+import { restProtocol, unknownErrorProps } from "@distilled.cloud/core/protocol-rest";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
-import type * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { Credentials, type Config } from "./credentials.ts";
+import { Credentials } from "./credentials.ts";
 import {
   ReapitApiError,
   ReapitVersionError,
   UnknownReapitError,
   ReapitParseError,
+  type ReapitServiceError,
 } from "./errors.ts";
 
 /**
- * Error channel shared by every generated Reapit operation. Generated
- * service files annotate operations with `API.OperationMethod<I, O,
- * ReapitOpError, ReapitOpContext>` explicitly so the compiler never infers
- * these back out of the schema generics.
+ * What every generated Reapit operation fails with besides its own errors:
+ * the service's errors and the protocol's. Generated service files annotate
+ * operations with `API.OperationMethod<I, O, ReapitOpError, ReapitOpContext>`
+ * explicitly so the compiler never infers these back out of the schema
+ * generics.
  */
-export type ReapitOpError =
-  | InstanceType<(typeof API_ERRORS)[number]>
-  | ReapitApiError
-  | ReapitVersionError
-  | UnknownReapitError
-  | ReapitParseError
-  | ConfigError
-  | HttpClientError.HttpClientError;
+export type ReapitOpError = ReapitServiceError | ErrorOf<typeof ReapitProtocol>;
 
 /** Context (requirements) shared by every generated Reapit operation. */
 export type ReapitOpContext = Credentials | HttpClient.HttpClient;
@@ -93,7 +86,7 @@ const extractErrors = (body: unknown): readonly ReapitErrorEntry[] => {
     return envelope.errors as readonly ReapitErrorEntry[];
   }
 
-  // `{ errorCode, errorMessage }` — the routing-layer shape, which also
+  // `{ errorCode, errorMessage }` -- the routing-layer shape, which also
   // appears under a capitalised `Response` key alongside the envelope above.
   const flat = isRecord(body.Response) ? body.Response : body;
   if (flat.errorCode !== undefined || flat.errorMessage !== undefined) {
@@ -114,7 +107,7 @@ const asString = (v: string | number | undefined): string | undefined =>
 
 /**
  * Unwrap the `{ response: ... }` envelope before schema decode. Bodies that
- * are not enveloped (or that carry only errors) are handed through as-is —
+ * are not enveloped (or that carry only errors) are handed through as-is --
  * the error path runs separately, off the HTTP status.
  */
 const transformResponse = (body: unknown): unknown => {
@@ -123,13 +116,10 @@ const transformResponse = (body: unknown): unknown => {
   return isRecord(envelope) ? envelope : body;
 };
 
-const baseProtocol = makeRestProtocol<Config>({
-  // The Credentials service holds an effect — resolving it here (per
+const baseProtocol = /*@__PURE__*/ restProtocol({
+  // The Credentials service holds an effect -- resolving it here (per
   // request, on the calling fiber) picks up context-provided credentials.
-  credentials: Effect.gen(function* () {
-    const resolve = yield* Credentials;
-    return yield* resolve;
-  }),
+  credentials: /*@__PURE__*/ Effect.flatten(Credentials),
   baseUrl: (creds) => creds.apiBaseUrl,
   headers: (creds) => ({
     "X-Client-ID": Redacted.value(creds.clientId),
@@ -146,7 +136,8 @@ const baseProtocol = makeRestProtocol<Config>({
   },
   transformResponse,
   parseError: ({ body, cause }) => new ReapitParseError({ body, cause }),
-  unknownError: ({ code, message, body }) => {
+  unknownError: (info): ReapitVersionError | ReapitApiError | UnknownReapitError => {
+    const { body } = info;
     const errors = extractErrors(body);
     const first = errors[0];
 
@@ -171,33 +162,25 @@ const baseProtocol = makeRestProtocol<Config>({
       });
     }
 
-    return new UnknownReapitError({ code: asString(code), message, body });
+    return new UnknownReapitError(unknownErrorProps(info));
   },
 });
 
 /**
- * Reapit protocol layer. Wraps {@link baseProtocol}'s `encode` to stamp the
- * required `version` query parameter on every request.
+ * Reapit protocol. Wraps {@link baseProtocol}'s `encode` to stamp the
+ * required `version` query parameter on every request, with credentials
+ * resolved on the calling fiber as the core REST protocol does.
  *
- * Credentials are resolved inside `encode`, on the calling fiber — the same
- * contract the core REST protocol uses — so context-provided credentials are
- * honoured and the layer itself carries no `Credentials` requirement. The
- * cast erases that requirement at the protocol boundary; generated
- * operations reintroduce it for callers via {@link ReapitOpContext}.
+ * It leaves out the base protocol's `call`: `API.make` runs `call` in place
+ * of encode, send and decode, and `call` builds its request without passing
+ * through this `encode`, so keeping it would drop `version`.
  */
-export const ReapitProtocol: Layer.Layer<API.Protocol> = Layer.effect(
-  API.Protocol,
-  Effect.gen(function* () {
-    const inner = yield* API.Protocol;
-    return API.Protocol.of({
-      encode: (args) =>
-        Effect.gen(function* () {
-          const request = yield* inner.encode(args);
-          const resolve = yield* Credentials;
-          const { version } = yield* resolve;
-          return HttpClientRequest.setUrlParam(request, "version", version);
-        }) as Effect.Effect<HttpClientRequest.HttpClientRequest>,
-      decode: inner.decode,
-    });
-  }),
-).pipe(Layer.provide(baseProtocol));
+export const ReapitProtocol: Protocol<ErrorOf<typeof baseProtocol>, Credentials> = {
+  encode: (args) =>
+    Effect.flatMap(baseProtocol.encode(args), (request) =>
+      Effect.map(Effect.flatten(Credentials), ({ version }) =>
+        HttpClientRequest.setUrlParam(request, "version", version),
+      ),
+    ),
+  decode: baseProtocol.decode,
+};

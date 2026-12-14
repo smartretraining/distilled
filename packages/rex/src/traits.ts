@@ -1,5 +1,5 @@
 /**
- * Rex SDK trait surface — hand-written.
+ * Rex SDK trait surface -- hand-written.
  *
  * Re-exports the generic protocol traits from core so generated service
  * modules import everything from one place. Rex's `{ result, error,

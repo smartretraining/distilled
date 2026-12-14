@@ -37,6 +37,7 @@
  * Usage:
  *   bun run scripts/build-openapi.ts
  */
+
 import * as fs from "fs";
 import * as path from "path";
 

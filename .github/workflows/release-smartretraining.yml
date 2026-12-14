@@ -121,7 +121,10 @@ jobs:
             fi
           done
 
-      # `--force` matters: `tsc -b` is incremental and trusts .tsbuildinfo, so
+      # Upstream builds with tsrs (its TypeScript 7 build) and no longer
+      # installs `typescript`, so there is no `tsc` to exec.
+      #
+      # `--force` matters: `tsrs -b` is incremental and trusts .tsbuildinfo, so
       # if a stale one is ever present it reports success while emitting
       # nothing — and `files` ships `lib/`, so that publishes an empty
       # package. A fresh checkout has no .tsbuildinfo today; this makes the
@@ -129,11 +132,11 @@ jobs:
       #
       # Build must run BEFORE the strict typecheck: these packages reach
       # `@distilled.cloud/core` through TypeScript project references, so a
-      # `tsc -p` on a fresh checkout fails with TS6305 (core's `lib/` not
-      # built) until `tsc -b` has emitted the referenced projects.
+      # `tsrs -p` on a fresh checkout fails with TS6305 (core's `lib/` not
+      # built) until `tsrs -b` has emitted the referenced projects.
       - name: Build
         run: |
-          for dir in $PACKAGES; do pnpm exec tsc -b "$dir" --force; done
+          for dir in $PACKAGES; do pnpm exec tsrs -b "$dir" --force; done
 
       # `noCheck: true` in tsconfig.base.json means day-to-day builds only
       # emit. Nothing ships without being properly checked first.
@@ -141,7 +144,7 @@ jobs:
         run: |
           for dir in $PACKAGES; do
             echo "== $dir"
-            pnpm exec tsc -p "$dir/tsconfig.json" --noEmit --noCheck false
+            pnpm exec tsrs -p "$dir/tsconfig.json" --noEmit --noCheck false
           done
 
       - name: Verify build output exists

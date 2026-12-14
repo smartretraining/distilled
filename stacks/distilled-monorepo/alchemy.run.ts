@@ -1,12 +1,16 @@
+import * as AWS from "@alchemy.run/aws";
+import * as Cloudflare from "@alchemy.run/cloudflare";
+import * as GitHub from "@alchemy.run/github";
 import * as Alchemy from "alchemy";
-import * as Cloudflare from "alchemy/Cloudflare";
-import * as GitHub from "alchemy/GitHub";
+import { adopt } from "alchemy/AdoptPolicy";
+import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import { mirrorId, repositoryName, SPEC_REPOS } from "../distilled-submodules/SpecRepos.ts";
 
 /**
  * The monorepo itself: `alchemy-run/distilled` and the credentials its CI
@@ -32,6 +36,14 @@ import * as Redacted from "effect/Redacted";
  * `stacks/distilled-submodules` on every commit to `main`, and
  * `.github/workflows/website.yml` can deploy the site on the same account.
  *
+ * Two credentials go to the mirrors rather than to this repository:
+ * `spec-mirror-aws` reads the EventBridge schema registry, an AWS API, so the
+ * stack mints an AWS access key that can only read schemas and writes it into
+ * that mirror's Actions secrets. The deploying profile therefore needs AWS
+ * credentials too. And every mirror files its own issues in this repository
+ * (a failed fetch, a spec update) as the spec-mirror GitHub App, whose client
+ * id and private key the stack writes into each mirror's Actions secrets.
+ *
  * NEVER deployed from CI. It mints credentials, so it needs privileges no CI
  * run should hold — see the admin-profile warning in the docs above. Deploy
  * it manually, with whichever externally-sourced credentials you hold in the
@@ -42,6 +54,8 @@ import * as Redacted from "effect/Redacted";
  * DISCORD_WEBHOOK_URL=<#releases webhook> \
  * ALCHEMY_VERSION_BOT_PRIVATE_KEY="$(cat alchemy-version-bot.pem)" \
  * DISTILLED_REPOS_PAT=<org fine-grained PAT> \
+ * SPEC_MIRROR_APP_CLIENT_ID=<client id> \
+ * SPEC_MIRROR_APP_PRIVATE_KEY="$(cat spec-mirror-app.pem)" \
  *   pnpm exec alchemy deploy --stage prod --profile <admin profile>
  * ```
  *
@@ -52,9 +66,9 @@ import * as Redacted from "effect/Redacted";
  * value you no longer hold has to be rotated at its source and passed in
  * fresh.
  *
- * The org PAT is the exception, because GitHub has no endpoint for creating
- * PATs at all. It is read from `DISTILLED_REPOS_PAT` when set, otherwise the
- * deploying profile's own signed-in GitHub token is stored.
+ * The org PAT behind `ALCHEMY_GITHUB_TOKEN` follows the same rule: it is
+ * written only when `DISTILLED_REPOS_PAT` is set, so a deploy for an
+ * unrelated change never replaces the token CI uses.
  */
 
 /** The repository this stack manages, and where the secrets are written. */
@@ -70,10 +84,15 @@ const ReposOwner = Config.String("DISTILLED_REPOS_OWNER").pipe(
 );
 
 /**
+ * The mirror whose fetch script reads the EventBridge `aws.events` schema
+ * registry (`stacks/distilled-submodules/spec-repos/aws/fetch-specs.ts`).
+ */
+const AWS_MIRROR = "spec-mirror-aws";
+
+/**
  * Fine-grained PAT owned by the mirror org: All repositories, with
- * Administration / Contents / Workflows read-write. Optional — falls back to
- * the deploying profile's own token, which is correct when that profile was
- * signed in as the org.
+ * Administration / Contents / Workflows read-write. Optional: without it the
+ * repository keeps the `ALCHEMY_GITHUB_TOKEN` it already has.
  */
 const ReposPat = Config.Redacted("DISTILLED_REPOS_PAT").pipe(Config.option);
 
@@ -84,6 +103,54 @@ const ReposPat = Config.Redacted("DISTILLED_REPOS_PAT").pipe(Config.option);
  * `actions/create-github-app-token` reads it next to the private key.
  */
 const BotAppId = Config.String("ALCHEMY_VERSION_BOT_ID").pipe(Config.withDefault("3107227"));
+
+/**
+ * The spec-mirror GitHub App: owned by alchemy-run, installed on
+ * alchemy-run/distilled only, with Issues: Read and write and nothing else.
+ * Every mirror's `update-specs.yml` mints a token from it with
+ * `actions/create-github-app-token` to open, comment on and close its issues
+ * here. The client id is public; the private key is not. Both optional: a
+ * deploy without them leaves the mirrors' secrets as they are.
+ */
+const SpecMirrorAppClientId = Config.Redacted("SPEC_MIRROR_APP_CLIENT_ID").pipe(Config.option);
+const SpecMirrorAppPrivateKey = Config.Redacted("SPEC_MIRROR_APP_PRIVATE_KEY").pipe(Config.option);
+
+/** The GitHub Actions app, the only app allowed to report a required check. */
+const GITHUB_ACTIONS_APP_ID = 15368;
+
+/**
+ * Zone id of distilled.cloud, the only zone the CI token may touch. The
+ * account holds other zones (alchemy.run, pkg.ing, ...) that this
+ * repository's CI must not be able to change.
+ */
+const DISTILLED_CLOUD_ZONE_ID = "2e80fe5bd72a3ccafab000cd8e066233";
+
+/**
+ * The checks a pull request must pass before it can enter main's merge
+ * queue, and again on the queue's merge commit before it lands: every job of
+ * `ci.yml`, plus the benchmark. A job of a reusable workflow reports as
+ * `<caller job name> / <job name>` (ci.yml's `compat` job runs
+ * compat-tests.yml). Preview packages (`pkg.yml`) and the website
+ * preview deploy are not required. Each name is a job's `name:` in its
+ * workflow; rename a job there and here together, or the queue waits for a
+ * check that never reports.
+ */
+const REQUIRED_CHECKS = [
+  "Typecheck (all packages, generated code included)",
+  "Test",
+  "Bundlers",
+  "Lint",
+  "Typecheck (deployment stacks)",
+  "Website (typecheck & static build)",
+  "Check formatting",
+  "Compatibility / Effect (lowest in the peer range)",
+  "Compatibility / Node 22.19.0",
+  "Compatibility / Node 22",
+  "Compatibility / Node 26",
+  "Compatibility / Bun (core tests)",
+  "Compatibility / workerd (the published SDKs in a Worker)",
+  "Benchmarks (PR vs main)",
+] as const;
 
 /**
  * The credentials no API can mint for us. Each is read as an option: a value
@@ -110,7 +177,7 @@ const ExternalSecrets = Effect.forEach(EXTERNAL_SECRETS, (name) =>
 export default Alchemy.Stack(
   "distilled-monorepo",
   {
-    providers: Layer.mergeAll(Cloudflare.providers(), GitHub.providers()),
+    providers: Layer.mergeAll(Cloudflare.providers(), GitHub.providers(), AWS.providers()),
     state: Cloudflare.state(),
   },
   Effect.gen(function* () {
@@ -172,6 +239,45 @@ export default Alchemy.Stack(
       // has ten thousand commits of history.
     });
 
+    // main's merge queue. Adopted: the ruleset was created in the GitHub UI,
+    // and every value except `requiredStatusChecks` and `maxEntriesToBuild`
+    // mirrors it as it was.
+    // Without required checks the queue merged a PR about a minute after it
+    // was queued, whatever its CI said: on 2026-11-13 it merged #1167 while
+    // its Test job still ran, and Test then failed on main.
+    yield* GitHub.Ruleset("merge-queue", {
+      owner: OWNER,
+      repository: NAME,
+      name: "Merge Queue",
+      target: "branch",
+      enforcement: "active",
+      conditions: { include: ["~DEFAULT_BRANCH"], exclude: [] },
+      bypassActors: [
+        { actorType: "OrganizationAdmin", bypassMode: "always" },
+        { actorType: "RepositoryRole", actorId: 5, bypassMode: "always" }, // admin
+        { actorType: "Integration", actorId: Number(yield* BotAppId), bypassMode: "always" },
+      ],
+      deletion: true,
+      nonFastForward: true,
+      mergeQueue: {
+        mergeMethod: "SQUASH",
+        groupingStrategy: "ALLGREEN",
+        maxEntriesToBuild: 100,
+        minEntriesToMerge: 1,
+        maxEntriesToMerge: 8,
+        minEntriesToMergeWaitMinutes: 5,
+        checkResponseTimeoutMinutes: 119,
+      },
+      requiredStatusChecks: {
+        checks: REQUIRED_CHECKS.map((context) => ({
+          context,
+          integrationId: GITHUB_ACTIONS_APP_ID,
+        })),
+        // The queue tests each PR on top of main already.
+        strictRequiredStatusChecksPolicy: false,
+      },
+    }).pipe(adopt(true));
+
     const { accountId } = yield* yield* Cloudflare.CloudflareEnvironment;
 
     // Minted by `POST /accounts/{id}/tokens`, which returns the value exactly
@@ -194,7 +300,7 @@ export default Alchemy.Stack(
     //                             Read alone the edge-preview call is
     //                             rejected and every CI deploy fails.
     //
-    // Every zone in the account, nested under the account resource as
+    // The distilled.cloud zone only, nested under the account resource as
     // account-owned tokens require, for the website's custom domains:
     //   - Zone Read               alchemy resolves `distilled.cloud` by name
     //                             (Cloudflare/Zone/lookup.ts); there is no
@@ -220,7 +326,7 @@ export default Alchemy.Stack(
           permissionGroups: ["Zone Read", "Workers Routes Write", "DNS Write"],
           resources: {
             [`com.cloudflare.api.account.${accountId}`]: {
-              "com.cloudflare.api.account.zone.*": "*",
+              [`com.cloudflare.api.account.zone.${DISTILLED_CLOUD_ZONE_ID}`]: "*",
             },
           },
         },
@@ -245,30 +351,120 @@ export default Alchemy.Stack(
       value: Redacted.make(accountId),
     });
 
-    const patOverride = yield* ReposPat;
-    const reposPat = Option.isSome(patOverride)
-      ? patOverride.value
-      : // The deploying profile's own signed-in GitHub token. The cast erases
-        // the `GitHubCredentials` requirement: it is provided at runtime by
-        // `GitHub.providers()`, but `Stack` constrains its requirement union
-        // to provider services and this is not one.
-        (yield* yield* GitHub.GitHubCredentials as unknown as Effect.Effect<
-          Effect.Effect<{ readonly token: Redacted.Redacted<string> }>
-        >).token;
+    // Retained like the external secrets above, so a deploy without the PAT
+    // drops only the state row and the repository keeps its token.
+    const reposPat = yield* ReposPat;
+    if (Option.isSome(reposPat)) {
+      yield* GitHub.Secret("repos-pat", {
+        owner: OWNER,
+        repository: NAME,
+        name: "ALCHEMY_GITHUB_TOKEN",
+        value: reposPat.value,
+      }).pipe(RemovalPolicy.retain());
+    } else {
+      unchanged.push("ALCHEMY_GITHUB_TOKEN");
+    }
 
-    yield* GitHub.Secret("repos-pat", {
-      owner: OWNER,
-      repository: NAME,
-      name: "ALCHEMY_GITHUB_TOKEN",
-      value: reposPat,
-    });
+    const reposOwner = yield* ReposOwner;
 
     yield* GitHub.Variable("repos-owner", {
       owner: OWNER,
       repository: NAME,
       name: "DISTILLED_REPOS_OWNER",
-      value: yield* ReposOwner,
+      value: reposOwner,
     });
+
+    // The EventBridge schema registry signs every request, so the AWS
+    // mirror's nightly workflow needs AWS credentials to refresh the event
+    // schemas (an SES bounce or complaint, for example). This user can list
+    // and read the AWS-managed `aws.events` registry and nothing else.
+    const schemaReader = yield* AWS.IAM.User("spec-mirror-aws-reader", {
+      userName: "distilled-spec-mirror-aws",
+      inlinePolicies: {
+        ReadAwsEventSchemas: {
+          Version: "2012-10-17",
+          Statement: [
+            {
+              Effect: "Allow",
+              Action: ["schemas:ListSchemas", "schemas:DescribeSchema"],
+              Resource: [
+                "arn:aws:schemas:*:*:registry/aws.events",
+                // ListSchemas is authorized on the registry's schema prefix.
+                "arn:aws:schemas:*:*:schema/aws.events",
+                "arn:aws:schemas:*:*:schema/aws.events/*",
+              ],
+            },
+          ],
+        },
+      },
+      tags: { "managed-by": "alchemy-run/distilled stacks/distilled-monorepo" },
+    });
+
+    const schemaReaderKey = yield* AWS.IAM.AccessKey("spec-mirror-aws-key", {
+      userName: schemaReader.userName,
+    });
+
+    yield* GitHub.Secret("spec-mirror-aws-key-id", {
+      owner: reposOwner,
+      repository: AWS_MIRROR,
+      name: "AWS_ACCESS_KEY_ID",
+      value: Output.map(schemaReaderKey.accessKeyId, (id) => Redacted.make(id)),
+    });
+
+    // AWS returns the secret only when the key is created, and this stack
+    // created it, so a missing value is a corrupt state row, not a condition
+    // to handle.
+    yield* GitHub.Secret("spec-mirror-aws-secret", {
+      owner: reposOwner,
+      repository: AWS_MIRROR,
+      name: "AWS_SECRET_ACCESS_KEY",
+      value: schemaReaderKey.secretAccessKey.pipe(
+        Output.mapEffect((secret) =>
+          secret === undefined
+            ? Effect.die(
+                new Error(
+                  "AWS.IAM.AccessKey spec-mirror-aws-key has no secret in state; replace the key",
+                ),
+              )
+            : Effect.succeed(secret),
+        ),
+      ),
+    });
+
+    // Every mirror files its own issues here as the spec-mirror App, so each
+    // gets the App's client id and key. Retained like the external secrets
+    // above: a deploy without them drops only the state rows.
+    const appClientId = yield* SpecMirrorAppClientId;
+    const appPrivateKey = yield* SpecMirrorAppPrivateKey;
+    if (Option.isSome(appClientId) !== Option.isSome(appPrivateKey)) {
+      return yield* Effect.die(
+        new Error(
+          "Set SPEC_MIRROR_APP_CLIENT_ID and SPEC_MIRROR_APP_PRIVATE_KEY together: a mirror needs both to mint a token",
+        ),
+      );
+    }
+    if (Option.isSome(appClientId) && Option.isSome(appPrivateKey)) {
+      for (const specRepo of SPEC_REPOS) {
+        // A blocked mirror has no workflow to read them.
+        if (specRepo.blocked !== undefined) continue;
+        const id = mirrorId(specRepo);
+        const repository = repositoryName(specRepo);
+        yield* GitHub.Secret(`spec-mirror-app-client-id-${id}`, {
+          owner: reposOwner,
+          repository,
+          name: "SPEC_MIRROR_APP_CLIENT_ID",
+          value: appClientId.value,
+        }).pipe(RemovalPolicy.retain());
+        yield* GitHub.Secret(`spec-mirror-app-private-key-${id}`, {
+          owner: reposOwner,
+          repository,
+          name: "SPEC_MIRROR_APP_PRIVATE_KEY",
+          value: appPrivateKey.value,
+        }).pipe(RemovalPolicy.retain());
+      }
+    } else {
+      unchanged.push("SPEC_MIRROR_APP_CLIENT_ID", "SPEC_MIRROR_APP_PRIVATE_KEY");
+    }
 
     // `actions/create-github-app-token` in release.yml and website.yml reads
     // both halves of the app's identity from Actions secrets, so the public

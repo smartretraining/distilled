@@ -1,995 +1,887 @@
 import * as API from "@distilled.cloud/core/api";
-import * as S from "@distilled.cloud/core/schema";
-import * as HttpClient from "effect/http/HttpClient";
-import * as redacted from "effect/Redacted";
+import * as S from "@distilled.cloud/core/schema-lite";
+import * as __L from "@distilled.cloud/core/schema-lite";
+import * as TxXray from "@distilled.cloud/core/telemetry-xray";
+import type * as HttpClient from "effect/http/HttpClient";
+import type * as redacted from "effect/Redacted";
 import * as C from "../category.ts";
 import type { Credentials } from "../credentials.ts";
 import type { CommonErrors } from "../errors.ts";
+import { AwsServiceErrors } from "../errors.ts";
 import { AwsProtocol } from "../protocol.ts";
+import type { RegionInput } from "../region.ts";
 import { Retry } from "../retry.ts";
 import { SensitiveString, SensitiveBlob } from "../sensitive.ts";
 import * as T from "../traits.ts";
-const ns = T.XmlNamespace("https://iam.amazonaws.com/doc/2010-05-08/");
-const svc = T.AwsApiService({ sdkId: "IAM", serviceShapeName: "AWSIdentityManagementV20100508" });
-const auth = T.AwsAuthSigv4({ name: "iam" });
-const ver = T.ServiceVersion("2010-05-08");
-const proto = T.AwsProtocolsAwsQuery();
-const rules = T.EndpointResolver((p, _) => {
-  const { UseDualStack = false, UseFIPS = false, Endpoint, Region } = p;
-  const e = (u: unknown, p = {}, h = {}): T.EndpointResolverResult => ({
-    type: "endpoint" as const,
-    endpoint: { url: u as string, properties: p, headers: h },
-  });
-  const err = (m: unknown): T.EndpointResolverResult => ({
-    type: "error" as const,
-    message: m as string,
-  });
-  const _p0 = () => ({ authSchemes: [{ name: "sigv4", signingRegion: "us-east-1" }] });
-  const _p1 = () => ({ authSchemes: [{ name: "sigv4", signingRegion: "cn-north-1" }] });
-  const _p2 = () => ({ authSchemes: [{ name: "sigv4", signingRegion: "us-gov-west-1" }] });
-  const _p3 = () => ({ authSchemes: [{ name: "sigv4", signingRegion: "us-iso-east-1" }] });
-  const _p4 = () => ({ authSchemes: [{ name: "sigv4", signingRegion: "us-isob-east-1" }] });
-  const _p5 = () => ({ authSchemes: [{ name: "sigv4", signingRegion: "eu-isoe-west-1" }] });
-  const _p6 = () => ({ authSchemes: [{ name: "sigv4", signingRegion: "us-isof-south-1" }] });
-  const _p7 = () => ({ authSchemes: [{ name: "sigv4", signingRegion: "eusc-de-east-1" }] });
-  const _p8 = (_0: unknown) => ({
-    authSchemes: [{ name: "sigv4", signingRegion: `${_.getAttr(_0, "implicitGlobalRegion")}` }],
-  });
-  if (Endpoint != null) {
-    if (UseFIPS === true) {
-      return err("Invalid Configuration: FIPS and custom endpoint are not supported");
+// Schema table, filled on first reach (see __S at the end).
+const __s: any[] = [];
+const ns = /*@__PURE__*/ T.XmlNamespace("https://iam.amazonaws.com/doc/2010-05-08/");
+const svc = /*@__PURE__*/ T.AwsApiService({
+  sdkId: "IAM",
+  serviceShapeName: "AWSIdentityManagementV20100508",
+});
+const auth = /*@__PURE__*/ T.AwsAuthSigv4({ name: "iam" });
+const ver = /*@__PURE__*/ T.ServiceVersion("2010-05-08");
+const proto = /*@__PURE__*/ T.AwsProtocolsAwsQuery();
+const rules = /*@__PURE__*/ T.EndpointResolver(
+  (p, _) => {
+    const { UseDualStack = false, UseFIPS = false, Endpoint, Region } = p;
+    const e = (u: unknown, p = {}, h = {}): T.EndpointResolverResult => ({
+      type: "endpoint" as const,
+      endpoint: { url: u as string, properties: p, headers: h },
+    });
+    const err = (m: unknown): T.EndpointResolverResult => ({
+      type: "error" as const,
+      message: m as string,
+    });
+    const _p0 = () => ({ authSchemes: [{ name: "sigv4", signingRegion: "us-east-1" }] });
+    const _p1 = () => ({ authSchemes: [{ name: "sigv4", signingRegion: "cn-north-1" }] });
+    const _p2 = () => ({ authSchemes: [{ name: "sigv4", signingRegion: "us-gov-west-1" }] });
+    const _p3 = () => ({ authSchemes: [{ name: "sigv4", signingRegion: "us-iso-east-1" }] });
+    const _p4 = () => ({ authSchemes: [{ name: "sigv4", signingRegion: "us-isob-east-1" }] });
+    const _p5 = () => ({ authSchemes: [{ name: "sigv4", signingRegion: "eu-isoe-west-1" }] });
+    const _p6 = () => ({ authSchemes: [{ name: "sigv4", signingRegion: "us-isof-south-1" }] });
+    const _p7 = () => ({ authSchemes: [{ name: "sigv4", signingRegion: "eusc-de-east-1" }] });
+    const _p8 = (_0: unknown) => ({
+      authSchemes: [{ name: "sigv4", signingRegion: `${_.getAttr(_0, "implicitGlobalRegion")}` }],
+    });
+    if (Endpoint != null) {
+      if (UseFIPS === true) {
+        return err("Invalid Configuration: FIPS and custom endpoint are not supported");
+      }
+      if (UseDualStack === true) {
+        return err("Invalid Configuration: Dualstack and custom endpoint are not supported");
+      }
+      return e(Endpoint);
     }
-    if (UseDualStack === true) {
-      return err("Invalid Configuration: Dualstack and custom endpoint are not supported");
-    }
-    return e(Endpoint);
-  }
-  if (Region != null) {
-    {
-      const PartitionResult = _.partition(Region);
-      if (PartitionResult != null && PartitionResult !== false) {
-        if (
-          _.getAttr(PartitionResult, "name") === "aws" &&
-          UseFIPS === false &&
-          UseDualStack === false
-        ) {
-          return e("https://iam.amazonaws.com", _p0(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws" &&
-          UseFIPS === true &&
-          UseDualStack === false
-        ) {
-          return e("https://iam-fips.amazonaws.com", _p0(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws" &&
-          UseFIPS === false &&
-          UseDualStack === true
-        ) {
-          return e("https://iam.global.api.aws", _p0(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws" &&
-          UseFIPS === true &&
-          UseDualStack === true
-        ) {
-          return e("https://iam-fips.global.api.aws", _p0(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-cn" &&
-          UseFIPS === false &&
-          UseDualStack === true
-        ) {
-          return e("https://iam.global.api.amazonwebservices.com.cn", _p1(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-cn" &&
-          UseFIPS === true &&
-          UseDualStack === true
-        ) {
-          return e("https://iam-fips.api.amazonwebservices.com.cn", _p1(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-cn" &&
-          UseFIPS === false &&
-          UseDualStack === false
-        ) {
-          return e("https://iam.cn-north-1.amazonaws.com.cn", _p1(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-cn" &&
-          UseFIPS === true &&
-          UseDualStack === false
-        ) {
-          return e("https://iam-fips.amazonaws.com.cn", _p1(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-us-gov" &&
-          UseFIPS === false &&
-          UseDualStack === true
-        ) {
-          return e("https://iam.us-gov.api.aws", _p2(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-us-gov" &&
-          UseFIPS === true &&
-          UseDualStack === true
-        ) {
-          return e("https://iam.us-gov.api.aws", _p2(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-us-gov" &&
-          UseFIPS === false &&
-          UseDualStack === false
-        ) {
-          return e("https://iam.us-gov.amazonaws.com", _p2(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-us-gov" &&
-          UseFIPS === true &&
-          UseDualStack === false
-        ) {
-          return e("https://iam.us-gov.amazonaws.com", _p2(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-iso" &&
-          UseFIPS === false &&
-          UseDualStack === false
-        ) {
-          return e("https://iam.us-iso-east-1.c2s.ic.gov", _p3(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-iso" &&
-          UseFIPS === true &&
-          UseDualStack === false
-        ) {
-          return e("https://iam-fips.us-iso-east-1.c2s.ic.gov", _p3(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-iso" &&
-          UseFIPS === false &&
-          UseDualStack === true
-        ) {
-          return e("https://iam.api.aws.ic.gov", _p3(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-iso" &&
-          UseFIPS === true &&
-          UseDualStack === true
-        ) {
-          return e("https://iam-fips.api.aws.ic.gov", _p3(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-iso-b" &&
-          UseFIPS === false &&
-          UseDualStack === false
-        ) {
-          return e("https://iam.us-isob-east-1.sc2s.sgov.gov", _p4(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-iso-b" &&
-          UseFIPS === true &&
-          UseDualStack === false
-        ) {
-          return e("https://iam-fips.us-isob-east-1.sc2s.sgov.gov", _p4(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-iso-b" &&
-          UseFIPS === false &&
-          UseDualStack === true
-        ) {
-          return e("https://iam.api.aws.scloud", _p4(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-iso-b" &&
-          UseFIPS === true &&
-          UseDualStack === true
-        ) {
-          return e("https://iam-fips.api.aws.scloud", _p4(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-iso-e" &&
-          UseFIPS === false &&
-          UseDualStack === false
-        ) {
-          return e("https://iam.eu-isoe-west-1.cloud.adc-e.uk", _p5(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-iso-e" &&
-          UseFIPS === true &&
-          UseDualStack === false
-        ) {
-          return e("https://iam-fips.cloud.adc-e.uk", _p5(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-iso-e" &&
-          UseFIPS === false &&
-          UseDualStack === true
-        ) {
-          return e("https://iam.api.cloud-aws.adc-e.uk", _p5(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-iso-e" &&
-          UseFIPS === true &&
-          UseDualStack === true
-        ) {
-          return e("https://iam-fips.api.cloud-aws.adc-e.uk", _p5(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-iso-f" &&
-          UseFIPS === false &&
-          UseDualStack === false
-        ) {
-          return e("https://iam.us-isof-south-1.csp.hci.ic.gov", _p6(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-iso-f" &&
-          UseFIPS === true &&
-          UseDualStack === false
-        ) {
-          return e("https://iam-fips.csp.hci.ic.gov", _p6(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-iso-f" &&
-          UseFIPS === false &&
-          UseDualStack === true
-        ) {
-          return e("https://iam.api.aws.hci.ic.gov", _p6(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-iso-f" &&
-          UseFIPS === true &&
-          UseDualStack === true
-        ) {
-          return e("https://iam-fips.api.aws.hci.ic.gov", _p6(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-eusc" &&
-          UseFIPS === false &&
-          UseDualStack === false
-        ) {
-          return e("https://iam.eusc-de-east-1.amazonaws.eu", _p7(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-eusc" &&
-          UseFIPS === true &&
-          UseDualStack === false
-        ) {
-          return e("https://iam-fips.amazonaws.eu", _p7(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-eusc" &&
-          UseFIPS === false &&
-          UseDualStack === true
-        ) {
-          return e("https://iam.global.api.amazonwebservices.eu", _p7(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-eusc" &&
-          UseFIPS === true &&
-          UseDualStack === true
-        ) {
-          return e("https://iam-fips.api.amazonwebservices.eu", _p7(), {});
-        }
-        if (UseFIPS === true && UseDualStack === true) {
+    if (Region != null) {
+      {
+        const PartitionResult = _.partition(Region);
+        if (PartitionResult != null && PartitionResult !== false) {
           if (
-            true === _.getAttr(PartitionResult, "supportsFIPS") &&
-            true === _.getAttr(PartitionResult, "supportsDualStack")
+            _.getAttr(PartitionResult, "name") === "aws" &&
+            UseFIPS === false &&
+            UseDualStack === false
           ) {
-            return e(
-              `https://iam-fips.${_.getAttr(PartitionResult, "implicitGlobalRegion")}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
-              _p8(PartitionResult),
-              {},
+            return e("https://iam.amazonaws.com", _p0(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws" &&
+            UseFIPS === true &&
+            UseDualStack === false
+          ) {
+            return e("https://iam-fips.amazonaws.com", _p0(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws" &&
+            UseFIPS === false &&
+            UseDualStack === true
+          ) {
+            return e("https://iam.global.api.aws", _p0(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws" &&
+            UseFIPS === true &&
+            UseDualStack === true
+          ) {
+            return e("https://iam-fips.global.api.aws", _p0(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-cn" &&
+            UseFIPS === false &&
+            UseDualStack === true
+          ) {
+            return e("https://iam.global.api.amazonwebservices.com.cn", _p1(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-cn" &&
+            UseFIPS === true &&
+            UseDualStack === true
+          ) {
+            return e("https://iam-fips.api.amazonwebservices.com.cn", _p1(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-cn" &&
+            UseFIPS === false &&
+            UseDualStack === false
+          ) {
+            return e("https://iam.cn-north-1.amazonaws.com.cn", _p1(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-cn" &&
+            UseFIPS === true &&
+            UseDualStack === false
+          ) {
+            return e("https://iam-fips.amazonaws.com.cn", _p1(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-us-gov" &&
+            UseFIPS === false &&
+            UseDualStack === true
+          ) {
+            return e("https://iam.us-gov.api.aws", _p2(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-us-gov" &&
+            UseFIPS === true &&
+            UseDualStack === true
+          ) {
+            return e("https://iam.us-gov.api.aws", _p2(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-us-gov" &&
+            UseFIPS === false &&
+            UseDualStack === false
+          ) {
+            return e("https://iam.us-gov.amazonaws.com", _p2(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-us-gov" &&
+            UseFIPS === true &&
+            UseDualStack === false
+          ) {
+            return e("https://iam.us-gov.amazonaws.com", _p2(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-iso" &&
+            UseFIPS === false &&
+            UseDualStack === false
+          ) {
+            return e("https://iam.us-iso-east-1.c2s.ic.gov", _p3(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-iso" &&
+            UseFIPS === true &&
+            UseDualStack === false
+          ) {
+            return e("https://iam-fips.us-iso-east-1.c2s.ic.gov", _p3(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-iso" &&
+            UseFIPS === false &&
+            UseDualStack === true
+          ) {
+            return e("https://iam.api.aws.ic.gov", _p3(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-iso" &&
+            UseFIPS === true &&
+            UseDualStack === true
+          ) {
+            return e("https://iam-fips.api.aws.ic.gov", _p3(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-iso-b" &&
+            UseFIPS === false &&
+            UseDualStack === false
+          ) {
+            return e("https://iam.us-isob-east-1.sc2s.sgov.gov", _p4(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-iso-b" &&
+            UseFIPS === true &&
+            UseDualStack === false
+          ) {
+            return e("https://iam-fips.us-isob-east-1.sc2s.sgov.gov", _p4(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-iso-b" &&
+            UseFIPS === false &&
+            UseDualStack === true
+          ) {
+            return e("https://iam.api.aws.scloud", _p4(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-iso-b" &&
+            UseFIPS === true &&
+            UseDualStack === true
+          ) {
+            return e("https://iam-fips.api.aws.scloud", _p4(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-iso-e" &&
+            UseFIPS === false &&
+            UseDualStack === false
+          ) {
+            return e("https://iam.eu-isoe-west-1.cloud.adc-e.uk", _p5(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-iso-e" &&
+            UseFIPS === true &&
+            UseDualStack === false
+          ) {
+            return e("https://iam-fips.cloud.adc-e.uk", _p5(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-iso-e" &&
+            UseFIPS === false &&
+            UseDualStack === true
+          ) {
+            return e("https://iam.api.cloud-aws.adc-e.uk", _p5(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-iso-e" &&
+            UseFIPS === true &&
+            UseDualStack === true
+          ) {
+            return e("https://iam-fips.api.cloud-aws.adc-e.uk", _p5(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-iso-f" &&
+            UseFIPS === false &&
+            UseDualStack === false
+          ) {
+            return e("https://iam.us-isof-south-1.csp.hci.ic.gov", _p6(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-iso-f" &&
+            UseFIPS === true &&
+            UseDualStack === false
+          ) {
+            return e("https://iam-fips.csp.hci.ic.gov", _p6(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-iso-f" &&
+            UseFIPS === false &&
+            UseDualStack === true
+          ) {
+            return e("https://iam.api.aws.hci.ic.gov", _p6(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-iso-f" &&
+            UseFIPS === true &&
+            UseDualStack === true
+          ) {
+            return e("https://iam-fips.api.aws.hci.ic.gov", _p6(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-eusc" &&
+            UseFIPS === false &&
+            UseDualStack === false
+          ) {
+            return e("https://iam.eusc-de-east-1.amazonaws.eu", _p7(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-eusc" &&
+            UseFIPS === true &&
+            UseDualStack === false
+          ) {
+            return e("https://iam-fips.amazonaws.eu", _p7(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-eusc" &&
+            UseFIPS === false &&
+            UseDualStack === true
+          ) {
+            return e("https://iam.global.api.amazonwebservices.eu", _p7(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-eusc" &&
+            UseFIPS === true &&
+            UseDualStack === true
+          ) {
+            return e("https://iam-fips.api.amazonwebservices.eu", _p7(), {});
+          }
+          if (UseFIPS === true && UseDualStack === true) {
+            if (
+              true === _.getAttr(PartitionResult, "supportsFIPS") &&
+              true === _.getAttr(PartitionResult, "supportsDualStack")
+            ) {
+              return e(
+                `https://iam-fips.${_.getAttr(PartitionResult, "implicitGlobalRegion")}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                _p8(PartitionResult),
+                {},
+              );
+            }
+            return err(
+              "FIPS and DualStack are enabled, but this partition does not support one or both",
             );
           }
-          return err(
-            "FIPS and DualStack are enabled, but this partition does not support one or both",
+          if (UseFIPS === true && UseDualStack === false) {
+            if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
+              return e(
+                `https://iam-fips.${_.getAttr(PartitionResult, "implicitGlobalRegion")}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+                _p8(PartitionResult),
+                {},
+              );
+            }
+            return err("FIPS is enabled but this partition does not support FIPS");
+          }
+          if (UseFIPS === false && UseDualStack === true) {
+            if (true === _.getAttr(PartitionResult, "supportsDualStack")) {
+              return e(
+                `https://iam.${_.getAttr(PartitionResult, "implicitGlobalRegion")}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                _p8(PartitionResult),
+                {},
+              );
+            }
+            return err("DualStack is enabled but this partition does not support DualStack");
+          }
+          return e(
+            `https://iam.${_.getAttr(PartitionResult, "implicitGlobalRegion")}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+            _p8(PartitionResult),
+            {},
           );
         }
-        if (UseFIPS === true && UseDualStack === false) {
-          if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
-            return e(
-              `https://iam-fips.${_.getAttr(PartitionResult, "implicitGlobalRegion")}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
-              _p8(PartitionResult),
-              {},
-            );
-          }
-          return err("FIPS is enabled but this partition does not support FIPS");
-        }
-        if (UseFIPS === false && UseDualStack === true) {
-          if (true === _.getAttr(PartitionResult, "supportsDualStack")) {
-            return e(
-              `https://iam.${_.getAttr(PartitionResult, "implicitGlobalRegion")}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
-              _p8(PartitionResult),
-              {},
-            );
-          }
-          return err("DualStack is enabled but this partition does not support DualStack");
-        }
-        return e(
-          `https://iam.${_.getAttr(PartitionResult, "implicitGlobalRegion")}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
-          _p8(PartitionResult),
-          {},
-        );
       }
     }
-  }
-  return err("Invalid Configuration: Missing Region");
-});
+    return err("Invalid Configuration: Missing Region");
+  },
+  '{"url":"https://iam.{D}","properties":{"authSchemes":[{"name":"sigv4","signingRegion":"us-east-1"}]},"headers":{}}',
+  [
+    "us-gov-west-1",
+    "us-gov-east-1",
+    "aws-us-gov-global",
+    "cn-north-1",
+    "cn-northwest-1",
+    "aws-cn-global",
+    "us-iso-east-1",
+    "us-iso-west-1",
+    "aws-iso-global",
+    "us-isob-east-1",
+    "aws-iso-b-global",
+    "aws-iso-f-global",
+    "us-isof-east-1",
+    "us-isof-south-1",
+    "eusc-de-east-1",
+  ],
+);
+
+/** Span facts shared by every operation (com.distilled.telemetry#service). */
+const TELEMETRY = {
+  system: "aws-api",
+  responseHeaders: [
+    { header: "x-amzn-requestid", name: "aws.request_id" },
+    { header: "x-amz-request-id", name: "aws.request_id" },
+    { header: "x-amzn-request-id", name: "aws.request_id" },
+    { header: "x-amz-id-2", name: "aws.extended_request_id" },
+  ],
+  prefix: "IAM",
+  service: "IAM",
+  templates: false,
+  propagate: TxXray.propagate,
+} as const;
 
 export class AccountNotManagementOrDelegatedAdministratorException
   extends /*@__PURE__*/ S.TaggedError<AccountNotManagementOrDelegatedAdministratorException>()(
     "AccountNotManagementOrDelegatedAdministratorException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(400),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(400),
   ).pipe(C.withBadRequestError) {}
 export class CallerIsNotManagementAccountException
   extends /*@__PURE__*/ S.TaggedError<CallerIsNotManagementAccountException>()(
     "CallerIsNotManagementAccountException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(400),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(400),
   ).pipe(C.withBadRequestError) {}
 export class ConcurrentModificationException
   extends /*@__PURE__*/ S.TaggedError<ConcurrentModificationException>()(
     "ConcurrentModificationException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(
-      T.AwsQueryError({ code: "ConcurrentModification", httpResponseCode: 409 }),
-      T.HttpError(409),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "ConcurrentModification", httpResponseCode: 409 }),
+      /*@__PURE__*/ T.HttpError(409),
     ),
   ).pipe(C.withConflictError, C.withRetryableError) {}
 export class CredentialReportExpiredException
   extends /*@__PURE__*/ S.TaggedError<CredentialReportExpiredException>()(
     "CredentialReportExpiredException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(T.AwsQueryError({ code: "ReportExpired", httpResponseCode: 410 }), T.HttpError(410)),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "ReportExpired", httpResponseCode: 410 }),
+      /*@__PURE__*/ T.HttpError(410),
+    ),
   ).pipe(C.withBadRequestError) {}
 export class CredentialReportNotPresentException
   extends /*@__PURE__*/ S.TaggedError<CredentialReportNotPresentException>()(
     "CredentialReportNotPresentException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(T.AwsQueryError({ code: "ReportNotPresent", httpResponseCode: 410 }), T.HttpError(410)),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "ReportNotPresent", httpResponseCode: 410 }),
+      /*@__PURE__*/ T.HttpError(410),
+    ),
   ).pipe(C.withBadRequestError) {}
 export class CredentialReportNotReadyException
   extends /*@__PURE__*/ S.TaggedError<CredentialReportNotReadyException>()(
     "CredentialReportNotReadyException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(T.AwsQueryError({ code: "ReportInProgress", httpResponseCode: 404 }), T.HttpError(404)),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "ReportInProgress", httpResponseCode: 404 }),
+      /*@__PURE__*/ T.HttpError(404),
+    ),
   ).pipe(C.withBadRequestError) {}
 export class DeleteConflictException
   extends /*@__PURE__*/ S.TaggedError<DeleteConflictException>()(
     "DeleteConflictException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(T.AwsQueryError({ code: "DeleteConflict", httpResponseCode: 409 }), T.HttpError(409)),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "DeleteConflict", httpResponseCode: 409 }),
+      /*@__PURE__*/ T.HttpError(409),
+    ),
   ).pipe(C.withConflictError) {}
 export class DuplicateCertificateException
   extends /*@__PURE__*/ S.TaggedError<DuplicateCertificateException>()(
     "DuplicateCertificateException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(
-      T.AwsQueryError({ code: "DuplicateCertificate", httpResponseCode: 409 }),
-      T.HttpError(409),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "DuplicateCertificate", httpResponseCode: 409 }),
+      /*@__PURE__*/ T.HttpError(409),
     ),
   ).pipe(C.withConflictError) {}
 export class DuplicateSSHPublicKeyException
   extends /*@__PURE__*/ S.TaggedError<DuplicateSSHPublicKeyException>()(
     "DuplicateSSHPublicKeyException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(
-      T.AwsQueryError({ code: "DuplicateSSHPublicKey", httpResponseCode: 400 }),
-      T.HttpError(400),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "DuplicateSSHPublicKey", httpResponseCode: 400 }),
+      /*@__PURE__*/ T.HttpError(400),
     ),
   ).pipe(C.withBadRequestError) {}
 export class EntityAlreadyExistsException
   extends /*@__PURE__*/ S.TaggedError<EntityAlreadyExistsException>()(
     "EntityAlreadyExistsException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(
-      T.AwsQueryError({ code: "EntityAlreadyExists", httpResponseCode: 409 }),
-      T.HttpError(409),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "EntityAlreadyExists", httpResponseCode: 409 }),
+      /*@__PURE__*/ T.HttpError(409),
     ),
   ).pipe(C.withConflictError, C.withAlreadyExistsError) {}
 export class EntityTemporarilyUnmodifiableException
   extends /*@__PURE__*/ S.TaggedError<EntityTemporarilyUnmodifiableException>()(
     "EntityTemporarilyUnmodifiableException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(
-      T.AwsQueryError({ code: "EntityTemporarilyUnmodifiable", httpResponseCode: 409 }),
-      T.HttpError(409),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({
+        code: "EntityTemporarilyUnmodifiable",
+        httpResponseCode: 409,
+      }),
+      /*@__PURE__*/ T.HttpError(409),
     ),
   ).pipe(C.withConflictError, C.withRetryableError) {}
 export class FeatureDisabledException
   extends /*@__PURE__*/ S.TaggedError<FeatureDisabledException>()(
     "FeatureDisabledException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(T.AwsQueryError({ code: "FeatureDisabled", httpResponseCode: 404 }), T.HttpError(404)),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "FeatureDisabled", httpResponseCode: 404 }),
+      /*@__PURE__*/ T.HttpError(404),
+    ),
   ).pipe(C.withBadRequestError) {}
 export class FeatureEnabledException
   extends /*@__PURE__*/ S.TaggedError<FeatureEnabledException>()(
     "FeatureEnabledException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(T.AwsQueryError({ code: "FeatureEnabled", httpResponseCode: 409 }), T.HttpError(409)),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "FeatureEnabled", httpResponseCode: 409 }),
+      /*@__PURE__*/ T.HttpError(409),
+    ),
   ).pipe(C.withConflictError) {}
 export class InvalidAuthenticationCodeException
   extends /*@__PURE__*/ S.TaggedError<InvalidAuthenticationCodeException>()(
     "InvalidAuthenticationCodeException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(
-      T.AwsQueryError({ code: "InvalidAuthenticationCode", httpResponseCode: 403 }),
-      T.HttpError(403),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "InvalidAuthenticationCode", httpResponseCode: 403 }),
+      /*@__PURE__*/ T.HttpError(403),
     ),
   ).pipe(C.withAuthError) {}
 export class InvalidCertificateException
   extends /*@__PURE__*/ S.TaggedError<InvalidCertificateException>()(
     "InvalidCertificateException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(T.AwsQueryError({ code: "InvalidCertificate", httpResponseCode: 400 }), T.HttpError(400)),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "InvalidCertificate", httpResponseCode: 400 }),
+      /*@__PURE__*/ T.HttpError(400),
+    ),
   ).pipe(C.withBadRequestError) {}
 export class InvalidInput
   extends /*@__PURE__*/ S.TaggedError<InvalidInput>()("InvalidInput", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
   }) {}
 export class InvalidInputException
   extends /*@__PURE__*/ S.TaggedError<InvalidInputException>()(
     "InvalidInputException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(T.AwsQueryError({ code: "InvalidInput", httpResponseCode: 400 }), T.HttpError(400)),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "InvalidInput", httpResponseCode: 400 }),
+      /*@__PURE__*/ T.HttpError(400),
+    ),
   ).pipe(C.withBadRequestError) {}
 export class InvalidPublicKeyException
   extends /*@__PURE__*/ S.TaggedError<InvalidPublicKeyException>()(
     "InvalidPublicKeyException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(T.AwsQueryError({ code: "InvalidPublicKey", httpResponseCode: 400 }), T.HttpError(400)),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "InvalidPublicKey", httpResponseCode: 400 }),
+      /*@__PURE__*/ T.HttpError(400),
+    ),
   ).pipe(C.withBadRequestError) {}
 export class InvalidUserTypeException
   extends /*@__PURE__*/ S.TaggedError<InvalidUserTypeException>()(
     "InvalidUserTypeException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(T.AwsQueryError({ code: "InvalidUserType", httpResponseCode: 400 }), T.HttpError(400)),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "InvalidUserType", httpResponseCode: 400 }),
+      /*@__PURE__*/ T.HttpError(400),
+    ),
   ).pipe(C.withBadRequestError) {}
 export class KeyPairMismatchException
   extends /*@__PURE__*/ S.TaggedError<KeyPairMismatchException>()(
     "KeyPairMismatchException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(T.AwsQueryError({ code: "KeyPairMismatch", httpResponseCode: 400 }), T.HttpError(400)),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "KeyPairMismatch", httpResponseCode: 400 }),
+      /*@__PURE__*/ T.HttpError(400),
+    ),
   ).pipe(C.withBadRequestError) {}
 export class LimitExceededException
   extends /*@__PURE__*/ S.TaggedError<LimitExceededException>()(
     "LimitExceededException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(T.AwsQueryError({ code: "LimitExceeded", httpResponseCode: 409 }), T.HttpError(409)),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "LimitExceeded", httpResponseCode: 409 }),
+      /*@__PURE__*/ T.HttpError(409),
+    ),
   ).pipe(C.withConflictError, C.withQuotaError) {}
 export class MalformedCertificateException
   extends /*@__PURE__*/ S.TaggedError<MalformedCertificateException>()(
     "MalformedCertificateException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(
-      T.AwsQueryError({ code: "MalformedCertificate", httpResponseCode: 400 }),
-      T.HttpError(400),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "MalformedCertificate", httpResponseCode: 400 }),
+      /*@__PURE__*/ T.HttpError(400),
     ),
   ).pipe(C.withBadRequestError) {}
 export class MalformedPolicyDocumentException
   extends /*@__PURE__*/ S.TaggedError<MalformedPolicyDocumentException>()(
     "MalformedPolicyDocumentException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(
-      T.AwsQueryError({ code: "MalformedPolicyDocument", httpResponseCode: 400 }),
-      T.HttpError(400),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "MalformedPolicyDocument", httpResponseCode: 400 }),
+      /*@__PURE__*/ T.HttpError(400),
     ),
   ).pipe(C.withBadRequestError) {}
 export class NameConflictException
   extends /*@__PURE__*/ S.TaggedError<NameConflictException>()(
     "NameConflictException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(T.AwsQueryError({ code: "NameConflict", httpResponseCode: 409 }), T.HttpError(409)),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "NameConflict", httpResponseCode: 409 }),
+      /*@__PURE__*/ T.HttpError(409),
+    ),
   ).pipe(C.withConflictError) {}
 export class NoSuchEntityException
   extends /*@__PURE__*/ S.TaggedError<NoSuchEntityException>()(
     "NoSuchEntityException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(T.AwsQueryError({ code: "NoSuchEntity", httpResponseCode: 404 }), T.HttpError(404)),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "NoSuchEntity", httpResponseCode: 404 }),
+      /*@__PURE__*/ T.HttpError(404),
+    ),
   ).pipe(C.withBadRequestError, C.withNotFoundError) {}
 export class OpenIdIdpCommunicationErrorException
   extends /*@__PURE__*/ S.TaggedError<OpenIdIdpCommunicationErrorException>()(
     "OpenIdIdpCommunicationErrorException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(
-      T.AwsQueryError({ code: "OpenIdIdpCommunicationError", httpResponseCode: 400 }),
-      T.HttpError(400),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "OpenIdIdpCommunicationError", httpResponseCode: 400 }),
+      /*@__PURE__*/ T.HttpError(400),
     ),
+  ).pipe(C.withBadRequestError) {}
+export class OrganizationLevelResourcesExistException
+  extends /*@__PURE__*/ S.TaggedError<OrganizationLevelResourcesExistException>()(
+    "OrganizationLevelResourcesExistException",
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(400),
   ).pipe(C.withBadRequestError) {}
 export class OrganizationNotFoundException
   extends /*@__PURE__*/ S.TaggedError<OrganizationNotFoundException>()(
     "OrganizationNotFoundException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(400),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(400),
   ).pipe(C.withBadRequestError) {}
 export class OrganizationNotInAllFeaturesModeException
   extends /*@__PURE__*/ S.TaggedError<OrganizationNotInAllFeaturesModeException>()(
     "OrganizationNotInAllFeaturesModeException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(400),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(400),
   ).pipe(C.withBadRequestError) {}
 export class PasswordPolicyViolationException
   extends /*@__PURE__*/ S.TaggedError<PasswordPolicyViolationException>()(
     "PasswordPolicyViolationException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(
-      T.AwsQueryError({ code: "PasswordPolicyViolation", httpResponseCode: 400 }),
-      T.HttpError(400),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "PasswordPolicyViolation", httpResponseCode: 400 }),
+      /*@__PURE__*/ T.HttpError(400),
     ),
   ).pipe(C.withBadRequestError) {}
 export class PolicyEvaluationException
   extends /*@__PURE__*/ S.TaggedError<PolicyEvaluationException>()(
     "PolicyEvaluationException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(T.AwsQueryError({ code: "PolicyEvaluation", httpResponseCode: 500 }), T.HttpError(500)),
-  ).pipe(C.withServerError) {}
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "PolicyEvaluation", httpResponseCode: 500 }),
+      /*@__PURE__*/ T.HttpError(500),
+    ),
+  ).pipe(C.withServerError, C.withRetryableError) {}
 export class PolicyNotAttachableException
   extends /*@__PURE__*/ S.TaggedError<PolicyNotAttachableException>()(
     "PolicyNotAttachableException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(
-      T.AwsQueryError({ code: "PolicyNotAttachable", httpResponseCode: 400 }),
-      T.HttpError(400),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "PolicyNotAttachable", httpResponseCode: 400 }),
+      /*@__PURE__*/ T.HttpError(400),
     ),
   ).pipe(C.withBadRequestError) {}
 export class ReportGenerationLimitExceededException
   extends /*@__PURE__*/ S.TaggedError<ReportGenerationLimitExceededException>()(
     "ReportGenerationLimitExceededException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(
-      T.AwsQueryError({ code: "ReportGenerationLimitExceeded", httpResponseCode: 409 }),
-      T.HttpError(409),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({
+        code: "ReportGenerationLimitExceeded",
+        httpResponseCode: 409,
+      }),
+      /*@__PURE__*/ T.HttpError(409),
     ),
   ).pipe(C.withConflictError) {}
 export class RequestLimitExceeded
   extends /*@__PURE__*/ S.TaggedError<RequestLimitExceeded>()("RequestLimitExceeded", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
   }).pipe(C.withThrottlingError, C.withRetryableError) {}
 export class RoleModifiedException
   extends /*@__PURE__*/ S.TaggedError<RoleModifiedException>()(
     "RoleModifiedException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(T.AwsQueryError({ code: "RoleModified", httpResponseCode: 409 }), T.HttpError(409)),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "RoleModified", httpResponseCode: 409 }),
+      /*@__PURE__*/ T.HttpError(409),
+    ),
   ).pipe(C.withConflictError) {}
 export class RoleTemplateDisabledException
   extends /*@__PURE__*/ S.TaggedError<RoleTemplateDisabledException>()(
     "RoleTemplateDisabledException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(
-      T.AwsQueryError({ code: "RoleTemplateDisabled", httpResponseCode: 400 }),
-      T.HttpError(400),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "RoleTemplateDisabled", httpResponseCode: 400 }),
+      /*@__PURE__*/ T.HttpError(400),
     ),
   ).pipe(C.withBadRequestError) {}
 export class ServiceAccessNotEnabledException
   extends /*@__PURE__*/ S.TaggedError<ServiceAccessNotEnabledException>()(
     "ServiceAccessNotEnabledException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(400),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(400),
   ).pipe(C.withBadRequestError) {}
 export class ServiceFailureException
   extends /*@__PURE__*/ S.TaggedError<ServiceFailureException>()(
     "ServiceFailureException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(T.AwsQueryError({ code: "ServiceFailure", httpResponseCode: 500 }), T.HttpError(500)),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "ServiceFailure", httpResponseCode: 500 }),
+      /*@__PURE__*/ T.HttpError(500),
+    ),
   ).pipe(C.withServerError, C.withRetryableError) {}
 export class ServiceNotSupportedException
   extends /*@__PURE__*/ S.TaggedError<ServiceNotSupportedException>()(
     "ServiceNotSupportedException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(
-      T.AwsQueryError({ code: "NotSupportedService", httpResponseCode: 404 }),
-      T.HttpError(404),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "NotSupportedService", httpResponseCode: 404 }),
+      /*@__PURE__*/ T.HttpError(404),
     ),
   ).pipe(C.withBadRequestError) {}
 export class UnmodifiableEntityException
   extends /*@__PURE__*/ S.TaggedError<UnmodifiableEntityException>()(
     "UnmodifiableEntityException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(T.AwsQueryError({ code: "UnmodifiableEntity", httpResponseCode: 400 }), T.HttpError(400)),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({ code: "UnmodifiableEntity", httpResponseCode: 400 }),
+      /*@__PURE__*/ T.HttpError(400),
+    ),
   ).pipe(C.withBadRequestError) {}
 export class UnrecognizedPublicKeyEncodingException
   extends /*@__PURE__*/ S.TaggedError<UnrecognizedPublicKeyEncodingException>()(
     "UnrecognizedPublicKeyEncodingException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.all(
-      T.AwsQueryError({ code: "UnrecognizedPublicKeyEncoding", httpResponseCode: 400 }),
-      T.HttpError(400),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.all(
+      /*@__PURE__*/ T.AwsQueryError({
+        code: "UnrecognizedPublicKeyEncoding",
+        httpResponseCode: 400,
+      }),
+      /*@__PURE__*/ T.HttpError(400),
     ),
   ).pipe(C.withBadRequestError) {}
 export type DelegationRequestIdType = string;
 export interface AcceptDelegationRequestRequest {
   DelegationRequestId: string;
 }
-export const AcceptDelegationRequestRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ DelegationRequestId: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "AcceptDelegationRequestRequest",
-}) as any as S.Schema<AcceptDelegationRequestRequest>;
 export interface AcceptDelegationRequestResponse {}
-export const AcceptDelegationRequestResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "AcceptDelegationRequestResponse",
-}) as any as S.Schema<AcceptDelegationRequestResponse>;
 export type ArnType = string;
 export type IntegerType = number;
 export type StringType = string;
 export type ReplacementValueListType = string[];
-export const ReplacementValueListType = /*@__PURE__*/ S.Array(S.String);
 export interface ReplacementValueEntry {
   Values: string[];
 }
-export const ReplacementValueEntry = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Values: ReplacementValueListType }),
-).annotate({ identifier: "ReplacementValueEntry" }) as any as S.Schema<ReplacementValueEntry>;
 export type MapStringReplacementValueEntry = { [key: string]: ReplacementValueEntry | undefined };
-export const MapStringReplacementValueEntry = /*@__PURE__*/ S.Record(
-  S.String,
-  ReplacementValueEntry.pipe(S.optional),
-);
 export interface AcquireRoleRequest {
   TemplateArn: string;
-  TemplateMinorVersion?: number;
-  ReplacementValues?: { [key: string]: ReplacementValueEntry | undefined };
+  TemplateMinorVersion?: number | undefined;
+  ReplacementValues?: { [key: string]: ReplacementValueEntry | undefined } | undefined;
 }
-export const AcquireRoleRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    TemplateArn: S.String,
-    TemplateMinorVersion: S.optional(S.Number),
-    ReplacementValues: S.optional(MapStringReplacementValueEntry),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "AcquireRoleRequest" }) as any as S.Schema<AcquireRoleRequest>;
 export type PathType = string;
 export type RoleNameType = string;
 export type IdType = string;
 export type PolicyDocumentType = string;
 export type RoleDescriptionType = string;
 export type RoleMaxSessionDurationType = number;
+export type MaxSigninSessionDurationType = number;
 export type PermissionsBoundaryAttachmentType = "PermissionsBoundaryPolicy" | (string & {});
-export const PermissionsBoundaryAttachmentType = S.String;
-
 export interface AttachedPermissionsBoundary {
-  PermissionsBoundaryType?: PermissionsBoundaryAttachmentType;
-  PermissionsBoundaryArn?: string;
+  PermissionsBoundaryType?: PermissionsBoundaryAttachmentType | undefined;
+  PermissionsBoundaryArn?: string | undefined;
 }
-export const AttachedPermissionsBoundary = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PermissionsBoundaryType: S.optional(PermissionsBoundaryAttachmentType),
-    PermissionsBoundaryArn: S.optional(S.String),
-  }),
-).annotate({
-  identifier: "AttachedPermissionsBoundary",
-}) as any as S.Schema<AttachedPermissionsBoundary>;
 export type TagKeyType = string;
 export type TagValueType = string;
 export interface Tag {
   Key: string;
   Value: string;
 }
-export const Tag = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Key: S.String, Value: S.String }),
-).annotate({ identifier: "Tag" }) as any as S.Schema<Tag>;
 export type TagListType = Tag[];
-export const TagListType = /*@__PURE__*/ S.Array(Tag);
 export interface RoleLastUsed {
-  LastUsedDate?: Date;
-  Region?: string;
+  LastUsedDate?: Date | undefined;
+  Region?: string | undefined;
 }
-export const RoleLastUsed = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    LastUsedDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    Region: S.optional(S.String),
-  }),
-).annotate({ identifier: "RoleLastUsed" }) as any as S.Schema<RoleLastUsed>;
 export interface SourceRoleTemplate {
   TemplateArn: string;
   TemplateMinorVersion: number;
 }
-export const SourceRoleTemplate = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ TemplateArn: S.String, TemplateMinorVersion: S.Number }),
-).annotate({ identifier: "SourceRoleTemplate" }) as any as S.Schema<SourceRoleTemplate>;
 export interface Role {
   Path: string;
   RoleName: string;
   RoleId: string;
   Arn: string;
   CreateDate: Date;
-  AssumeRolePolicyDocument?: string;
-  Description?: string;
-  MaxSessionDuration?: number;
-  PermissionsBoundary?: AttachedPermissionsBoundary;
-  Tags?: Tag[];
-  RoleLastUsed?: RoleLastUsed;
-  SourceRoleTemplate?: SourceRoleTemplate;
+  AssumeRolePolicyDocument?: string | undefined;
+  Description?: string | undefined;
+  MaxSessionDuration?: number | undefined;
+  MaxSigninSessionDuration?: number | undefined;
+  PermissionsBoundary?: AttachedPermissionsBoundary | undefined;
+  Tags?: Tag[] | undefined;
+  RoleLastUsed?: RoleLastUsed | undefined;
+  SourceRoleTemplate?: SourceRoleTemplate | undefined;
 }
-export const Role = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Path: S.String,
-    RoleName: S.String,
-    RoleId: S.String,
-    Arn: S.String,
-    CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
-    AssumeRolePolicyDocument: S.optional(S.String),
-    Description: S.optional(S.String),
-    MaxSessionDuration: S.optional(S.Number),
-    PermissionsBoundary: S.optional(AttachedPermissionsBoundary),
-    Tags: S.optional(TagListType),
-    RoleLastUsed: S.optional(RoleLastUsed),
-    SourceRoleTemplate: S.optional(SourceRoleTemplate),
-  }),
-).annotate({ identifier: "Role" }) as any as S.Schema<Role>;
 export interface AcquireRoleResponse {
   Role: Role;
 }
-export const AcquireRoleResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Role: Role }).pipe(ns),
-).annotate({ identifier: "AcquireRoleResponse" }) as any as S.Schema<AcquireRoleResponse>;
 export type ClientIDType = string;
 export interface AddClientIDToOpenIDConnectProviderRequest {
   OpenIDConnectProviderArn: string;
   ClientID: string;
 }
-export const AddClientIDToOpenIDConnectProviderRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ OpenIDConnectProviderArn: S.String, ClientID: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "AddClientIDToOpenIDConnectProviderRequest",
-}) as any as S.Schema<AddClientIDToOpenIDConnectProviderRequest>;
 export interface AddClientIDToOpenIDConnectProviderResponse {}
-export const AddClientIDToOpenIDConnectProviderResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "AddClientIDToOpenIDConnectProviderResponse",
-}) as any as S.Schema<AddClientIDToOpenIDConnectProviderResponse>;
 export type InstanceProfileNameType = string;
 export interface AddRoleToInstanceProfileRequest {
   InstanceProfileName: string;
   RoleName: string;
 }
-export const AddRoleToInstanceProfileRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ InstanceProfileName: S.String, RoleName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "AddRoleToInstanceProfileRequest",
-}) as any as S.Schema<AddRoleToInstanceProfileRequest>;
 export interface AddRoleToInstanceProfileResponse {}
-export const AddRoleToInstanceProfileResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "AddRoleToInstanceProfileResponse",
-}) as any as S.Schema<AddRoleToInstanceProfileResponse>;
 export type GroupNameType = string;
 export type ExistingUserNameType = string;
 export interface AddUserToGroupRequest {
   GroupName: string;
   UserName: string;
 }
-export const AddUserToGroupRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ GroupName: S.String, UserName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "AddUserToGroupRequest" }) as any as S.Schema<AddUserToGroupRequest>;
 export interface AddUserToGroupResponse {}
-export const AddUserToGroupResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate(
-  { identifier: "AddUserToGroupResponse" },
-) as any as S.Schema<AddUserToGroupResponse>;
 export interface AssociateDelegationRequestRequest {
   DelegationRequestId: string;
 }
-export const AssociateDelegationRequestRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ DelegationRequestId: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "AssociateDelegationRequestRequest",
-}) as any as S.Schema<AssociateDelegationRequestRequest>;
 export interface AssociateDelegationRequestResponse {}
-export const AssociateDelegationRequestResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "AssociateDelegationRequestResponse",
-}) as any as S.Schema<AssociateDelegationRequestResponse>;
 export interface AttachGroupPolicyRequest {
   GroupName: string;
   PolicyArn: string;
 }
-export const AttachGroupPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ GroupName: S.String, PolicyArn: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "AttachGroupPolicyRequest" }) as any as S.Schema<AttachGroupPolicyRequest>;
 export interface AttachGroupPolicyResponse {}
-export const AttachGroupPolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "AttachGroupPolicyResponse",
-}) as any as S.Schema<AttachGroupPolicyResponse>;
 export interface AttachRolePolicyRequest {
   RoleName: string;
   PolicyArn: string;
 }
-export const AttachRolePolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ RoleName: S.String, PolicyArn: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "AttachRolePolicyRequest" }) as any as S.Schema<AttachRolePolicyRequest>;
 export interface AttachRolePolicyResponse {}
-export const AttachRolePolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({ identifier: "AttachRolePolicyResponse" }) as any as S.Schema<AttachRolePolicyResponse>;
 export type UserNameType = string;
 export interface AttachUserPolicyRequest {
   UserName: string;
   PolicyArn: string;
 }
-export const AttachUserPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.String, PolicyArn: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "AttachUserPolicyRequest" }) as any as S.Schema<AttachUserPolicyRequest>;
 export interface AttachUserPolicyResponse {}
-export const AttachUserPolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({ identifier: "AttachUserPolicyResponse" }) as any as S.Schema<AttachUserPolicyResponse>;
 export type PasswordType = string | redacted.Redacted<string>;
 export interface ChangePasswordRequest {
   OldPassword: string | redacted.Redacted<string>;
   NewPassword: string | redacted.Redacted<string>;
 }
-export const ChangePasswordRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ OldPassword: SensitiveString, NewPassword: SensitiveString }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "ChangePasswordRequest" }) as any as S.Schema<ChangePasswordRequest>;
 export interface ChangePasswordResponse {}
-export const ChangePasswordResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate(
-  { identifier: "ChangePasswordResponse" },
-) as any as S.Schema<ChangePasswordResponse>;
 export interface CreateAccessKeyRequest {
-  UserName?: string;
+  UserName?: string | undefined;
 }
-export const CreateAccessKeyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.optional(S.String) }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "CreateAccessKeyRequest" }) as any as S.Schema<CreateAccessKeyRequest>;
 export type AccessKeyIdType = string;
 export type StatusType = "Active" | "Inactive" | "Expired" | (string & {});
-export const StatusType = S.String;
-
 export type AccessKeySecretType = string | redacted.Redacted<string>;
 export interface AccessKey {
   UserName: string;
   AccessKeyId: string;
   Status: StatusType;
   SecretAccessKey: string | redacted.Redacted<string>;
-  CreateDate?: Date;
+  CreateDate?: Date | undefined;
 }
-export const AccessKey = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.String,
-    AccessKeyId: S.String,
-    Status: StatusType,
-    SecretAccessKey: SensitiveString,
-    CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-  }),
-).annotate({ identifier: "AccessKey" }) as any as S.Schema<AccessKey>;
 export interface CreateAccessKeyResponse {
   AccessKey: AccessKey;
 }
-export const CreateAccessKeyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AccessKey: AccessKey }).pipe(ns),
-).annotate({ identifier: "CreateAccessKeyResponse" }) as any as S.Schema<CreateAccessKeyResponse>;
 export type AccountAliasType = string;
 export interface CreateAccountAliasRequest {
   AccountAlias: string;
 }
-export const CreateAccountAliasRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AccountAlias: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "CreateAccountAliasRequest",
-}) as any as S.Schema<CreateAccountAliasRequest>;
 export interface CreateAccountAliasResponse {}
-export const CreateAccountAliasResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "CreateAccountAliasResponse",
-}) as any as S.Schema<CreateAccountAliasResponse>;
 export type AccountIdType = string;
 export type DelegationRequestDescriptionType = string;
 export type PolicyParameterNameType = string;
 export type PolicyParameterValueType = string;
 export type PolicyParameterValuesListType = string[];
-export const PolicyParameterValuesListType = /*@__PURE__*/ S.Array(S.String);
 export type PolicyParameterTypeEnum = "string" | "stringList" | (string & {});
-export const PolicyParameterTypeEnum = S.String;
-
 export interface PolicyParameter {
-  Name?: string;
-  Values?: string[];
-  Type?: PolicyParameterTypeEnum;
+  Name?: string | undefined;
+  Values?: string[] | undefined;
+  Type?: PolicyParameterTypeEnum | undefined;
 }
-export const PolicyParameter = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Name: S.optional(S.String),
-    Values: S.optional(PolicyParameterValuesListType),
-    Type: S.optional(PolicyParameterTypeEnum),
-  }),
-).annotate({ identifier: "PolicyParameter" }) as any as S.Schema<PolicyParameter>;
 export type PolicyParameterListType = PolicyParameter[];
-export const PolicyParameterListType = /*@__PURE__*/ S.Array(PolicyParameter);
 export interface DelegationPermission {
-  PolicyTemplateArn?: string;
-  Parameters?: PolicyParameter[];
+  PolicyTemplateArn?: string | undefined;
+  Parameters?: PolicyParameter[] | undefined;
 }
-export const DelegationPermission = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PolicyTemplateArn: S.optional(S.String),
-    Parameters: S.optional(PolicyParameterListType),
-  }),
-).annotate({ identifier: "DelegationPermission" }) as any as S.Schema<DelegationPermission>;
 export type RequestMessageType = string;
 export type RequestorWorkflowIdType = string;
 export type RedirectUrlType = string;
 export type NotificationChannelType = string;
 export type SessionDurationType = number;
 export interface CreateDelegationRequestRequest {
-  OwnerAccountId?: string;
+  OwnerAccountId?: string | undefined;
   Description: string;
   Permissions: DelegationPermission;
-  RequestMessage?: string;
+  RequestMessage?: string | undefined;
   RequestorWorkflowId: string;
-  RedirectUrl?: string;
+  RedirectUrl?: string | undefined;
   NotificationChannel: string;
   SessionDuration: number;
-  OnlySendByOwner?: boolean;
+  OnlySendByOwner?: boolean | undefined;
 }
-export const CreateDelegationRequestRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    OwnerAccountId: S.optional(S.String),
-    Description: S.String,
-    Permissions: DelegationPermission,
-    RequestMessage: S.optional(S.String),
-    RequestorWorkflowId: S.String,
-    RedirectUrl: S.optional(S.String),
-    NotificationChannel: S.String,
-    SessionDuration: S.Number,
-    OnlySendByOwner: S.optional(S.Boolean),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "CreateDelegationRequestRequest",
-}) as any as S.Schema<CreateDelegationRequestRequest>;
 export type ConsoleDeepLinkType = string;
 export interface CreateDelegationRequestResponse {
-  ConsoleDeepLink?: string;
-  DelegationRequestId?: string;
+  ConsoleDeepLink?: string | undefined;
+  DelegationRequestId?: string | undefined;
 }
-export const CreateDelegationRequestResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ConsoleDeepLink: S.optional(S.String),
-    DelegationRequestId: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "CreateDelegationRequestResponse",
-}) as any as S.Schema<CreateDelegationRequestResponse>;
 export interface CreateGroupRequest {
-  Path?: string;
+  Path?: string | undefined;
   GroupName: string;
 }
-export const CreateGroupRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Path: S.optional(S.String), GroupName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "CreateGroupRequest" }) as any as S.Schema<CreateGroupRequest>;
 export interface Group {
   Path: string;
   GroupName: string;
@@ -997,37 +889,15 @@ export interface Group {
   Arn: string;
   CreateDate: Date;
 }
-export const Group = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Path: S.String,
-    GroupName: S.String,
-    GroupId: S.String,
-    Arn: S.String,
-    CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
-  }),
-).annotate({ identifier: "Group" }) as any as S.Schema<Group>;
 export interface CreateGroupResponse {
   Group: Group;
 }
-export const CreateGroupResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Group: Group }).pipe(ns),
-).annotate({ identifier: "CreateGroupResponse" }) as any as S.Schema<CreateGroupResponse>;
 export interface CreateInstanceProfileRequest {
   InstanceProfileName: string;
-  Path?: string;
-  Tags?: Tag[];
+  Path?: string | undefined;
+  Tags?: Tag[] | undefined;
 }
-export const CreateInstanceProfileRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    InstanceProfileName: S.String,
-    Path: S.optional(S.String),
-    Tags: S.optional(TagListType),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "CreateInstanceProfileRequest",
-}) as any as S.Schema<CreateInstanceProfileRequest>;
 export type RoleListType = Role[];
-export const RoleListType = /*@__PURE__*/ S.Array(Role);
 export interface InstanceProfile {
   Path: string;
   InstanceProfileName: string;
@@ -1035,285 +905,146 @@ export interface InstanceProfile {
   Arn: string;
   CreateDate: Date;
   Roles: Role[];
-  Tags?: Tag[];
+  Tags?: Tag[] | undefined;
 }
-export const InstanceProfile = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Path: S.String,
-    InstanceProfileName: S.String,
-    InstanceProfileId: S.String,
-    Arn: S.String,
-    CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
-    Roles: RoleListType,
-    Tags: S.optional(TagListType),
-  }),
-).annotate({ identifier: "InstanceProfile" }) as any as S.Schema<InstanceProfile>;
 export interface CreateInstanceProfileResponse {
   InstanceProfile: InstanceProfile;
 }
-export const CreateInstanceProfileResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ InstanceProfile: InstanceProfile }).pipe(ns),
-).annotate({
-  identifier: "CreateInstanceProfileResponse",
-}) as any as S.Schema<CreateInstanceProfileResponse>;
 export interface CreateLoginProfileRequest {
-  UserName?: string;
-  Password?: string | redacted.Redacted<string>;
-  PasswordResetRequired?: boolean;
+  UserName?: string | undefined;
+  Password?: string | redacted.Redacted<string> | undefined;
+  PasswordResetRequired?: boolean | undefined;
+  MaxSigninSessionDuration?: number | undefined;
 }
-export const CreateLoginProfileRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.optional(S.String),
-    Password: S.optional(SensitiveString),
-    PasswordResetRequired: S.optional(S.Boolean),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "CreateLoginProfileRequest",
-}) as any as S.Schema<CreateLoginProfileRequest>;
 export interface LoginProfile {
   UserName: string;
   CreateDate: Date;
-  PasswordResetRequired?: boolean;
+  PasswordResetRequired?: boolean | undefined;
+  MaxSigninSessionDuration?: number | undefined;
 }
-export const LoginProfile = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.String,
-    CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
-    PasswordResetRequired: S.optional(S.Boolean),
-  }),
-).annotate({ identifier: "LoginProfile" }) as any as S.Schema<LoginProfile>;
 export interface CreateLoginProfileResponse {
   LoginProfile: LoginProfile;
 }
-export const CreateLoginProfileResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ LoginProfile: LoginProfile }).pipe(ns),
-).annotate({
-  identifier: "CreateLoginProfileResponse",
-}) as any as S.Schema<CreateLoginProfileResponse>;
 export type OpenIDConnectProviderUrlType = string;
 export type ClientIDListType = string[];
-export const ClientIDListType = /*@__PURE__*/ S.Array(S.String);
 export type ThumbprintType = string;
 export type ThumbprintListType = string[];
-export const ThumbprintListType = /*@__PURE__*/ S.Array(S.String);
+export type ContextProviderSourceKeyType = string;
+export type ContextProviderTargetKeyType = string;
+export interface ContextProviderKeyDefinition {
+  SourceKey: string;
+  TargetKey?: string | undefined;
+}
+export type KeyDefinitionListType = ContextProviderKeyDefinition[];
+export type SubjectTypeValueType = string;
+export interface ContextProvider {
+  KeyDefinitionList?: ContextProviderKeyDefinition[] | undefined;
+  SubjectSourceKey: string;
+  SubjectTypeValue?: string | undefined;
+  SubjectTypeSourceKey?: string | undefined;
+}
+export type IdentityCenterInstanceArnType = string;
 export interface CreateOpenIDConnectProviderRequest {
   Url: string;
-  ClientIDList?: string[];
-  ThumbprintList?: string[];
-  Tags?: Tag[];
+  ClientIDList?: string[] | undefined;
+  ThumbprintList?: string[] | undefined;
+  Tags?: Tag[] | undefined;
+  ContextProvider?: ContextProvider | undefined;
+  IdentityCenterInstanceArn?: string | undefined;
 }
-export const CreateOpenIDConnectProviderRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Url: S.String,
-    ClientIDList: S.optional(ClientIDListType),
-    ThumbprintList: S.optional(ThumbprintListType),
-    Tags: S.optional(TagListType),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "CreateOpenIDConnectProviderRequest",
-}) as any as S.Schema<CreateOpenIDConnectProviderRequest>;
 export interface CreateOpenIDConnectProviderResponse {
-  OpenIDConnectProviderArn?: string;
-  Tags?: Tag[];
+  OpenIDConnectProviderArn?: string | undefined;
+  Tags?: Tag[] | undefined;
 }
-export const CreateOpenIDConnectProviderResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ OpenIDConnectProviderArn: S.optional(S.String), Tags: S.optional(TagListType) }).pipe(
-    ns,
-  ),
-).annotate({
-  identifier: "CreateOpenIDConnectProviderResponse",
-}) as any as S.Schema<CreateOpenIDConnectProviderResponse>;
 export type PolicyNameType = string;
 export type PolicyPathType = string;
 export type PolicyDescriptionType = string;
 export interface CreatePolicyRequest {
   PolicyName: string;
-  Path?: string;
+  Path?: string | undefined;
   PolicyDocument: string;
-  Description?: string;
-  Tags?: Tag[];
+  Description?: string | undefined;
+  Tags?: Tag[] | undefined;
 }
-export const CreatePolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PolicyName: S.String,
-    Path: S.optional(S.String),
-    PolicyDocument: S.String,
-    Description: S.optional(S.String),
-    Tags: S.optional(TagListType),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "CreatePolicyRequest" }) as any as S.Schema<CreatePolicyRequest>;
 export type PolicyVersionIdType = string;
 export type AttachmentCountType = number;
 export interface Policy {
-  PolicyName?: string;
-  PolicyId?: string;
-  Arn?: string;
-  Path?: string;
-  DefaultVersionId?: string;
-  AttachmentCount?: number;
-  PermissionsBoundaryUsageCount?: number;
-  IsAttachable?: boolean;
-  Description?: string;
-  CreateDate?: Date;
-  UpdateDate?: Date;
-  Tags?: Tag[];
+  PolicyName?: string | undefined;
+  PolicyId?: string | undefined;
+  Arn?: string | undefined;
+  Path?: string | undefined;
+  DefaultVersionId?: string | undefined;
+  AttachmentCount?: number | undefined;
+  PermissionsBoundaryUsageCount?: number | undefined;
+  IsAttachable?: boolean | undefined;
+  Description?: string | undefined;
+  CreateDate?: Date | undefined;
+  UpdateDate?: Date | undefined;
+  Tags?: Tag[] | undefined;
 }
-export const Policy = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PolicyName: S.optional(S.String),
-    PolicyId: S.optional(S.String),
-    Arn: S.optional(S.String),
-    Path: S.optional(S.String),
-    DefaultVersionId: S.optional(S.String),
-    AttachmentCount: S.optional(S.Number),
-    PermissionsBoundaryUsageCount: S.optional(S.Number),
-    IsAttachable: S.optional(S.Boolean),
-    Description: S.optional(S.String),
-    CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    UpdateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    Tags: S.optional(TagListType),
-  }),
-).annotate({ identifier: "Policy" }) as any as S.Schema<Policy>;
 export interface CreatePolicyResponse {
-  Policy?: Policy;
+  Policy?: Policy | undefined;
 }
-export const CreatePolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Policy: S.optional(Policy) }).pipe(ns),
-).annotate({ identifier: "CreatePolicyResponse" }) as any as S.Schema<CreatePolicyResponse>;
 export interface CreatePolicyVersionRequest {
   PolicyArn: string;
   PolicyDocument: string;
-  SetAsDefault?: boolean;
+  SetAsDefault?: boolean | undefined;
 }
-export const CreatePolicyVersionRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PolicyArn: S.String,
-    PolicyDocument: S.String,
-    SetAsDefault: S.optional(S.Boolean),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "CreatePolicyVersionRequest",
-}) as any as S.Schema<CreatePolicyVersionRequest>;
 export interface PolicyVersion {
-  Document?: string;
-  VersionId?: string;
-  IsDefaultVersion?: boolean;
-  CreateDate?: Date;
+  Document?: string | undefined;
+  VersionId?: string | undefined;
+  IsDefaultVersion?: boolean | undefined;
+  CreateDate?: Date | undefined;
 }
-export const PolicyVersion = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Document: S.optional(S.String),
-    VersionId: S.optional(S.String),
-    IsDefaultVersion: S.optional(S.Boolean),
-    CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-  }),
-).annotate({ identifier: "PolicyVersion" }) as any as S.Schema<PolicyVersion>;
 export interface CreatePolicyVersionResponse {
-  PolicyVersion?: PolicyVersion;
+  PolicyVersion?: PolicyVersion | undefined;
 }
-export const CreatePolicyVersionResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ PolicyVersion: S.optional(PolicyVersion) }).pipe(ns),
-).annotate({
-  identifier: "CreatePolicyVersionResponse",
-}) as any as S.Schema<CreatePolicyVersionResponse>;
 export interface CreateRoleRequest {
-  Path?: string;
+  Path?: string | undefined;
   RoleName: string;
   AssumeRolePolicyDocument: string;
-  Description?: string;
-  MaxSessionDuration?: number;
-  PermissionsBoundary?: string;
-  Tags?: Tag[];
+  Description?: string | undefined;
+  MaxSessionDuration?: number | undefined;
+  MaxSigninSessionDuration?: number | undefined;
+  PermissionsBoundary?: string | undefined;
+  Tags?: Tag[] | undefined;
 }
-export const CreateRoleRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Path: S.optional(S.String),
-    RoleName: S.String,
-    AssumeRolePolicyDocument: S.String,
-    Description: S.optional(S.String),
-    MaxSessionDuration: S.optional(S.Number),
-    PermissionsBoundary: S.optional(S.String),
-    Tags: S.optional(TagListType),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "CreateRoleRequest" }) as any as S.Schema<CreateRoleRequest>;
 export interface CreateRoleResponse {
   Role: Role;
 }
-export const CreateRoleResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Role: Role }).pipe(ns),
-).annotate({ identifier: "CreateRoleResponse" }) as any as S.Schema<CreateRoleResponse>;
 export type SAMLMetadataDocumentType = string;
 export type SAMLProviderNameType = string;
 export type AssertionEncryptionModeType = "Required" | "Allowed" | (string & {});
-export const AssertionEncryptionModeType = S.String;
-
 export type PrivateKeyType = string | redacted.Redacted<string>;
 export interface CreateSAMLProviderRequest {
   SAMLMetadataDocument: string;
   Name: string;
-  Tags?: Tag[];
-  AssertionEncryptionMode?: AssertionEncryptionModeType;
-  AddPrivateKey?: string | redacted.Redacted<string>;
+  Tags?: Tag[] | undefined;
+  AssertionEncryptionMode?: AssertionEncryptionModeType | undefined;
+  AddPrivateKey?: string | redacted.Redacted<string> | undefined;
+  ContextProvider?: ContextProvider | undefined;
+  IdentityCenterInstanceArn?: string | undefined;
 }
-export const CreateSAMLProviderRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    SAMLMetadataDocument: S.String,
-    Name: S.String,
-    Tags: S.optional(TagListType),
-    AssertionEncryptionMode: S.optional(AssertionEncryptionModeType),
-    AddPrivateKey: S.optional(SensitiveString),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "CreateSAMLProviderRequest",
-}) as any as S.Schema<CreateSAMLProviderRequest>;
 export interface CreateSAMLProviderResponse {
-  SAMLProviderArn?: string;
-  Tags?: Tag[];
+  SAMLProviderArn?: string | undefined;
+  Tags?: Tag[] | undefined;
 }
-export const CreateSAMLProviderResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ SAMLProviderArn: S.optional(S.String), Tags: S.optional(TagListType) }).pipe(ns),
-).annotate({
-  identifier: "CreateSAMLProviderResponse",
-}) as any as S.Schema<CreateSAMLProviderResponse>;
 export type CustomSuffixType = string;
 export interface CreateServiceLinkedRoleRequest {
   AWSServiceName: string;
-  Description?: string;
-  CustomSuffix?: string;
+  Description?: string | undefined;
+  CustomSuffix?: string | undefined;
 }
-export const CreateServiceLinkedRoleRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AWSServiceName: S.String,
-    Description: S.optional(S.String),
-    CustomSuffix: S.optional(S.String),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "CreateServiceLinkedRoleRequest",
-}) as any as S.Schema<CreateServiceLinkedRoleRequest>;
 export interface CreateServiceLinkedRoleResponse {
-  Role?: Role;
+  Role?: Role | undefined;
 }
-export const CreateServiceLinkedRoleResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Role: S.optional(Role) }).pipe(ns),
-).annotate({
-  identifier: "CreateServiceLinkedRoleResponse",
-}) as any as S.Schema<CreateServiceLinkedRoleResponse>;
 export type ServiceName = string;
 export type CredentialAgeDays = number;
 export interface CreateServiceSpecificCredentialRequest {
   UserName: string;
   ServiceName: string;
-  CredentialAgeDays?: number;
+  CredentialAgeDays?: number | undefined;
 }
-export const CreateServiceSpecificCredentialRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.String,
-    ServiceName: S.String,
-    CredentialAgeDays: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "CreateServiceSpecificCredentialRequest",
-}) as any as S.Schema<CreateServiceSpecificCredentialRequest>;
 export type ServiceUserName = string;
 export type ServicePassword = string | redacted.Redacted<string>;
 export type ServiceCredentialAlias = string;
@@ -1321,585 +1052,354 @@ export type ServiceCredentialSecret = string | redacted.Redacted<string>;
 export type ServiceSpecificCredentialId = string;
 export interface ServiceSpecificCredential {
   CreateDate: Date;
-  ExpirationDate?: Date;
+  ExpirationDate?: Date | undefined;
   ServiceName: string;
-  ServiceUserName?: string;
-  ServicePassword?: string | redacted.Redacted<string>;
-  ServiceCredentialAlias?: string;
-  ServiceCredentialSecret?: string | redacted.Redacted<string>;
+  ServiceUserName?: string | undefined;
+  ServicePassword?: string | redacted.Redacted<string> | undefined;
+  ServiceCredentialAlias?: string | undefined;
+  ServiceCredentialSecret?: string | redacted.Redacted<string> | undefined;
   ServiceSpecificCredentialId: string;
   UserName: string;
   Status: StatusType;
 }
-export const ServiceSpecificCredential = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
-    ExpirationDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    ServiceName: S.String,
-    ServiceUserName: S.optional(S.String),
-    ServicePassword: S.optional(SensitiveString),
-    ServiceCredentialAlias: S.optional(S.String),
-    ServiceCredentialSecret: S.optional(SensitiveString),
-    ServiceSpecificCredentialId: S.String,
-    UserName: S.String,
-    Status: StatusType,
-  }),
-).annotate({
-  identifier: "ServiceSpecificCredential",
-}) as any as S.Schema<ServiceSpecificCredential>;
 export interface CreateServiceSpecificCredentialResponse {
-  ServiceSpecificCredential?: ServiceSpecificCredential;
+  ServiceSpecificCredential?: ServiceSpecificCredential | undefined;
 }
-export const CreateServiceSpecificCredentialResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ServiceSpecificCredential: S.optional(ServiceSpecificCredential) }).pipe(ns),
-).annotate({
-  identifier: "CreateServiceSpecificCredentialResponse",
-}) as any as S.Schema<CreateServiceSpecificCredentialResponse>;
 export interface CreateUserRequest {
-  Path?: string;
+  Path?: string | undefined;
   UserName: string;
-  PermissionsBoundary?: string;
-  Tags?: Tag[];
+  PermissionsBoundary?: string | undefined;
+  Tags?: Tag[] | undefined;
 }
-export const CreateUserRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Path: S.optional(S.String),
-    UserName: S.String,
-    PermissionsBoundary: S.optional(S.String),
-    Tags: S.optional(TagListType),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "CreateUserRequest" }) as any as S.Schema<CreateUserRequest>;
 export interface User {
   Path: string;
   UserName: string;
   UserId: string;
   Arn: string;
   CreateDate: Date;
-  PasswordLastUsed?: Date;
-  PermissionsBoundary?: AttachedPermissionsBoundary;
-  Tags?: Tag[];
+  PasswordLastUsed?: Date | undefined;
+  PermissionsBoundary?: AttachedPermissionsBoundary | undefined;
+  Tags?: Tag[] | undefined;
 }
-export const User = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Path: S.String,
-    UserName: S.String,
-    UserId: S.String,
-    Arn: S.String,
-    CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
-    PasswordLastUsed: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    PermissionsBoundary: S.optional(AttachedPermissionsBoundary),
-    Tags: S.optional(TagListType),
-  }),
-).annotate({ identifier: "User" }) as any as S.Schema<User>;
 export interface CreateUserResponse {
-  User?: User;
+  User?: User | undefined;
 }
-export const CreateUserResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ User: S.optional(User) }).pipe(ns),
-).annotate({ identifier: "CreateUserResponse" }) as any as S.Schema<CreateUserResponse>;
 export type VirtualMFADeviceName = string;
 export interface CreateVirtualMFADeviceRequest {
-  Path?: string;
+  Path?: string | undefined;
   VirtualMFADeviceName: string;
-  Tags?: Tag[];
+  Tags?: Tag[] | undefined;
 }
-export const CreateVirtualMFADeviceRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Path: S.optional(S.String),
-    VirtualMFADeviceName: S.String,
-    Tags: S.optional(TagListType),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "CreateVirtualMFADeviceRequest",
-}) as any as S.Schema<CreateVirtualMFADeviceRequest>;
 export type SerialNumberType = string;
 export type BootstrapDatum = Uint8Array | redacted.Redacted<Uint8Array>;
 export interface VirtualMFADevice {
   SerialNumber: string;
-  Base32StringSeed?: Uint8Array | redacted.Redacted<Uint8Array>;
-  QRCodePNG?: Uint8Array | redacted.Redacted<Uint8Array>;
-  User?: User;
-  EnableDate?: Date;
-  Tags?: Tag[];
+  Base32StringSeed?: Uint8Array | redacted.Redacted<Uint8Array> | undefined;
+  QRCodePNG?: Uint8Array | redacted.Redacted<Uint8Array> | undefined;
+  User?: User | undefined;
+  EnableDate?: Date | undefined;
+  Tags?: Tag[] | undefined;
 }
-export const VirtualMFADevice = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    SerialNumber: S.String,
-    Base32StringSeed: S.optional(SensitiveBlob),
-    QRCodePNG: S.optional(SensitiveBlob),
-    User: S.optional(User),
-    EnableDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    Tags: S.optional(TagListType),
-  }),
-).annotate({ identifier: "VirtualMFADevice" }) as any as S.Schema<VirtualMFADevice>;
 export interface CreateVirtualMFADeviceResponse {
   VirtualMFADevice: VirtualMFADevice;
 }
-export const CreateVirtualMFADeviceResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ VirtualMFADevice: VirtualMFADevice }).pipe(ns),
-).annotate({
-  identifier: "CreateVirtualMFADeviceResponse",
-}) as any as S.Schema<CreateVirtualMFADeviceResponse>;
+export type WorkloadIdentityProviderNameType = string;
+export type WorkloadIdentityProviderDescriptionType = string;
+export type WorkloadIdentityProviderSchemeType = "NONE" | "SPIFFE" | (string & {});
+export type WorkloadIdentityDomainType = string;
+export type WorkloadIdentityProviderScopeType = "ACCOUNT" | "ORGANIZATION" | (string & {});
+export interface CreateWorkloadIdentityProviderRequest {
+  ProviderName: string;
+  Description?: string | undefined;
+  Scheme: WorkloadIdentityProviderSchemeType;
+  WorkloadIdentityDomain?: string | undefined;
+  ResourceScope?: WorkloadIdentityProviderScopeType | undefined;
+  Tags?: Tag[] | undefined;
+}
+export type WorkloadIdentityCertificateAuthorityIdType = string;
+export interface WorkloadIdentityPrivateCa {
+  CertificateAuthorityId: string;
+  AccountId: string;
+}
+export type WorkloadIdentityOutboundSignerStatusType =
+  | "IN_TRANSITION"
+  | "ACTIVE"
+  | "VALIDATING"
+  | "INACTIVE"
+  | (string & {});
+export interface WorkloadIdentityX509OutboundSignerDetail {
+  Configuration?: WorkloadIdentityPrivateCa | undefined;
+  Status?: WorkloadIdentityOutboundSignerStatusType | undefined;
+  StartSigningTime?: Date | undefined;
+  EndSigningTime?: Date | undefined;
+  DiscoveryExpirationTime?: Date | undefined;
+}
+export type WorkloadIdentityX509OutboundSignerListType = WorkloadIdentityX509OutboundSignerDetail[];
+export type WorkloadIdentitySignerAlgorithmType = string;
+export interface WorkloadIdentityJwtSignerConfiguration {
+  KeyAlgorithm: string;
+}
+export interface WorkloadIdentityJwtOutboundSignerDetail {
+  SigningAlgorithm?: string | undefined;
+  Configuration?: WorkloadIdentityJwtSignerConfiguration | undefined;
+  StartSigningTime?: Date | undefined;
+}
+export type WorkloadIdentityJwtOutboundSignerListType = WorkloadIdentityJwtOutboundSignerDetail[];
+export type WorkloadIdentitySignerUriType = string;
+export interface WorkloadIdentityOutboundSigners {
+  X509?: WorkloadIdentityX509OutboundSignerDetail[] | undefined;
+  Jwt?: WorkloadIdentityJwtOutboundSignerDetail[] | undefined;
+  OidcIssuerUri?: string | undefined;
+  BundleEndpointUrl?: string | undefined;
+}
+export interface CreateWorkloadIdentityProviderResponse {
+  Arn: string;
+  ResourceScope: WorkloadIdentityProviderScopeType;
+  ProviderName: string;
+  ProviderId: string;
+  Description?: string | undefined;
+  Scheme: WorkloadIdentityProviderSchemeType;
+  WorkloadIdentityDomain?: string | undefined;
+  OutboundSigners?: WorkloadIdentityOutboundSigners | undefined;
+  Tags?: Tag[] | undefined;
+  CreateDate: Date;
+}
+export type WorkloadIdentityOutboundSignerConfiguration = { X509: WorkloadIdentityPrivateCa };
+export type WorkloadIdentitySigningDelayInHoursType = number;
+export interface CreateWorkloadIdentityProviderOutboundSignerRequest {
+  WorkloadIdentityProviderArn: string;
+  OutboundSigner: WorkloadIdentityOutboundSignerConfiguration;
+  SigningDelayInHours?: number | undefined;
+}
+export interface CreateWorkloadIdentityProviderOutboundSignerResponse {}
+export type WorkloadIdentityTemplateNameType = string;
+export type WorkloadIdentityDescriptionType = string;
+export type WorkloadIdentityResourceScopeType = "ACCOUNT" | "ORGANIZATION" | (string & {});
+export type WorkloadIdentityPathPrefixType = string;
+export type WorkloadIdentityTemplatePathPatternType = string;
+export type WorkloadIdentityReplacementValueListType = string[];
+export interface WorkloadIdentityReplacementValueEntry {
+  Values: string[];
+}
+export type MapStringWorkloadIdentityReplacementValueEntry = {
+  [key: string]: WorkloadIdentityReplacementValueEntry | undefined;
+};
+export interface WorkloadIdentityTemplateDefinitionType {
+  TemplateDefinitionArn: string;
+  ReplacementValues?:
+    | { [key: string]: WorkloadIdentityReplacementValueEntry | undefined }
+    | undefined;
+}
+export interface CreateWorkloadIdentityTemplateRequest {
+  Name?: string | undefined;
+  Description?: string | undefined;
+  ResourceScope?: WorkloadIdentityResourceScopeType | undefined;
+  WorkloadIdentityProviderArn?: string | undefined;
+  PathPrefix?: string | undefined;
+  PathPattern?: string | undefined;
+  AttestationPolicy?: string | undefined;
+  Tags?: Tag[] | undefined;
+  TemplateDefinition?: WorkloadIdentityTemplateDefinitionType | undefined;
+}
+export interface CreateWorkloadIdentityTemplateResponse {
+  Name: string;
+  TemplateId: string;
+  Description?: string | undefined;
+  ResourceScope: WorkloadIdentityResourceScopeType;
+  Arn: string;
+  WorkloadIdentityProviderArn: string;
+  PathPrefix?: string | undefined;
+  PathPattern: string;
+  AttestationPolicy?: string | undefined;
+  Tags?: Tag[] | undefined;
+  CreateDate: Date;
+}
 export interface DeactivateMFADeviceRequest {
-  UserName?: string;
+  UserName?: string | undefined;
   SerialNumber: string;
 }
-export const DeactivateMFADeviceRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.optional(S.String), SerialNumber: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DeactivateMFADeviceRequest",
-}) as any as S.Schema<DeactivateMFADeviceRequest>;
 export interface DeactivateMFADeviceResponse {}
-export const DeactivateMFADeviceResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DeactivateMFADeviceResponse",
-}) as any as S.Schema<DeactivateMFADeviceResponse>;
 export interface DeleteAccessKeyRequest {
-  UserName?: string;
+  UserName?: string | undefined;
   AccessKeyId: string;
 }
-export const DeleteAccessKeyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.optional(S.String), AccessKeyId: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "DeleteAccessKeyRequest" }) as any as S.Schema<DeleteAccessKeyRequest>;
 export interface DeleteAccessKeyResponse {}
-export const DeleteAccessKeyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({ identifier: "DeleteAccessKeyResponse" }) as any as S.Schema<DeleteAccessKeyResponse>;
 export interface DeleteAccountAliasRequest {
   AccountAlias: string;
 }
-export const DeleteAccountAliasRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AccountAlias: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DeleteAccountAliasRequest",
-}) as any as S.Schema<DeleteAccountAliasRequest>;
 export interface DeleteAccountAliasResponse {}
-export const DeleteAccountAliasResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DeleteAccountAliasResponse",
-}) as any as S.Schema<DeleteAccountAliasResponse>;
 export interface DeleteAccountPasswordPolicyRequest {}
-export const DeleteAccountPasswordPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "DeleteAccountPasswordPolicyRequest",
-}) as any as S.Schema<DeleteAccountPasswordPolicyRequest>;
 export interface DeleteAccountPasswordPolicyResponse {}
-export const DeleteAccountPasswordPolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DeleteAccountPasswordPolicyResponse",
-}) as any as S.Schema<DeleteAccountPasswordPolicyResponse>;
 export interface DeleteGroupRequest {
   GroupName: string;
 }
-export const DeleteGroupRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ GroupName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "DeleteGroupRequest" }) as any as S.Schema<DeleteGroupRequest>;
 export interface DeleteGroupResponse {}
-export const DeleteGroupResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "DeleteGroupResponse",
-}) as any as S.Schema<DeleteGroupResponse>;
 export interface DeleteGroupPolicyRequest {
   GroupName: string;
   PolicyName: string;
 }
-export const DeleteGroupPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ GroupName: S.String, PolicyName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "DeleteGroupPolicyRequest" }) as any as S.Schema<DeleteGroupPolicyRequest>;
 export interface DeleteGroupPolicyResponse {}
-export const DeleteGroupPolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DeleteGroupPolicyResponse",
-}) as any as S.Schema<DeleteGroupPolicyResponse>;
 export interface DeleteInstanceProfileRequest {
   InstanceProfileName: string;
 }
-export const DeleteInstanceProfileRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ InstanceProfileName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DeleteInstanceProfileRequest",
-}) as any as S.Schema<DeleteInstanceProfileRequest>;
 export interface DeleteInstanceProfileResponse {}
-export const DeleteInstanceProfileResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DeleteInstanceProfileResponse",
-}) as any as S.Schema<DeleteInstanceProfileResponse>;
 export interface DeleteLoginProfileRequest {
-  UserName?: string;
+  UserName?: string | undefined;
 }
-export const DeleteLoginProfileRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.optional(S.String) }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DeleteLoginProfileRequest",
-}) as any as S.Schema<DeleteLoginProfileRequest>;
 export interface DeleteLoginProfileResponse {}
-export const DeleteLoginProfileResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DeleteLoginProfileResponse",
-}) as any as S.Schema<DeleteLoginProfileResponse>;
 export interface DeleteOpenIDConnectProviderRequest {
   OpenIDConnectProviderArn: string;
 }
-export const DeleteOpenIDConnectProviderRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ OpenIDConnectProviderArn: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DeleteOpenIDConnectProviderRequest",
-}) as any as S.Schema<DeleteOpenIDConnectProviderRequest>;
 export interface DeleteOpenIDConnectProviderResponse {}
-export const DeleteOpenIDConnectProviderResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DeleteOpenIDConnectProviderResponse",
-}) as any as S.Schema<DeleteOpenIDConnectProviderResponse>;
 export interface DeletePolicyRequest {
   PolicyArn: string;
 }
-export const DeletePolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ PolicyArn: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "DeletePolicyRequest" }) as any as S.Schema<DeletePolicyRequest>;
 export interface DeletePolicyResponse {}
-export const DeletePolicyResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "DeletePolicyResponse",
-}) as any as S.Schema<DeletePolicyResponse>;
 export interface DeletePolicyVersionRequest {
   PolicyArn: string;
   VersionId: string;
 }
-export const DeletePolicyVersionRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ PolicyArn: S.String, VersionId: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DeletePolicyVersionRequest",
-}) as any as S.Schema<DeletePolicyVersionRequest>;
 export interface DeletePolicyVersionResponse {}
-export const DeletePolicyVersionResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DeletePolicyVersionResponse",
-}) as any as S.Schema<DeletePolicyVersionResponse>;
 export interface DeleteRoleRequest {
   RoleName: string;
 }
-export const DeleteRoleRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ RoleName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "DeleteRoleRequest" }) as any as S.Schema<DeleteRoleRequest>;
 export interface DeleteRoleResponse {}
-export const DeleteRoleResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "DeleteRoleResponse",
-}) as any as S.Schema<DeleteRoleResponse>;
 export interface DeleteRolePermissionsBoundaryRequest {
   RoleName: string;
 }
-export const DeleteRolePermissionsBoundaryRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ RoleName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DeleteRolePermissionsBoundaryRequest",
-}) as any as S.Schema<DeleteRolePermissionsBoundaryRequest>;
 export interface DeleteRolePermissionsBoundaryResponse {}
-export const DeleteRolePermissionsBoundaryResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DeleteRolePermissionsBoundaryResponse",
-}) as any as S.Schema<DeleteRolePermissionsBoundaryResponse>;
 export interface DeleteRolePolicyRequest {
   RoleName: string;
   PolicyName: string;
 }
-export const DeleteRolePolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ RoleName: S.String, PolicyName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "DeleteRolePolicyRequest" }) as any as S.Schema<DeleteRolePolicyRequest>;
 export interface DeleteRolePolicyResponse {}
-export const DeleteRolePolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({ identifier: "DeleteRolePolicyResponse" }) as any as S.Schema<DeleteRolePolicyResponse>;
 export interface DeleteSAMLProviderRequest {
   SAMLProviderArn: string;
 }
-export const DeleteSAMLProviderRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ SAMLProviderArn: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DeleteSAMLProviderRequest",
-}) as any as S.Schema<DeleteSAMLProviderRequest>;
 export interface DeleteSAMLProviderResponse {}
-export const DeleteSAMLProviderResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DeleteSAMLProviderResponse",
-}) as any as S.Schema<DeleteSAMLProviderResponse>;
 export type ServerCertificateNameType = string;
 export interface DeleteServerCertificateRequest {
   ServerCertificateName: string;
 }
-export const DeleteServerCertificateRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ServerCertificateName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DeleteServerCertificateRequest",
-}) as any as S.Schema<DeleteServerCertificateRequest>;
 export interface DeleteServerCertificateResponse {}
-export const DeleteServerCertificateResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DeleteServerCertificateResponse",
-}) as any as S.Schema<DeleteServerCertificateResponse>;
 export interface DeleteServiceLinkedRoleRequest {
   RoleName: string;
 }
-export const DeleteServiceLinkedRoleRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ RoleName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DeleteServiceLinkedRoleRequest",
-}) as any as S.Schema<DeleteServiceLinkedRoleRequest>;
 export type DeletionTaskIdType = string;
 export interface DeleteServiceLinkedRoleResponse {
   DeletionTaskId: string;
 }
-export const DeleteServiceLinkedRoleResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ DeletionTaskId: S.String }).pipe(ns),
-).annotate({
-  identifier: "DeleteServiceLinkedRoleResponse",
-}) as any as S.Schema<DeleteServiceLinkedRoleResponse>;
 export interface DeleteServiceSpecificCredentialRequest {
-  UserName?: string;
+  UserName?: string | undefined;
   ServiceSpecificCredentialId: string;
 }
-export const DeleteServiceSpecificCredentialRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.optional(S.String), ServiceSpecificCredentialId: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DeleteServiceSpecificCredentialRequest",
-}) as any as S.Schema<DeleteServiceSpecificCredentialRequest>;
 export interface DeleteServiceSpecificCredentialResponse {}
-export const DeleteServiceSpecificCredentialResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DeleteServiceSpecificCredentialResponse",
-}) as any as S.Schema<DeleteServiceSpecificCredentialResponse>;
 export type CertificateIdType = string;
 export interface DeleteSigningCertificateRequest {
-  UserName?: string;
+  UserName?: string | undefined;
   CertificateId: string;
 }
-export const DeleteSigningCertificateRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.optional(S.String), CertificateId: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DeleteSigningCertificateRequest",
-}) as any as S.Schema<DeleteSigningCertificateRequest>;
 export interface DeleteSigningCertificateResponse {}
-export const DeleteSigningCertificateResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DeleteSigningCertificateResponse",
-}) as any as S.Schema<DeleteSigningCertificateResponse>;
 export type PublicKeyIdType = string;
 export interface DeleteSSHPublicKeyRequest {
   UserName: string;
   SSHPublicKeyId: string;
 }
-export const DeleteSSHPublicKeyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.String, SSHPublicKeyId: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DeleteSSHPublicKeyRequest",
-}) as any as S.Schema<DeleteSSHPublicKeyRequest>;
 export interface DeleteSSHPublicKeyResponse {}
-export const DeleteSSHPublicKeyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DeleteSSHPublicKeyResponse",
-}) as any as S.Schema<DeleteSSHPublicKeyResponse>;
 export interface DeleteUserRequest {
   UserName: string;
 }
-export const DeleteUserRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "DeleteUserRequest" }) as any as S.Schema<DeleteUserRequest>;
 export interface DeleteUserResponse {}
-export const DeleteUserResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "DeleteUserResponse",
-}) as any as S.Schema<DeleteUserResponse>;
 export interface DeleteUserPermissionsBoundaryRequest {
   UserName: string;
 }
-export const DeleteUserPermissionsBoundaryRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DeleteUserPermissionsBoundaryRequest",
-}) as any as S.Schema<DeleteUserPermissionsBoundaryRequest>;
 export interface DeleteUserPermissionsBoundaryResponse {}
-export const DeleteUserPermissionsBoundaryResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DeleteUserPermissionsBoundaryResponse",
-}) as any as S.Schema<DeleteUserPermissionsBoundaryResponse>;
 export interface DeleteUserPolicyRequest {
   UserName: string;
   PolicyName: string;
 }
-export const DeleteUserPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.String, PolicyName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "DeleteUserPolicyRequest" }) as any as S.Schema<DeleteUserPolicyRequest>;
 export interface DeleteUserPolicyResponse {}
-export const DeleteUserPolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({ identifier: "DeleteUserPolicyResponse" }) as any as S.Schema<DeleteUserPolicyResponse>;
 export interface DeleteVirtualMFADeviceRequest {
   SerialNumber: string;
 }
-export const DeleteVirtualMFADeviceRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ SerialNumber: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DeleteVirtualMFADeviceRequest",
-}) as any as S.Schema<DeleteVirtualMFADeviceRequest>;
 export interface DeleteVirtualMFADeviceResponse {}
-export const DeleteVirtualMFADeviceResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DeleteVirtualMFADeviceResponse",
-}) as any as S.Schema<DeleteVirtualMFADeviceResponse>;
+export interface DeleteWorkloadIdentityProviderRequest {
+  WorkloadIdentityProviderArn: string;
+}
+export interface DeleteWorkloadIdentityProviderResponse {
+  DeletionTaskId?: string | undefined;
+}
+export interface DeleteWorkloadIdentityProviderOutboundSignerRequest {
+  WorkloadIdentityProviderArn: string;
+  OutboundSigner: WorkloadIdentityOutboundSignerConfiguration;
+}
+export type WorkloadIdentityOutboundSignerDeletionStatusType = "SUCCEEDED" | (string & {});
+export interface DeleteWorkloadIdentityProviderOutboundSignerResponse {
+  WorkloadIdentityProviderArn: string;
+  OutboundSigner: WorkloadIdentityOutboundSignerConfiguration;
+  Status: WorkloadIdentityOutboundSignerDeletionStatusType;
+}
+export interface DeleteWorkloadIdentityProviderResourcePolicyRequest {
+  WorkloadIdentityProviderArn: string;
+}
+export interface DeleteWorkloadIdentityProviderResourcePolicyResponse {}
+export interface DeleteWorkloadIdentityTemplateRequest {
+  WorkloadIdentityTemplateArn: string;
+}
+export type WorkloadIdentityTemplateDeletionStatusType = "SUCCEEDED" | (string & {});
+export interface DeleteWorkloadIdentityTemplateResponse {
+  WorkloadIdentityTemplateArn: string;
+  Status: WorkloadIdentityTemplateDeletionStatusType;
+}
+export interface DeleteWorkloadIdentityTemplateAttestationPolicyRequest {
+  WorkloadIdentityTemplateArn: string;
+}
+export interface DeleteWorkloadIdentityTemplateAttestationPolicyResponse {}
 export interface DetachGroupPolicyRequest {
   GroupName: string;
   PolicyArn: string;
 }
-export const DetachGroupPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ GroupName: S.String, PolicyArn: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "DetachGroupPolicyRequest" }) as any as S.Schema<DetachGroupPolicyRequest>;
 export interface DetachGroupPolicyResponse {}
-export const DetachGroupPolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DetachGroupPolicyResponse",
-}) as any as S.Schema<DetachGroupPolicyResponse>;
 export interface DetachRolePolicyRequest {
   RoleName: string;
   PolicyArn: string;
 }
-export const DetachRolePolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ RoleName: S.String, PolicyArn: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "DetachRolePolicyRequest" }) as any as S.Schema<DetachRolePolicyRequest>;
 export interface DetachRolePolicyResponse {}
-export const DetachRolePolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({ identifier: "DetachRolePolicyResponse" }) as any as S.Schema<DetachRolePolicyResponse>;
 export interface DetachUserPolicyRequest {
   UserName: string;
   PolicyArn: string;
 }
-export const DetachUserPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.String, PolicyArn: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "DetachUserPolicyRequest" }) as any as S.Schema<DetachUserPolicyRequest>;
 export interface DetachUserPolicyResponse {}
-export const DetachUserPolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({ identifier: "DetachUserPolicyResponse" }) as any as S.Schema<DetachUserPolicyResponse>;
-export interface DisableOrganizationsRootCredentialsManagementRequest {}
-export const DisableOrganizationsRootCredentialsManagementRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "DisableOrganizationsRootCredentialsManagementRequest",
-}) as any as S.Schema<DisableOrganizationsRootCredentialsManagementRequest>;
+export interface DisableOrganizationLevelResourcesRequest {}
 export type OrganizationIdType = string;
-export type FeatureType = "RootCredentialsManagement" | "RootSessions" | (string & {});
-export const FeatureType = S.String;
-
+export type FeatureType =
+  | "RootCredentialsManagement"
+  | "RootSessions"
+  | "OrganizationIamResources"
+  | (string & {});
 export type FeaturesListType = FeatureType[];
-export const FeaturesListType = /*@__PURE__*/ S.Array(FeatureType);
+export interface DisableOrganizationLevelResourcesResponse {
+  OrganizationId?: string | undefined;
+  EnabledFeatures?: FeatureType[] | undefined;
+}
+export interface DisableOrganizationsRootCredentialsManagementRequest {}
 export interface DisableOrganizationsRootCredentialsManagementResponse {
-  OrganizationId?: string;
-  EnabledFeatures?: FeatureType[];
+  OrganizationId?: string | undefined;
+  EnabledFeatures?: FeatureType[] | undefined;
 }
-export const DisableOrganizationsRootCredentialsManagementResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    OrganizationId: S.optional(S.String),
-    EnabledFeatures: S.optional(FeaturesListType),
-  }).pipe(ns),
-).annotate({
-  identifier: "DisableOrganizationsRootCredentialsManagementResponse",
-}) as any as S.Schema<DisableOrganizationsRootCredentialsManagementResponse>;
 export interface DisableOrganizationsRootSessionsRequest {}
-export const DisableOrganizationsRootSessionsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "DisableOrganizationsRootSessionsRequest",
-}) as any as S.Schema<DisableOrganizationsRootSessionsRequest>;
 export interface DisableOrganizationsRootSessionsResponse {
-  OrganizationId?: string;
-  EnabledFeatures?: FeatureType[];
+  OrganizationId?: string | undefined;
+  EnabledFeatures?: FeatureType[] | undefined;
 }
-export const DisableOrganizationsRootSessionsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    OrganizationId: S.optional(S.String),
-    EnabledFeatures: S.optional(FeaturesListType),
-  }).pipe(ns),
-).annotate({
-  identifier: "DisableOrganizationsRootSessionsResponse",
-}) as any as S.Schema<DisableOrganizationsRootSessionsResponse>;
 export interface DisableOutboundWebIdentityFederationRequest {}
-export const DisableOutboundWebIdentityFederationRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "DisableOutboundWebIdentityFederationRequest",
-}) as any as S.Schema<DisableOutboundWebIdentityFederationRequest>;
 export interface DisableOutboundWebIdentityFederationResponse {}
-export const DisableOutboundWebIdentityFederationResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DisableOutboundWebIdentityFederationResponse",
-}) as any as S.Schema<DisableOutboundWebIdentityFederationResponse>;
+export type WorkloadIdentityOutboundSignerTypeType = "X509" | "JWT" | (string & {});
+export interface DisableWorkloadIdentityProviderOutboundSignerRequest {
+  WorkloadIdentityProviderArn: string;
+  SignerType: WorkloadIdentityOutboundSignerTypeType;
+}
+export interface DisableWorkloadIdentityProviderOutboundSignerResponse {}
 export type AuthenticationCodeType = string;
 export interface EnableMFADeviceRequest {
   UserName: string;
@@ -1907,165 +1407,69 @@ export interface EnableMFADeviceRequest {
   AuthenticationCode1: string;
   AuthenticationCode2: string;
 }
-export const EnableMFADeviceRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.String,
-    SerialNumber: S.String,
-    AuthenticationCode1: S.String,
-    AuthenticationCode2: S.String,
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "EnableMFADeviceRequest" }) as any as S.Schema<EnableMFADeviceRequest>;
 export interface EnableMFADeviceResponse {}
-export const EnableMFADeviceResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({ identifier: "EnableMFADeviceResponse" }) as any as S.Schema<EnableMFADeviceResponse>;
+export interface EnableOrganizationLevelResourcesRequest {}
+export interface EnableOrganizationLevelResourcesResponse {
+  OrganizationId?: string | undefined;
+  EnabledFeatures?: FeatureType[] | undefined;
+}
 export interface EnableOrganizationsRootCredentialsManagementRequest {}
-export const EnableOrganizationsRootCredentialsManagementRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "EnableOrganizationsRootCredentialsManagementRequest",
-}) as any as S.Schema<EnableOrganizationsRootCredentialsManagementRequest>;
 export interface EnableOrganizationsRootCredentialsManagementResponse {
-  OrganizationId?: string;
-  EnabledFeatures?: FeatureType[];
+  OrganizationId?: string | undefined;
+  EnabledFeatures?: FeatureType[] | undefined;
 }
-export const EnableOrganizationsRootCredentialsManagementResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    OrganizationId: S.optional(S.String),
-    EnabledFeatures: S.optional(FeaturesListType),
-  }).pipe(ns),
-).annotate({
-  identifier: "EnableOrganizationsRootCredentialsManagementResponse",
-}) as any as S.Schema<EnableOrganizationsRootCredentialsManagementResponse>;
 export interface EnableOrganizationsRootSessionsRequest {}
-export const EnableOrganizationsRootSessionsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "EnableOrganizationsRootSessionsRequest",
-}) as any as S.Schema<EnableOrganizationsRootSessionsRequest>;
 export interface EnableOrganizationsRootSessionsResponse {
-  OrganizationId?: string;
-  EnabledFeatures?: FeatureType[];
+  OrganizationId?: string | undefined;
+  EnabledFeatures?: FeatureType[] | undefined;
 }
-export const EnableOrganizationsRootSessionsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    OrganizationId: S.optional(S.String),
-    EnabledFeatures: S.optional(FeaturesListType),
-  }).pipe(ns),
-).annotate({
-  identifier: "EnableOrganizationsRootSessionsResponse",
-}) as any as S.Schema<EnableOrganizationsRootSessionsResponse>;
 export interface EnableOutboundWebIdentityFederationRequest {}
-export const EnableOutboundWebIdentityFederationRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "EnableOutboundWebIdentityFederationRequest",
-}) as any as S.Schema<EnableOutboundWebIdentityFederationRequest>;
 export interface EnableOutboundWebIdentityFederationResponse {
-  IssuerIdentifier?: string;
+  IssuerIdentifier?: string | undefined;
 }
-export const EnableOutboundWebIdentityFederationResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ IssuerIdentifier: S.optional(S.String) }).pipe(ns),
-).annotate({
-  identifier: "EnableOutboundWebIdentityFederationResponse",
-}) as any as S.Schema<EnableOutboundWebIdentityFederationResponse>;
+export interface EnableWorkloadIdentityProviderOutboundSignerRequest {
+  WorkloadIdentityProviderArn: string;
+  SignerType: WorkloadIdentityOutboundSignerTypeType;
+  SigningDelayInHours?: number | undefined;
+}
+export interface EnableWorkloadIdentityProviderOutboundSignerResponse {}
 export interface GenerateCredentialReportRequest {}
-export const GenerateCredentialReportRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "GenerateCredentialReportRequest",
-}) as any as S.Schema<GenerateCredentialReportRequest>;
 export type ReportStateType = "STARTED" | "INPROGRESS" | "COMPLETE" | (string & {});
-export const ReportStateType = S.String;
-
 export type ReportStateDescriptionType = string;
 export interface GenerateCredentialReportResponse {
-  State?: ReportStateType;
-  Description?: string;
+  State?: ReportStateType | undefined;
+  Description?: string | undefined;
 }
-export const GenerateCredentialReportResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ State: S.optional(ReportStateType), Description: S.optional(S.String) }).pipe(ns),
-).annotate({
-  identifier: "GenerateCredentialReportResponse",
-}) as any as S.Schema<GenerateCredentialReportResponse>;
 export type OrganizationsEntityPathType = string;
 export type OrganizationsPolicyIdType = string;
 export interface GenerateOrganizationsAccessReportRequest {
   EntityPath: string;
-  OrganizationsPolicyId?: string;
+  OrganizationsPolicyId?: string | undefined;
 }
-export const GenerateOrganizationsAccessReportRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ EntityPath: S.String, OrganizationsPolicyId: S.optional(S.String) }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "GenerateOrganizationsAccessReportRequest",
-}) as any as S.Schema<GenerateOrganizationsAccessReportRequest>;
 export type JobIDType = string;
 export interface GenerateOrganizationsAccessReportResponse {
-  JobId?: string;
+  JobId?: string | undefined;
 }
-export const GenerateOrganizationsAccessReportResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ JobId: S.optional(S.String) }).pipe(ns),
-).annotate({
-  identifier: "GenerateOrganizationsAccessReportResponse",
-}) as any as S.Schema<GenerateOrganizationsAccessReportResponse>;
 export type AccessAdvisorUsageGranularityType = "SERVICE_LEVEL" | "ACTION_LEVEL" | (string & {});
-export const AccessAdvisorUsageGranularityType = S.String;
-
 export interface GenerateServiceLastAccessedDetailsRequest {
   Arn: string;
-  Granularity?: AccessAdvisorUsageGranularityType;
+  Granularity?: AccessAdvisorUsageGranularityType | undefined;
 }
-export const GenerateServiceLastAccessedDetailsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Arn: S.String, Granularity: S.optional(AccessAdvisorUsageGranularityType) }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "GenerateServiceLastAccessedDetailsRequest",
-}) as any as S.Schema<GenerateServiceLastAccessedDetailsRequest>;
 export interface GenerateServiceLastAccessedDetailsResponse {
-  JobId?: string;
+  JobId?: string | undefined;
 }
-export const GenerateServiceLastAccessedDetailsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ JobId: S.optional(S.String) }).pipe(ns),
-).annotate({
-  identifier: "GenerateServiceLastAccessedDetailsResponse",
-}) as any as S.Schema<GenerateServiceLastAccessedDetailsResponse>;
 export interface GetAccessKeyLastUsedRequest {
   AccessKeyId: string;
 }
-export const GetAccessKeyLastUsedRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AccessKeyId: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "GetAccessKeyLastUsedRequest",
-}) as any as S.Schema<GetAccessKeyLastUsedRequest>;
 export interface AccessKeyLastUsed {
-  LastUsedDate?: Date;
+  LastUsedDate?: Date | undefined;
   ServiceName: string;
   Region: string;
 }
-export const AccessKeyLastUsed = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    LastUsedDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    ServiceName: S.String,
-    Region: S.String,
-  }),
-).annotate({ identifier: "AccessKeyLastUsed" }) as any as S.Schema<AccessKeyLastUsed>;
 export interface GetAccessKeyLastUsedResponse {
-  UserName?: string;
-  AccessKeyLastUsed?: AccessKeyLastUsed;
+  UserName?: string | undefined;
+  AccessKeyLastUsed?: AccessKeyLastUsed | undefined;
 }
-export const GetAccessKeyLastUsedResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.optional(S.String),
-    AccessKeyLastUsed: S.optional(AccessKeyLastUsed),
-  }).pipe(ns),
-).annotate({
-  identifier: "GetAccessKeyLastUsedResponse",
-}) as any as S.Schema<GetAccessKeyLastUsedResponse>;
 export type EntityType =
   | "User"
   | "Role"
@@ -2073,251 +1477,117 @@ export type EntityType =
   | "LocalManagedPolicy"
   | "AWSManagedPolicy"
   | (string & {});
-export const EntityType = S.String;
-
 export type EntityListType = EntityType[];
-export const EntityListType = /*@__PURE__*/ S.Array(EntityType);
 export type MaxItemsType = number;
 export type MarkerType = string;
 export interface GetAccountAuthorizationDetailsRequest {
-  Filter?: EntityType[];
-  MaxItems?: number;
-  Marker?: string;
+  Filter?: EntityType[] | undefined;
+  MaxItems?: number | undefined;
+  Marker?: string | undefined;
 }
-export const GetAccountAuthorizationDetailsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Filter: S.optional(EntityListType),
-    MaxItems: S.optional(S.Number),
-    Marker: S.optional(S.String),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "GetAccountAuthorizationDetailsRequest",
-}) as any as S.Schema<GetAccountAuthorizationDetailsRequest>;
 export interface PolicyDetail {
-  PolicyName?: string;
-  PolicyDocument?: string;
+  PolicyName?: string | undefined;
+  PolicyDocument?: string | undefined;
 }
-export const PolicyDetail = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ PolicyName: S.optional(S.String), PolicyDocument: S.optional(S.String) }),
-).annotate({ identifier: "PolicyDetail" }) as any as S.Schema<PolicyDetail>;
 export type PolicyDetailListType = PolicyDetail[];
-export const PolicyDetailListType = /*@__PURE__*/ S.Array(PolicyDetail);
 export type GroupNameListType = string[];
-export const GroupNameListType = /*@__PURE__*/ S.Array(S.String);
 export interface AttachedPolicy {
-  PolicyName?: string;
-  PolicyArn?: string;
+  PolicyName?: string | undefined;
+  PolicyArn?: string | undefined;
 }
-export const AttachedPolicy = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ PolicyName: S.optional(S.String), PolicyArn: S.optional(S.String) }),
-).annotate({ identifier: "AttachedPolicy" }) as any as S.Schema<AttachedPolicy>;
 export type AttachedPoliciesListType = AttachedPolicy[];
-export const AttachedPoliciesListType = /*@__PURE__*/ S.Array(AttachedPolicy);
 export interface UserDetail {
-  Path?: string;
-  UserName?: string;
-  UserId?: string;
-  Arn?: string;
-  CreateDate?: Date;
-  UserPolicyList?: PolicyDetail[];
-  GroupList?: string[];
-  AttachedManagedPolicies?: AttachedPolicy[];
-  PermissionsBoundary?: AttachedPermissionsBoundary;
-  Tags?: Tag[];
+  Path?: string | undefined;
+  UserName?: string | undefined;
+  UserId?: string | undefined;
+  Arn?: string | undefined;
+  CreateDate?: Date | undefined;
+  UserPolicyList?: PolicyDetail[] | undefined;
+  GroupList?: string[] | undefined;
+  AttachedManagedPolicies?: AttachedPolicy[] | undefined;
+  PermissionsBoundary?: AttachedPermissionsBoundary | undefined;
+  Tags?: Tag[] | undefined;
 }
-export const UserDetail = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Path: S.optional(S.String),
-    UserName: S.optional(S.String),
-    UserId: S.optional(S.String),
-    Arn: S.optional(S.String),
-    CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    UserPolicyList: S.optional(PolicyDetailListType),
-    GroupList: S.optional(GroupNameListType),
-    AttachedManagedPolicies: S.optional(AttachedPoliciesListType),
-    PermissionsBoundary: S.optional(AttachedPermissionsBoundary),
-    Tags: S.optional(TagListType),
-  }),
-).annotate({ identifier: "UserDetail" }) as any as S.Schema<UserDetail>;
 export type UserDetailListType = UserDetail[];
-export const UserDetailListType = /*@__PURE__*/ S.Array(UserDetail);
 export interface GroupDetail {
-  Path?: string;
-  GroupName?: string;
-  GroupId?: string;
-  Arn?: string;
-  CreateDate?: Date;
-  GroupPolicyList?: PolicyDetail[];
-  AttachedManagedPolicies?: AttachedPolicy[];
+  Path?: string | undefined;
+  GroupName?: string | undefined;
+  GroupId?: string | undefined;
+  Arn?: string | undefined;
+  CreateDate?: Date | undefined;
+  GroupPolicyList?: PolicyDetail[] | undefined;
+  AttachedManagedPolicies?: AttachedPolicy[] | undefined;
 }
-export const GroupDetail = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Path: S.optional(S.String),
-    GroupName: S.optional(S.String),
-    GroupId: S.optional(S.String),
-    Arn: S.optional(S.String),
-    CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    GroupPolicyList: S.optional(PolicyDetailListType),
-    AttachedManagedPolicies: S.optional(AttachedPoliciesListType),
-  }),
-).annotate({ identifier: "GroupDetail" }) as any as S.Schema<GroupDetail>;
 export type GroupDetailListType = GroupDetail[];
-export const GroupDetailListType = /*@__PURE__*/ S.Array(GroupDetail);
 export type InstanceProfileListType = InstanceProfile[];
-export const InstanceProfileListType = /*@__PURE__*/ S.Array(InstanceProfile);
 export interface RoleDetail {
-  Path?: string;
-  RoleName?: string;
-  RoleId?: string;
-  Arn?: string;
-  CreateDate?: Date;
-  AssumeRolePolicyDocument?: string;
-  InstanceProfileList?: InstanceProfile[];
-  RolePolicyList?: PolicyDetail[];
-  AttachedManagedPolicies?: AttachedPolicy[];
-  PermissionsBoundary?: AttachedPermissionsBoundary;
-  Tags?: Tag[];
-  RoleLastUsed?: RoleLastUsed;
+  Path?: string | undefined;
+  RoleName?: string | undefined;
+  RoleId?: string | undefined;
+  Arn?: string | undefined;
+  CreateDate?: Date | undefined;
+  AssumeRolePolicyDocument?: string | undefined;
+  InstanceProfileList?: InstanceProfile[] | undefined;
+  RolePolicyList?: PolicyDetail[] | undefined;
+  AttachedManagedPolicies?: AttachedPolicy[] | undefined;
+  PermissionsBoundary?: AttachedPermissionsBoundary | undefined;
+  Tags?: Tag[] | undefined;
+  RoleLastUsed?: RoleLastUsed | undefined;
 }
-export const RoleDetail = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Path: S.optional(S.String),
-    RoleName: S.optional(S.String),
-    RoleId: S.optional(S.String),
-    Arn: S.optional(S.String),
-    CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    AssumeRolePolicyDocument: S.optional(S.String),
-    InstanceProfileList: S.optional(InstanceProfileListType),
-    RolePolicyList: S.optional(PolicyDetailListType),
-    AttachedManagedPolicies: S.optional(AttachedPoliciesListType),
-    PermissionsBoundary: S.optional(AttachedPermissionsBoundary),
-    Tags: S.optional(TagListType),
-    RoleLastUsed: S.optional(RoleLastUsed),
-  }),
-).annotate({ identifier: "RoleDetail" }) as any as S.Schema<RoleDetail>;
 export type RoleDetailListType = RoleDetail[];
-export const RoleDetailListType = /*@__PURE__*/ S.Array(RoleDetail);
 export type PolicyDocumentVersionListType = PolicyVersion[];
-export const PolicyDocumentVersionListType = /*@__PURE__*/ S.Array(PolicyVersion);
 export interface ManagedPolicyDetail {
-  PolicyName?: string;
-  PolicyId?: string;
-  Arn?: string;
-  Path?: string;
-  DefaultVersionId?: string;
-  AttachmentCount?: number;
-  PermissionsBoundaryUsageCount?: number;
-  IsAttachable?: boolean;
-  Description?: string;
-  CreateDate?: Date;
-  UpdateDate?: Date;
-  PolicyVersionList?: PolicyVersion[];
+  PolicyName?: string | undefined;
+  PolicyId?: string | undefined;
+  Arn?: string | undefined;
+  Path?: string | undefined;
+  DefaultVersionId?: string | undefined;
+  AttachmentCount?: number | undefined;
+  PermissionsBoundaryUsageCount?: number | undefined;
+  IsAttachable?: boolean | undefined;
+  Description?: string | undefined;
+  CreateDate?: Date | undefined;
+  UpdateDate?: Date | undefined;
+  PolicyVersionList?: PolicyVersion[] | undefined;
 }
-export const ManagedPolicyDetail = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PolicyName: S.optional(S.String),
-    PolicyId: S.optional(S.String),
-    Arn: S.optional(S.String),
-    Path: S.optional(S.String),
-    DefaultVersionId: S.optional(S.String),
-    AttachmentCount: S.optional(S.Number),
-    PermissionsBoundaryUsageCount: S.optional(S.Number),
-    IsAttachable: S.optional(S.Boolean),
-    Description: S.optional(S.String),
-    CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    UpdateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    PolicyVersionList: S.optional(PolicyDocumentVersionListType),
-  }),
-).annotate({ identifier: "ManagedPolicyDetail" }) as any as S.Schema<ManagedPolicyDetail>;
 export type ManagedPolicyDetailListType = ManagedPolicyDetail[];
-export const ManagedPolicyDetailListType = /*@__PURE__*/ S.Array(ManagedPolicyDetail);
 export type ResponseMarkerType = string;
 export interface GetAccountAuthorizationDetailsResponse {
-  UserDetailList?: UserDetail[];
-  GroupDetailList?: GroupDetail[];
-  RoleDetailList?: RoleDetail[];
-  Policies?: ManagedPolicyDetail[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  UserDetailList?: UserDetail[] | undefined;
+  GroupDetailList?: GroupDetail[] | undefined;
+  RoleDetailList?: RoleDetail[] | undefined;
+  Policies?: ManagedPolicyDetail[] | undefined;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const GetAccountAuthorizationDetailsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserDetailList: S.optional(UserDetailListType),
-    GroupDetailList: S.optional(GroupDetailListType),
-    RoleDetailList: S.optional(RoleDetailListType),
-    Policies: S.optional(ManagedPolicyDetailListType),
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "GetAccountAuthorizationDetailsResponse",
-}) as any as S.Schema<GetAccountAuthorizationDetailsResponse>;
 export interface GetAccountPasswordPolicyRequest {}
-export const GetAccountPasswordPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "GetAccountPasswordPolicyRequest",
-}) as any as S.Schema<GetAccountPasswordPolicyRequest>;
 export type MinimumPasswordLengthType = number;
 export type MaxPasswordAgeType = number;
 export type PasswordReusePreventionType = number;
 export type BooleanObjectType = boolean;
 export interface PasswordPolicy {
-  MinimumPasswordLength?: number;
-  RequireSymbols?: boolean;
-  RequireNumbers?: boolean;
-  RequireUppercaseCharacters?: boolean;
-  RequireLowercaseCharacters?: boolean;
-  AllowUsersToChangePassword?: boolean;
-  ExpirePasswords?: boolean;
-  MaxPasswordAge?: number;
-  PasswordReusePrevention?: number;
-  HardExpiry?: boolean;
+  MinimumPasswordLength?: number | undefined;
+  RequireSymbols?: boolean | undefined;
+  RequireNumbers?: boolean | undefined;
+  RequireUppercaseCharacters?: boolean | undefined;
+  RequireLowercaseCharacters?: boolean | undefined;
+  AllowUsersToChangePassword?: boolean | undefined;
+  ExpirePasswords?: boolean | undefined;
+  MaxPasswordAge?: number | undefined;
+  PasswordReusePrevention?: number | undefined;
+  HardExpiry?: boolean | undefined;
 }
-export const PasswordPolicy = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    MinimumPasswordLength: S.optional(S.Number),
-    RequireSymbols: S.optional(S.Boolean),
-    RequireNumbers: S.optional(S.Boolean),
-    RequireUppercaseCharacters: S.optional(S.Boolean),
-    RequireLowercaseCharacters: S.optional(S.Boolean),
-    AllowUsersToChangePassword: S.optional(S.Boolean),
-    ExpirePasswords: S.optional(S.Boolean),
-    MaxPasswordAge: S.optional(S.Number),
-    PasswordReusePrevention: S.optional(S.Number),
-    HardExpiry: S.optional(S.Boolean),
-  }),
-).annotate({ identifier: "PasswordPolicy" }) as any as S.Schema<PasswordPolicy>;
 export interface GetAccountPasswordPolicyResponse {
   PasswordPolicy: PasswordPolicy;
 }
-export const GetAccountPasswordPolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ PasswordPolicy: PasswordPolicy }).pipe(ns),
-).annotate({
-  identifier: "GetAccountPasswordPolicyResponse",
-}) as any as S.Schema<GetAccountPasswordPolicyResponse>;
 export interface GetAccountPropertiesRequest {}
-export const GetAccountPropertiesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "GetAccountPropertiesRequest",
-}) as any as S.Schema<GetAccountPropertiesRequest>;
 export type AccountPropertyKeyType = string;
 export type AccountPropertyValueType = string;
 export type AccountPropertiesMapType = { [key: string]: string | undefined };
-export const AccountPropertiesMapType = /*@__PURE__*/ S.Record(S.String, S.String.pipe(S.optional));
 export interface GetAccountPropertiesResponse {
-  Properties?: { [key: string]: string | undefined };
+  Properties?: { [key: string]: string | undefined } | undefined;
 }
-export const GetAccountPropertiesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Properties: S.optional(AccountPropertiesMapType) }).pipe(ns),
-).annotate({
-  identifier: "GetAccountPropertiesResponse",
-}) as any as S.Schema<GetAccountPropertiesResponse>;
 export interface GetAccountSummaryRequest {}
-export const GetAccountSummaryRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "GetAccountSummaryRequest" }) as any as S.Schema<GetAccountSummaryRequest>;
 export type SummaryKeyType =
   | "Users"
   | "UsersQuota"
@@ -2354,93 +1624,38 @@ export type SummaryKeyType =
   | "Roles"
   | "RolesQuota"
   | (string & {});
-export const SummaryKeyType = S.String;
-
 export type SummaryValueType = number;
-export type SummaryMapType = { [key in SummaryKeyType]?: number };
-export const SummaryMapType = /*@__PURE__*/ S.Record(SummaryKeyType, S.Number.pipe(S.optional));
+export type SummaryMapType = { [key in SummaryKeyType]?: number | undefined };
 export interface GetAccountSummaryResponse {
-  SummaryMap?: { [key: string]: number | undefined };
+  SummaryMap?: { [key: string]: number | undefined } | undefined;
 }
-export const GetAccountSummaryResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ SummaryMap: S.optional(SummaryMapType) }).pipe(ns),
-).annotate({
-  identifier: "GetAccountSummaryResponse",
-}) as any as S.Schema<GetAccountSummaryResponse>;
 export type SimulationPolicyListType = string[];
-export const SimulationPolicyListType = /*@__PURE__*/ S.Array(S.String);
 export interface GetContextKeysForCustomPolicyRequest {
   PolicyInputList: string[];
 }
-export const GetContextKeysForCustomPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ PolicyInputList: SimulationPolicyListType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "GetContextKeysForCustomPolicyRequest",
-}) as any as S.Schema<GetContextKeysForCustomPolicyRequest>;
 export type ContextKeyNameType = string;
 export type ContextKeyNamesResultListType = string[];
-export const ContextKeyNamesResultListType = /*@__PURE__*/ S.Array(S.String);
 export interface GetContextKeysForPolicyResponse {
-  ContextKeyNames?: string[];
+  ContextKeyNames?: string[] | undefined;
 }
-export const GetContextKeysForPolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ContextKeyNames: S.optional(ContextKeyNamesResultListType) }).pipe(ns),
-).annotate({
-  identifier: "GetContextKeysForPolicyResponse",
-}) as any as S.Schema<GetContextKeysForPolicyResponse>;
 export interface GetContextKeysForPrincipalPolicyRequest {
   PolicySourceArn: string;
-  PolicyInputList?: string[];
+  PolicyInputList?: string[] | undefined;
 }
-export const GetContextKeysForPrincipalPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PolicySourceArn: S.String,
-    PolicyInputList: S.optional(SimulationPolicyListType),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "GetContextKeysForPrincipalPolicyRequest",
-}) as any as S.Schema<GetContextKeysForPrincipalPolicyRequest>;
 export interface GetCredentialReportRequest {}
-export const GetCredentialReportRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "GetCredentialReportRequest",
-}) as any as S.Schema<GetCredentialReportRequest>;
 export type ReportContentType = Uint8Array;
 export type ReportFormatType = "text/csv" | (string & {});
-export const ReportFormatType = S.String;
-
 export interface GetCredentialReportResponse {
-  Content?: Uint8Array;
-  ReportFormat?: ReportFormatType;
-  GeneratedTime?: Date;
+  Content?: Uint8Array | undefined;
+  ReportFormat?: ReportFormatType | undefined;
+  GeneratedTime?: Date | undefined;
 }
-export const GetCredentialReportResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Content: S.optional(T.Blob),
-    ReportFormat: S.optional(ReportFormatType),
-    GeneratedTime: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-  }).pipe(ns),
-).annotate({
-  identifier: "GetCredentialReportResponse",
-}) as any as S.Schema<GetCredentialReportResponse>;
 export interface GetDelegationRequestRequest {
   DelegationRequestId: string;
-  DelegationPermissionCheck?: boolean;
+  DelegationPermissionCheck?: boolean | undefined;
 }
-export const GetDelegationRequestRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DelegationRequestId: S.String,
-    DelegationPermissionCheck: S.optional(S.Boolean),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "GetDelegationRequestRequest",
-}) as any as S.Schema<GetDelegationRequestRequest>;
 export type PermissionType = string;
 export type RolePermissionRestrictionArnListType = string[];
-export const RolePermissionRestrictionArnListType = /*@__PURE__*/ S.Array(S.String);
 export type OwnerIdType = string;
 export type StateType =
   | "UNASSIGNED"
@@ -2451,133 +1666,63 @@ export type StateType =
   | "REJECTED"
   | "EXPIRED"
   | (string & {});
-export const StateType = S.String;
-
 export type RequestorNameType = string;
 export type NotesType = string;
 export interface DelegationRequest {
-  DelegationRequestId?: string;
-  OwnerAccountId?: string;
-  Description?: string;
-  RequestMessage?: string;
-  Permissions?: DelegationPermission;
-  PermissionPolicy?: string;
-  RolePermissionRestrictionArns?: string[];
-  OwnerId?: string;
-  ApproverId?: string;
-  State?: StateType;
-  ExpirationTime?: Date;
-  RequestorId?: string;
-  RequestorName?: string;
-  CreateDate?: Date;
-  SessionDuration?: number;
-  RedirectUrl?: string;
-  Notes?: string;
-  RejectionReason?: string;
-  OnlySendByOwner?: boolean;
-  UpdatedTime?: Date;
+  DelegationRequestId?: string | undefined;
+  OwnerAccountId?: string | undefined;
+  Description?: string | undefined;
+  RequestMessage?: string | undefined;
+  Permissions?: DelegationPermission | undefined;
+  PermissionPolicy?: string | undefined;
+  RolePermissionRestrictionArns?: string[] | undefined;
+  OwnerId?: string | undefined;
+  ApproverId?: string | undefined;
+  State?: StateType | undefined;
+  ExpirationTime?: Date | undefined;
+  RequestorId?: string | undefined;
+  RequestorName?: string | undefined;
+  CreateDate?: Date | undefined;
+  SessionDuration?: number | undefined;
+  RedirectUrl?: string | undefined;
+  Notes?: string | undefined;
+  RejectionReason?: string | undefined;
+  OnlySendByOwner?: boolean | undefined;
+  UpdatedTime?: Date | undefined;
 }
-export const DelegationRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DelegationRequestId: S.optional(S.String),
-    OwnerAccountId: S.optional(S.String),
-    Description: S.optional(S.String),
-    RequestMessage: S.optional(S.String),
-    Permissions: S.optional(DelegationPermission),
-    PermissionPolicy: S.optional(S.String),
-    RolePermissionRestrictionArns: S.optional(RolePermissionRestrictionArnListType),
-    OwnerId: S.optional(S.String),
-    ApproverId: S.optional(S.String),
-    State: S.optional(StateType),
-    ExpirationTime: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    RequestorId: S.optional(S.String),
-    RequestorName: S.optional(S.String),
-    CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    SessionDuration: S.optional(S.Number),
-    RedirectUrl: S.optional(S.String),
-    Notes: S.optional(S.String),
-    RejectionReason: S.optional(S.String),
-    OnlySendByOwner: S.optional(S.Boolean),
-    UpdatedTime: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-  }),
-).annotate({ identifier: "DelegationRequest" }) as any as S.Schema<DelegationRequest>;
 export type PermissionCheckStatusType = "COMPLETE" | "IN_PROGRESS" | "FAILED" | (string & {});
-export const PermissionCheckStatusType = S.String;
-
 export type PermissionCheckResultType = "ALLOWED" | "DENIED" | "UNSURE" | (string & {});
-export const PermissionCheckResultType = S.String;
-
 export interface GetDelegationRequestResponse {
-  DelegationRequest?: DelegationRequest;
-  PermissionCheckStatus?: PermissionCheckStatusType;
-  PermissionCheckResult?: PermissionCheckResultType;
+  DelegationRequest?: DelegationRequest | undefined;
+  PermissionCheckStatus?: PermissionCheckStatusType | undefined;
+  PermissionCheckResult?: PermissionCheckResultType | undefined;
 }
-export const GetDelegationRequestResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DelegationRequest: S.optional(DelegationRequest),
-    PermissionCheckStatus: S.optional(PermissionCheckStatusType),
-    PermissionCheckResult: S.optional(PermissionCheckResultType),
-  }).pipe(ns),
-).annotate({
-  identifier: "GetDelegationRequestResponse",
-}) as any as S.Schema<GetDelegationRequestResponse>;
 export interface GetGroupRequest {
   GroupName: string;
-  Marker?: string;
-  MaxItems?: number;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const GetGroupRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    GroupName: S.String,
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "GetGroupRequest" }) as any as S.Schema<GetGroupRequest>;
 export type UserListType = User[];
-export const UserListType = /*@__PURE__*/ S.Array(User);
 export interface GetGroupResponse {
   Group: Group;
   Users: User[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const GetGroupResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Group: Group,
-    Users: UserListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({ identifier: "GetGroupResponse" }) as any as S.Schema<GetGroupResponse>;
 export interface GetGroupPolicyRequest {
   GroupName: string;
   PolicyName: string;
 }
-export const GetGroupPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ GroupName: S.String, PolicyName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "GetGroupPolicyRequest" }) as any as S.Schema<GetGroupPolicyRequest>;
 export interface GetGroupPolicyResponse {
   GroupName: string;
   PolicyName: string;
   PolicyDocument: string;
 }
-export const GetGroupPolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ GroupName: S.String, PolicyName: S.String, PolicyDocument: S.String }).pipe(ns),
-).annotate({ identifier: "GetGroupPolicyResponse" }) as any as S.Schema<GetGroupPolicyResponse>;
 export type LocaleType = string;
 export interface GetHumanReadableSummaryRequest {
   EntityArn: string;
-  Locale?: string;
+  Locale?: string | undefined;
 }
-export const GetHumanReadableSummaryRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ EntityArn: S.String, Locale: S.optional(S.String) }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "GetHumanReadableSummaryRequest",
-}) as any as S.Schema<GetHumanReadableSummaryRequest>;
 export type SummaryContentType = string;
 export type SummaryStateType =
   | "AVAILABLE"
@@ -2585,286 +1730,130 @@ export type SummaryStateType =
   | "NOT_SUPPORTED"
   | "FAILED"
   | (string & {});
-export const SummaryStateType = S.String;
-
 export interface GetHumanReadableSummaryResponse {
-  SummaryContent?: string;
-  Locale?: string;
-  SummaryState?: SummaryStateType;
+  SummaryContent?: string | undefined;
+  Locale?: string | undefined;
+  SummaryState?: SummaryStateType | undefined;
 }
-export const GetHumanReadableSummaryResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    SummaryContent: S.optional(S.String),
-    Locale: S.optional(S.String),
-    SummaryState: S.optional(SummaryStateType),
-  }).pipe(ns),
-).annotate({
-  identifier: "GetHumanReadableSummaryResponse",
-}) as any as S.Schema<GetHumanReadableSummaryResponse>;
 export interface GetInstanceProfileRequest {
   InstanceProfileName: string;
 }
-export const GetInstanceProfileRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ InstanceProfileName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "GetInstanceProfileRequest",
-}) as any as S.Schema<GetInstanceProfileRequest>;
 export interface GetInstanceProfileResponse {
   InstanceProfile: InstanceProfile;
 }
-export const GetInstanceProfileResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ InstanceProfile: InstanceProfile }).pipe(ns),
-).annotate({
-  identifier: "GetInstanceProfileResponse",
-}) as any as S.Schema<GetInstanceProfileResponse>;
 export interface GetLoginProfileRequest {
-  UserName?: string;
+  UserName?: string | undefined;
 }
-export const GetLoginProfileRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.optional(S.String) }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "GetLoginProfileRequest" }) as any as S.Schema<GetLoginProfileRequest>;
 export interface GetLoginProfileResponse {
   LoginProfile: LoginProfile;
 }
-export const GetLoginProfileResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ LoginProfile: LoginProfile }).pipe(ns),
-).annotate({ identifier: "GetLoginProfileResponse" }) as any as S.Schema<GetLoginProfileResponse>;
 export interface GetMFADeviceRequest {
   SerialNumber: string;
-  UserName?: string;
+  UserName?: string | undefined;
 }
-export const GetMFADeviceRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ SerialNumber: S.String, UserName: S.optional(S.String) }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "GetMFADeviceRequest" }) as any as S.Schema<GetMFADeviceRequest>;
 export type CertificationKeyType = string;
 export type CertificationValueType = string;
 export type CertificationMapType = { [key: string]: string | undefined };
-export const CertificationMapType = /*@__PURE__*/ S.Record(S.String, S.String.pipe(S.optional));
 export interface GetMFADeviceResponse {
-  UserName?: string;
+  UserName?: string | undefined;
   SerialNumber: string;
-  EnableDate?: Date;
-  Certifications?: { [key: string]: string | undefined };
+  EnableDate?: Date | undefined;
+  Certifications?: { [key: string]: string | undefined } | undefined;
 }
-export const GetMFADeviceResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.optional(S.String),
-    SerialNumber: S.String,
-    EnableDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    Certifications: S.optional(CertificationMapType),
-  }).pipe(ns),
-).annotate({ identifier: "GetMFADeviceResponse" }) as any as S.Schema<GetMFADeviceResponse>;
 export interface GetOpenIDConnectProviderRequest {
   OpenIDConnectProviderArn: string;
 }
-export const GetOpenIDConnectProviderRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ OpenIDConnectProviderArn: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "GetOpenIDConnectProviderRequest",
-}) as any as S.Schema<GetOpenIDConnectProviderRequest>;
+export type IdentityStoreArnType = string;
 export interface GetOpenIDConnectProviderResponse {
-  Url?: string;
-  ClientIDList?: string[];
-  ThumbprintList?: string[];
-  CreateDate?: Date;
-  Tags?: Tag[];
+  Url?: string | undefined;
+  ClientIDList?: string[] | undefined;
+  ThumbprintList?: string[] | undefined;
+  CreateDate?: Date | undefined;
+  Tags?: Tag[] | undefined;
+  ContextProvider?: ContextProvider | undefined;
+  IdentityCenterInstanceArn?: string | undefined;
+  IdentityStoreArn?: string | undefined;
 }
-export const GetOpenIDConnectProviderResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Url: S.optional(S.String),
-    ClientIDList: S.optional(ClientIDListType),
-    ThumbprintList: S.optional(ThumbprintListType),
-    CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    Tags: S.optional(TagListType),
-  }).pipe(ns),
-).annotate({
-  identifier: "GetOpenIDConnectProviderResponse",
-}) as any as S.Schema<GetOpenIDConnectProviderResponse>;
 export type SortKeyType =
   | "SERVICE_NAMESPACE_ASCENDING"
   | "SERVICE_NAMESPACE_DESCENDING"
   | "LAST_AUTHENTICATED_TIME_ASCENDING"
   | "LAST_AUTHENTICATED_TIME_DESCENDING"
   | (string & {});
-export const SortKeyType = S.String;
-
 export interface GetOrganizationsAccessReportRequest {
   JobId: string;
-  MaxItems?: number;
-  Marker?: string;
-  SortKey?: SortKeyType;
+  MaxItems?: number | undefined;
+  Marker?: string | undefined;
+  SortKey?: SortKeyType | undefined;
 }
-export const GetOrganizationsAccessReportRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    JobId: S.String,
-    MaxItems: S.optional(S.Number),
-    Marker: S.optional(S.String),
-    SortKey: S.optional(SortKeyType),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "GetOrganizationsAccessReportRequest",
-}) as any as S.Schema<GetOrganizationsAccessReportRequest>;
 export type JobStatusType = "IN_PROGRESS" | "COMPLETED" | "FAILED" | (string & {});
-export const JobStatusType = S.String;
-
 export type ServiceNameType = string;
 export type ServiceNamespaceType = string;
 export interface AccessDetail {
   ServiceName: string;
   ServiceNamespace: string;
-  Region?: string;
-  EntityPath?: string;
-  LastAuthenticatedTime?: Date;
-  TotalAuthenticatedEntities?: number;
+  Region?: string | undefined;
+  EntityPath?: string | undefined;
+  LastAuthenticatedTime?: Date | undefined;
+  TotalAuthenticatedEntities?: number | undefined;
 }
-export const AccessDetail = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ServiceName: S.String,
-    ServiceNamespace: S.String,
-    Region: S.optional(S.String),
-    EntityPath: S.optional(S.String),
-    LastAuthenticatedTime: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    TotalAuthenticatedEntities: S.optional(S.Number),
-  }),
-).annotate({ identifier: "AccessDetail" }) as any as S.Schema<AccessDetail>;
 export type AccessDetails = AccessDetail[];
-export const AccessDetails = /*@__PURE__*/ S.Array(AccessDetail);
 export interface ErrorDetails {
   Message: string;
   Code: string;
 }
-export const ErrorDetails = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Message: S.String, Code: S.String }),
-).annotate({ identifier: "ErrorDetails" }) as any as S.Schema<ErrorDetails>;
 export interface GetOrganizationsAccessReportResponse {
   JobStatus: JobStatusType;
   JobCreationDate: Date;
-  JobCompletionDate?: Date;
-  NumberOfServicesAccessible?: number;
-  NumberOfServicesNotAccessed?: number;
-  AccessDetails?: AccessDetail[];
-  IsTruncated?: boolean;
-  Marker?: string;
-  ErrorDetails?: ErrorDetails;
+  JobCompletionDate?: Date | undefined;
+  NumberOfServicesAccessible?: number | undefined;
+  NumberOfServicesNotAccessed?: number | undefined;
+  AccessDetails?: AccessDetail[] | undefined;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
+  ErrorDetails?: ErrorDetails | undefined;
 }
-export const GetOrganizationsAccessReportResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    JobStatus: JobStatusType,
-    JobCreationDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
-    JobCompletionDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    NumberOfServicesAccessible: S.optional(S.Number),
-    NumberOfServicesNotAccessed: S.optional(S.Number),
-    AccessDetails: S.optional(AccessDetails),
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-    ErrorDetails: S.optional(ErrorDetails),
-  }).pipe(ns),
-).annotate({
-  identifier: "GetOrganizationsAccessReportResponse",
-}) as any as S.Schema<GetOrganizationsAccessReportResponse>;
 export interface GetOutboundWebIdentityFederationInfoRequest {}
-export const GetOutboundWebIdentityFederationInfoRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "GetOutboundWebIdentityFederationInfoRequest",
-}) as any as S.Schema<GetOutboundWebIdentityFederationInfoRequest>;
 export interface GetOutboundWebIdentityFederationInfoResponse {
-  IssuerIdentifier?: string;
-  JwtVendingEnabled?: boolean;
+  IssuerIdentifier?: string | undefined;
+  JwtVendingEnabled?: boolean | undefined;
 }
-export const GetOutboundWebIdentityFederationInfoResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    IssuerIdentifier: S.optional(S.String),
-    JwtVendingEnabled: S.optional(S.Boolean),
-  }).pipe(ns),
-).annotate({
-  identifier: "GetOutboundWebIdentityFederationInfoResponse",
-}) as any as S.Schema<GetOutboundWebIdentityFederationInfoResponse>;
 export interface GetPolicyRequest {
   PolicyArn: string;
 }
-export const GetPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ PolicyArn: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "GetPolicyRequest" }) as any as S.Schema<GetPolicyRequest>;
 export interface GetPolicyResponse {
-  Policy?: Policy;
+  Policy?: Policy | undefined;
 }
-export const GetPolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Policy: S.optional(Policy) }).pipe(ns),
-).annotate({ identifier: "GetPolicyResponse" }) as any as S.Schema<GetPolicyResponse>;
 export interface GetPolicyVersionRequest {
   PolicyArn: string;
   VersionId: string;
 }
-export const GetPolicyVersionRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ PolicyArn: S.String, VersionId: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "GetPolicyVersionRequest" }) as any as S.Schema<GetPolicyVersionRequest>;
 export interface GetPolicyVersionResponse {
-  PolicyVersion?: PolicyVersion;
+  PolicyVersion?: PolicyVersion | undefined;
 }
-export const GetPolicyVersionResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ PolicyVersion: S.optional(PolicyVersion) }).pipe(ns),
-).annotate({ identifier: "GetPolicyVersionResponse" }) as any as S.Schema<GetPolicyVersionResponse>;
 export interface GetRoleRequest {
   RoleName: string;
 }
-export const GetRoleRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ RoleName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "GetRoleRequest" }) as any as S.Schema<GetRoleRequest>;
 export interface GetRoleResponse {
   Role: Role;
 }
-export const GetRoleResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Role: Role }).pipe(ns),
-).annotate({ identifier: "GetRoleResponse" }) as any as S.Schema<GetRoleResponse>;
 export interface GetRolePolicyRequest {
   RoleName: string;
   PolicyName: string;
 }
-export const GetRolePolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ RoleName: S.String, PolicyName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "GetRolePolicyRequest" }) as any as S.Schema<GetRolePolicyRequest>;
 export interface GetRolePolicyResponse {
   RoleName: string;
   PolicyName: string;
   PolicyDocument: string;
 }
-export const GetRolePolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ RoleName: S.String, PolicyName: S.String, PolicyDocument: S.String }).pipe(ns),
-).annotate({ identifier: "GetRolePolicyResponse" }) as any as S.Schema<GetRolePolicyResponse>;
 export type MinorVersionType = number;
 export interface GetRoleTemplateVersionRequest {
   TemplateArn: string;
-  MinorVersion?: number;
+  MinorVersion?: number | undefined;
 }
-export const GetRoleTemplateVersionRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ TemplateArn: S.String, MinorVersion: S.optional(S.Number) }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "GetRoleTemplateVersionRequest",
-}) as any as S.Schema<GetRoleTemplateVersionRequest>;
 export type RoleTemplateNameType = string;
 export type RoleTemplateDescriptionType = string;
 export type ManagedByTypeType = "Service" | (string & {});
-export const ManagedByTypeType = S.String;
-
 export type ManagedByValueType = string;
 export type RoleNamePatternType = string;
 export type RolePathPatternType = string;
@@ -2873,13 +1862,8 @@ export interface InlinePolicy {
   PolicyName: string;
   PolicyDocument: string;
 }
-export const InlinePolicy = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ PolicyName: S.String, PolicyDocument: S.String }),
-).annotate({ identifier: "InlinePolicy" }) as any as S.Schema<InlinePolicy>;
 export type InlinePolicyTemplateListType = InlinePolicy[];
-export const InlinePolicyTemplateListType = /*@__PURE__*/ S.Array(InlinePolicy);
 export type ManagedPolicyArnListType = string[];
-export const ManagedPolicyArnListType = /*@__PURE__*/ S.Array(S.String);
 export type ParameterNameType = string;
 export type ParameterTypeType =
   | "String"
@@ -2889,409 +1873,196 @@ export type ParameterTypeType =
   | "Arn"
   | "ArnList"
   | (string & {});
-export const ParameterTypeType = S.String;
-
 export type ParameterSubTypeType = string;
 export type ParameterDescriptionType = string;
 export type ParameterDefaultValueType = string;
 export interface ParameterDefinition {
   Name: string;
   Type: ParameterTypeType;
-  SubType?: string;
-  Description?: string;
-  IsRequired?: boolean;
-  DefaultValue?: string;
-  Immutable?: boolean;
+  SubType?: string | undefined;
+  Description?: string | undefined;
+  IsRequired?: boolean | undefined;
+  DefaultValue?: string | undefined;
+  Immutable?: boolean | undefined;
 }
-export const ParameterDefinition = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Name: S.String,
-    Type: ParameterTypeType,
-    SubType: S.optional(S.String),
-    Description: S.optional(S.String),
-    IsRequired: S.optional(S.Boolean),
-    DefaultValue: S.optional(S.String),
-    Immutable: S.optional(S.Boolean),
-  }),
-).annotate({ identifier: "ParameterDefinition" }) as any as S.Schema<ParameterDefinition>;
 export type ParametersDefinitionListType = ParameterDefinition[];
-export const ParametersDefinitionListType = /*@__PURE__*/ S.Array(ParameterDefinition);
 export type TagTemplateKeyType = string;
 export type TagTemplateValueType = string;
 export interface TagTemplate {
   Key: string;
   Value: string;
 }
-export const TagTemplate = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Key: S.String, Value: S.String }),
-).annotate({ identifier: "TagTemplate" }) as any as S.Schema<TagTemplate>;
 export type TagTemplateListType = TagTemplate[];
-export const TagTemplateListType = /*@__PURE__*/ S.Array(TagTemplate);
 export interface RoleTemplateVersion {
-  TemplateArn?: string;
-  TemplateName?: string;
-  TemplateVersionId?: string;
-  Description?: string;
-  MajorVersion?: number;
-  DefaultMinorVersion?: number;
-  ManagedByType?: ManagedByTypeType;
-  ManagedByValue?: string;
-  Enabled?: boolean;
-  MinorVersion?: number;
-  RoleNamePattern?: string;
-  RolePathPattern?: string;
-  RoleDescriptionPattern?: string;
-  AssumeRolePolicyDocumentTemplate?: string;
-  InlinePolicyTemplates?: InlinePolicy[];
-  ManagedPolicyArns?: string[];
-  PermissionBoundaryArn?: string;
-  ParametersDefinition?: ParameterDefinition[];
-  RoleTagsTemplate?: TagTemplate[];
-  MaxSessionDuration?: number;
-  VersionEnabled?: boolean;
-  CreateTimestamp?: Date;
-  UpdateTimestamp?: Date;
+  TemplateArn?: string | undefined;
+  TemplateName?: string | undefined;
+  TemplateVersionId?: string | undefined;
+  Description?: string | undefined;
+  MajorVersion?: number | undefined;
+  DefaultMinorVersion?: number | undefined;
+  ManagedByType?: ManagedByTypeType | undefined;
+  ManagedByValue?: string | undefined;
+  Enabled?: boolean | undefined;
+  MinorVersion?: number | undefined;
+  RoleNamePattern?: string | undefined;
+  RolePathPattern?: string | undefined;
+  RoleDescriptionPattern?: string | undefined;
+  AssumeRolePolicyDocumentTemplate?: string | undefined;
+  InlinePolicyTemplates?: InlinePolicy[] | undefined;
+  ManagedPolicyArns?: string[] | undefined;
+  PermissionBoundaryArn?: string | undefined;
+  ParametersDefinition?: ParameterDefinition[] | undefined;
+  RoleTagsTemplate?: TagTemplate[] | undefined;
+  MaxSessionDuration?: number | undefined;
+  VersionEnabled?: boolean | undefined;
+  CreateTimestamp?: Date | undefined;
+  UpdateTimestamp?: Date | undefined;
 }
-export const RoleTemplateVersion = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    TemplateArn: S.optional(S.String),
-    TemplateName: S.optional(S.String),
-    TemplateVersionId: S.optional(S.String),
-    Description: S.optional(S.String),
-    MajorVersion: S.optional(S.Number),
-    DefaultMinorVersion: S.optional(S.Number),
-    ManagedByType: S.optional(ManagedByTypeType),
-    ManagedByValue: S.optional(S.String),
-    Enabled: S.optional(S.Boolean),
-    MinorVersion: S.optional(S.Number),
-    RoleNamePattern: S.optional(S.String),
-    RolePathPattern: S.optional(S.String),
-    RoleDescriptionPattern: S.optional(S.String),
-    AssumeRolePolicyDocumentTemplate: S.optional(S.String),
-    InlinePolicyTemplates: S.optional(InlinePolicyTemplateListType),
-    ManagedPolicyArns: S.optional(ManagedPolicyArnListType),
-    PermissionBoundaryArn: S.optional(S.String),
-    ParametersDefinition: S.optional(ParametersDefinitionListType),
-    RoleTagsTemplate: S.optional(TagTemplateListType),
-    MaxSessionDuration: S.optional(S.Number),
-    VersionEnabled: S.optional(S.Boolean),
-    CreateTimestamp: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    UpdateTimestamp: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-  }),
-).annotate({ identifier: "RoleTemplateVersion" }) as any as S.Schema<RoleTemplateVersion>;
 export interface GetRoleTemplateVersionResponse {
   RoleTemplateVersion: RoleTemplateVersion;
 }
-export const GetRoleTemplateVersionResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ RoleTemplateVersion: RoleTemplateVersion }).pipe(ns),
-).annotate({
-  identifier: "GetRoleTemplateVersionResponse",
-}) as any as S.Schema<GetRoleTemplateVersionResponse>;
 export interface GetSAMLProviderRequest {
   SAMLProviderArn: string;
 }
-export const GetSAMLProviderRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ SAMLProviderArn: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "GetSAMLProviderRequest" }) as any as S.Schema<GetSAMLProviderRequest>;
 export type PrivateKeyIdType = string;
+export type SAMLIssuerURLType = string;
+export type KeyHashListType = string[];
+export interface SAMLKeyHashEntry {
+  IssuerURL?: string | undefined;
+  KeyHashes?: string[] | undefined;
+}
+export type SAMLKeyHashListType = SAMLKeyHashEntry[];
 export interface SAMLPrivateKey {
-  KeyId?: string;
-  Timestamp?: Date;
+  KeyId?: string | undefined;
+  Timestamp?: Date | undefined;
 }
-export const SAMLPrivateKey = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    KeyId: S.optional(S.String),
-    Timestamp: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-  }),
-).annotate({ identifier: "SAMLPrivateKey" }) as any as S.Schema<SAMLPrivateKey>;
 export type PrivateKeyList = SAMLPrivateKey[];
-export const PrivateKeyList = /*@__PURE__*/ S.Array(SAMLPrivateKey);
 export interface GetSAMLProviderResponse {
-  SAMLProviderUUID?: string;
-  SAMLMetadataDocument?: string;
-  CreateDate?: Date;
-  ValidUntil?: Date;
-  Tags?: Tag[];
-  AssertionEncryptionMode?: AssertionEncryptionModeType;
-  PrivateKeyList?: SAMLPrivateKey[];
+  SAMLProviderUUID?: string | undefined;
+  SAMLMetadataDocument?: string | undefined;
+  ContextProvider?: ContextProvider | undefined;
+  SAMLKeyHashes?: SAMLKeyHashEntry[] | undefined;
+  CreateDate?: Date | undefined;
+  ValidUntil?: Date | undefined;
+  Tags?: Tag[] | undefined;
+  AssertionEncryptionMode?: AssertionEncryptionModeType | undefined;
+  PrivateKeyList?: SAMLPrivateKey[] | undefined;
+  IdentityCenterInstanceArn?: string | undefined;
+  IdentityStoreArn?: string | undefined;
 }
-export const GetSAMLProviderResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    SAMLProviderUUID: S.optional(S.String),
-    SAMLMetadataDocument: S.optional(S.String),
-    CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    ValidUntil: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    Tags: S.optional(TagListType),
-    AssertionEncryptionMode: S.optional(AssertionEncryptionModeType),
-    PrivateKeyList: S.optional(PrivateKeyList),
-  }).pipe(ns),
-).annotate({ identifier: "GetSAMLProviderResponse" }) as any as S.Schema<GetSAMLProviderResponse>;
 export interface GetServerCertificateRequest {
   ServerCertificateName: string;
 }
-export const GetServerCertificateRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ServerCertificateName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "GetServerCertificateRequest",
-}) as any as S.Schema<GetServerCertificateRequest>;
 export interface ServerCertificateMetadata {
   Path: string;
   ServerCertificateName: string;
   ServerCertificateId: string;
   Arn: string;
-  UploadDate?: Date;
-  Expiration?: Date;
+  UploadDate?: Date | undefined;
+  Expiration?: Date | undefined;
 }
-export const ServerCertificateMetadata = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Path: S.String,
-    ServerCertificateName: S.String,
-    ServerCertificateId: S.String,
-    Arn: S.String,
-    UploadDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    Expiration: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-  }),
-).annotate({
-  identifier: "ServerCertificateMetadata",
-}) as any as S.Schema<ServerCertificateMetadata>;
 export type CertificateBodyType = string;
 export type CertificateChainType = string;
 export interface ServerCertificate {
   ServerCertificateMetadata: ServerCertificateMetadata;
   CertificateBody: string;
-  CertificateChain?: string;
-  Tags?: Tag[];
+  CertificateChain?: string | undefined;
+  Tags?: Tag[] | undefined;
 }
-export const ServerCertificate = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ServerCertificateMetadata: ServerCertificateMetadata,
-    CertificateBody: S.String,
-    CertificateChain: S.optional(S.String),
-    Tags: S.optional(TagListType),
-  }),
-).annotate({ identifier: "ServerCertificate" }) as any as S.Schema<ServerCertificate>;
 export interface GetServerCertificateResponse {
   ServerCertificate: ServerCertificate;
 }
-export const GetServerCertificateResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ServerCertificate: ServerCertificate }).pipe(ns),
-).annotate({
-  identifier: "GetServerCertificateResponse",
-}) as any as S.Schema<GetServerCertificateResponse>;
 export interface GetServiceLastAccessedDetailsRequest {
   JobId: string;
-  MaxItems?: number;
-  Marker?: string;
+  MaxItems?: number | undefined;
+  Marker?: string | undefined;
 }
-export const GetServiceLastAccessedDetailsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ JobId: S.String, MaxItems: S.optional(S.Number), Marker: S.optional(S.String) }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "GetServiceLastAccessedDetailsRequest",
-}) as any as S.Schema<GetServiceLastAccessedDetailsRequest>;
 export interface TrackedActionLastAccessed {
-  ActionName?: string;
-  LastAccessedEntity?: string;
-  LastAccessedTime?: Date;
-  LastAccessedRegion?: string;
+  ActionName?: string | undefined;
+  LastAccessedEntity?: string | undefined;
+  LastAccessedTime?: Date | undefined;
+  LastAccessedRegion?: string | undefined;
 }
-export const TrackedActionLastAccessed = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ActionName: S.optional(S.String),
-    LastAccessedEntity: S.optional(S.String),
-    LastAccessedTime: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    LastAccessedRegion: S.optional(S.String),
-  }),
-).annotate({
-  identifier: "TrackedActionLastAccessed",
-}) as any as S.Schema<TrackedActionLastAccessed>;
 export type TrackedActionsLastAccessed = TrackedActionLastAccessed[];
-export const TrackedActionsLastAccessed = /*@__PURE__*/ S.Array(TrackedActionLastAccessed);
 export interface ServiceLastAccessed {
   ServiceName: string;
-  LastAuthenticated?: Date;
+  LastAuthenticated?: Date | undefined;
   ServiceNamespace: string;
-  LastAuthenticatedEntity?: string;
-  LastAuthenticatedRegion?: string;
-  TotalAuthenticatedEntities?: number;
-  TrackedActionsLastAccessed?: TrackedActionLastAccessed[];
+  LastAuthenticatedEntity?: string | undefined;
+  LastAuthenticatedRegion?: string | undefined;
+  TotalAuthenticatedEntities?: number | undefined;
+  TrackedActionsLastAccessed?: TrackedActionLastAccessed[] | undefined;
 }
-export const ServiceLastAccessed = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ServiceName: S.String,
-    LastAuthenticated: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    ServiceNamespace: S.String,
-    LastAuthenticatedEntity: S.optional(S.String),
-    LastAuthenticatedRegion: S.optional(S.String),
-    TotalAuthenticatedEntities: S.optional(S.Number),
-    TrackedActionsLastAccessed: S.optional(TrackedActionsLastAccessed),
-  }),
-).annotate({ identifier: "ServiceLastAccessed" }) as any as S.Schema<ServiceLastAccessed>;
 export type ServicesLastAccessed = ServiceLastAccessed[];
-export const ServicesLastAccessed = /*@__PURE__*/ S.Array(ServiceLastAccessed);
 export interface GetServiceLastAccessedDetailsResponse {
   JobStatus: JobStatusType;
-  JobType?: AccessAdvisorUsageGranularityType;
+  JobType?: AccessAdvisorUsageGranularityType | undefined;
   JobCreationDate: Date;
   ServicesLastAccessed: ServiceLastAccessed[];
   JobCompletionDate: Date;
-  IsTruncated?: boolean;
-  Marker?: string;
-  Error?: ErrorDetails;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
+  Error?: ErrorDetails | undefined;
 }
-export const GetServiceLastAccessedDetailsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    JobStatus: JobStatusType,
-    JobType: S.optional(AccessAdvisorUsageGranularityType),
-    JobCreationDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
-    ServicesLastAccessed: ServicesLastAccessed,
-    JobCompletionDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-    Error: S.optional(ErrorDetails),
-  }).pipe(ns),
-).annotate({
-  identifier: "GetServiceLastAccessedDetailsResponse",
-}) as any as S.Schema<GetServiceLastAccessedDetailsResponse>;
 export interface GetServiceLastAccessedDetailsWithEntitiesRequest {
   JobId: string;
   ServiceNamespace: string;
-  MaxItems?: number;
-  Marker?: string;
+  MaxItems?: number | undefined;
+  Marker?: string | undefined;
 }
-export const GetServiceLastAccessedDetailsWithEntitiesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    JobId: S.String,
-    ServiceNamespace: S.String,
-    MaxItems: S.optional(S.Number),
-    Marker: S.optional(S.String),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "GetServiceLastAccessedDetailsWithEntitiesRequest",
-}) as any as S.Schema<GetServiceLastAccessedDetailsWithEntitiesRequest>;
 export type PolicyOwnerEntityType = "USER" | "ROLE" | "GROUP" | (string & {});
-export const PolicyOwnerEntityType = S.String;
-
 export interface EntityInfo {
   Arn: string;
   Name: string;
   Type: PolicyOwnerEntityType;
   Id: string;
-  Path?: string;
+  Path?: string | undefined;
 }
-export const EntityInfo = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Arn: S.String,
-    Name: S.String,
-    Type: PolicyOwnerEntityType,
-    Id: S.String,
-    Path: S.optional(S.String),
-  }),
-).annotate({ identifier: "EntityInfo" }) as any as S.Schema<EntityInfo>;
 export interface EntityDetails {
   EntityInfo: EntityInfo;
-  LastAuthenticated?: Date;
+  LastAuthenticated?: Date | undefined;
 }
-export const EntityDetails = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    EntityInfo: EntityInfo,
-    LastAuthenticated: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-  }),
-).annotate({ identifier: "EntityDetails" }) as any as S.Schema<EntityDetails>;
 export type EntityDetailsListType = EntityDetails[];
-export const EntityDetailsListType = /*@__PURE__*/ S.Array(EntityDetails);
 export interface GetServiceLastAccessedDetailsWithEntitiesResponse {
   JobStatus: JobStatusType;
   JobCreationDate: Date;
   JobCompletionDate: Date;
   EntityDetailsList: EntityDetails[];
-  IsTruncated?: boolean;
-  Marker?: string;
-  Error?: ErrorDetails;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
+  Error?: ErrorDetails | undefined;
 }
-export const GetServiceLastAccessedDetailsWithEntitiesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    JobStatus: JobStatusType,
-    JobCreationDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
-    JobCompletionDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
-    EntityDetailsList: EntityDetailsListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-    Error: S.optional(ErrorDetails),
-  }).pipe(ns),
-).annotate({
-  identifier: "GetServiceLastAccessedDetailsWithEntitiesResponse",
-}) as any as S.Schema<GetServiceLastAccessedDetailsWithEntitiesResponse>;
 export interface GetServiceLinkedRoleDeletionStatusRequest {
   DeletionTaskId: string;
 }
-export const GetServiceLinkedRoleDeletionStatusRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ DeletionTaskId: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "GetServiceLinkedRoleDeletionStatusRequest",
-}) as any as S.Schema<GetServiceLinkedRoleDeletionStatusRequest>;
 export type DeletionTaskStatusType =
   | "SUCCEEDED"
   | "IN_PROGRESS"
   | "FAILED"
   | "NOT_STARTED"
   | (string & {});
-export const DeletionTaskStatusType = S.String;
-
 export type ReasonType = string;
 export type RegionNameType = string;
 export type ArnListType = string[];
-export const ArnListType = /*@__PURE__*/ S.Array(S.String);
 export interface RoleUsageType {
-  Region?: string;
-  Resources?: string[];
+  Region?: string | undefined;
+  Resources?: string[] | undefined;
 }
-export const RoleUsageType = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Region: S.optional(S.String), Resources: S.optional(ArnListType) }),
-).annotate({ identifier: "RoleUsageType" }) as any as S.Schema<RoleUsageType>;
 export type RoleUsageListType = RoleUsageType[];
-export const RoleUsageListType = /*@__PURE__*/ S.Array(RoleUsageType);
 export interface DeletionTaskFailureReasonType {
-  Reason?: string;
-  RoleUsageList?: RoleUsageType[];
+  Reason?: string | undefined;
+  RoleUsageList?: RoleUsageType[] | undefined;
 }
-export const DeletionTaskFailureReasonType = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Reason: S.optional(S.String), RoleUsageList: S.optional(RoleUsageListType) }),
-).annotate({
-  identifier: "DeletionTaskFailureReasonType",
-}) as any as S.Schema<DeletionTaskFailureReasonType>;
 export interface GetServiceLinkedRoleDeletionStatusResponse {
   Status: DeletionTaskStatusType;
-  Reason?: DeletionTaskFailureReasonType;
+  Reason?: DeletionTaskFailureReasonType | undefined;
 }
-export const GetServiceLinkedRoleDeletionStatusResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Status: DeletionTaskStatusType,
-    Reason: S.optional(DeletionTaskFailureReasonType),
-  }).pipe(ns),
-).annotate({
-  identifier: "GetServiceLinkedRoleDeletionStatusResponse",
-}) as any as S.Schema<GetServiceLinkedRoleDeletionStatusResponse>;
 export type EncodingType = "SSH" | "PEM" | (string & {});
-export const EncodingType = S.String;
-
 export interface GetSSHPublicKeyRequest {
   UserName: string;
   SSHPublicKeyId: string;
   Encoding: EncodingType;
 }
-export const GetSSHPublicKeyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.String, SSHPublicKeyId: S.String, Encoding: EncodingType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "GetSSHPublicKeyRequest" }) as any as S.Schema<GetSSHPublicKeyRequest>;
 export type PublicKeyFingerprintType = string;
 export type PublicKeyMaterialType = string;
 export interface SSHPublicKey {
@@ -3300,1475 +2071,715 @@ export interface SSHPublicKey {
   Fingerprint: string;
   SSHPublicKeyBody: string;
   Status: StatusType;
-  UploadDate?: Date;
+  UploadDate?: Date | undefined;
 }
-export const SSHPublicKey = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.String,
-    SSHPublicKeyId: S.String,
-    Fingerprint: S.String,
-    SSHPublicKeyBody: S.String,
-    Status: StatusType,
-    UploadDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-  }),
-).annotate({ identifier: "SSHPublicKey" }) as any as S.Schema<SSHPublicKey>;
 export interface GetSSHPublicKeyResponse {
-  SSHPublicKey?: SSHPublicKey;
+  SSHPublicKey?: SSHPublicKey | undefined;
 }
-export const GetSSHPublicKeyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ SSHPublicKey: S.optional(SSHPublicKey) }).pipe(ns),
-).annotate({ identifier: "GetSSHPublicKeyResponse" }) as any as S.Schema<GetSSHPublicKeyResponse>;
 export interface GetUserRequest {
-  UserName?: string;
+  UserName?: string | undefined;
 }
-export const GetUserRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.optional(S.String) }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "GetUserRequest" }) as any as S.Schema<GetUserRequest>;
 export interface GetUserResponse {
   User: User;
 }
-export const GetUserResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ User: User }).pipe(ns),
-).annotate({ identifier: "GetUserResponse" }) as any as S.Schema<GetUserResponse>;
 export interface GetUserPolicyRequest {
   UserName: string;
   PolicyName: string;
 }
-export const GetUserPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.String, PolicyName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "GetUserPolicyRequest" }) as any as S.Schema<GetUserPolicyRequest>;
 export interface GetUserPolicyResponse {
   UserName: string;
   PolicyName: string;
   PolicyDocument: string;
 }
-export const GetUserPolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.String, PolicyName: S.String, PolicyDocument: S.String }).pipe(ns),
-).annotate({ identifier: "GetUserPolicyResponse" }) as any as S.Schema<GetUserPolicyResponse>;
+export interface GetWorkloadIdentityProviderRequest {
+  WorkloadIdentityProviderArn: string;
+}
+export interface GetWorkloadIdentityProviderResponse {
+  Arn: string;
+  ResourceScope: WorkloadIdentityProviderScopeType;
+  ProviderName: string;
+  ProviderId: string;
+  Description?: string | undefined;
+  Scheme: WorkloadIdentityProviderSchemeType;
+  WorkloadIdentityDomain?: string | undefined;
+  OutboundSigners?: WorkloadIdentityOutboundSigners | undefined;
+  Tags?: Tag[] | undefined;
+  CreateDate: Date;
+}
+export interface GetWorkloadIdentityProviderDeletionStatusRequest {
+  DeletionTaskId: string;
+}
+export interface GetWorkloadIdentityProviderDeletionStatusResponse {
+  WorkloadIdentityProviderArn: string;
+  Status: DeletionTaskStatusType;
+}
+export interface GetWorkloadIdentityProviderResourcePolicyRequest {
+  WorkloadIdentityProviderArn: string;
+}
+export interface GetWorkloadIdentityProviderResourcePolicyResponse {
+  Arn: string;
+  PolicyDocument: string;
+}
+export interface GetWorkloadIdentityTemplateRequest {
+  WorkloadIdentityTemplateArn: string;
+}
+export interface GetWorkloadIdentityTemplateResponse {
+  Name: string;
+  TemplateId: string;
+  Description?: string | undefined;
+  ResourceScope: WorkloadIdentityResourceScopeType;
+  Arn: string;
+  WorkloadIdentityProviderArn: string;
+  PathPrefix?: string | undefined;
+  PathPattern: string;
+  Tags?: Tag[] | undefined;
+  CreateDate: Date;
+}
+export interface GetWorkloadIdentityTemplateAttestationPolicyRequest {
+  WorkloadIdentityTemplateArn: string;
+}
+export interface GetWorkloadIdentityTemplateAttestationPolicyResponse {
+  WorkloadIdentityTemplateArn: string;
+  AttestationPolicy: string;
+}
 export interface ListAccessKeysRequest {
-  UserName?: string;
-  Marker?: string;
-  MaxItems?: number;
+  UserName?: string | undefined;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListAccessKeysRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.optional(S.String),
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "ListAccessKeysRequest" }) as any as S.Schema<ListAccessKeysRequest>;
 export interface AccessKeyMetadata {
-  UserName?: string;
-  AccessKeyId?: string;
-  Status?: StatusType;
-  CreateDate?: Date;
+  UserName?: string | undefined;
+  AccessKeyId?: string | undefined;
+  Status?: StatusType | undefined;
+  CreateDate?: Date | undefined;
 }
-export const AccessKeyMetadata = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.optional(S.String),
-    AccessKeyId: S.optional(S.String),
-    Status: S.optional(StatusType),
-    CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-  }),
-).annotate({ identifier: "AccessKeyMetadata" }) as any as S.Schema<AccessKeyMetadata>;
 export type AccessKeyMetadataListType = AccessKeyMetadata[];
-export const AccessKeyMetadataListType = /*@__PURE__*/ S.Array(AccessKeyMetadata);
 export interface ListAccessKeysResponse {
   AccessKeyMetadata: AccessKeyMetadata[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListAccessKeysResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccessKeyMetadata: AccessKeyMetadataListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({ identifier: "ListAccessKeysResponse" }) as any as S.Schema<ListAccessKeysResponse>;
 export interface ListAccountAliasesRequest {
-  Marker?: string;
-  MaxItems?: number;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListAccountAliasesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Marker: S.optional(S.String), MaxItems: S.optional(S.Number) }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "ListAccountAliasesRequest",
-}) as any as S.Schema<ListAccountAliasesRequest>;
 export type AccountAliasListType = string[];
-export const AccountAliasListType = /*@__PURE__*/ S.Array(S.String);
 export interface ListAccountAliasesResponse {
   AccountAliases: string[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListAccountAliasesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountAliases: AccountAliasListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListAccountAliasesResponse",
-}) as any as S.Schema<ListAccountAliasesResponse>;
 export interface ListAttachedGroupPoliciesRequest {
   GroupName: string;
-  PathPrefix?: string;
-  Marker?: string;
-  MaxItems?: number;
+  PathPrefix?: string | undefined;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListAttachedGroupPoliciesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    GroupName: S.String,
-    PathPrefix: S.optional(S.String),
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListAttachedGroupPoliciesRequest",
-}) as any as S.Schema<ListAttachedGroupPoliciesRequest>;
 export interface ListAttachedGroupPoliciesResponse {
-  AttachedPolicies?: AttachedPolicy[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  AttachedPolicies?: AttachedPolicy[] | undefined;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListAttachedGroupPoliciesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AttachedPolicies: S.optional(AttachedPoliciesListType),
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListAttachedGroupPoliciesResponse",
-}) as any as S.Schema<ListAttachedGroupPoliciesResponse>;
 export interface ListAttachedRolePoliciesRequest {
   RoleName: string;
-  PathPrefix?: string;
-  Marker?: string;
-  MaxItems?: number;
+  PathPrefix?: string | undefined;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListAttachedRolePoliciesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    RoleName: S.String,
-    PathPrefix: S.optional(S.String),
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListAttachedRolePoliciesRequest",
-}) as any as S.Schema<ListAttachedRolePoliciesRequest>;
 export interface ListAttachedRolePoliciesResponse {
-  AttachedPolicies?: AttachedPolicy[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  AttachedPolicies?: AttachedPolicy[] | undefined;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListAttachedRolePoliciesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AttachedPolicies: S.optional(AttachedPoliciesListType),
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListAttachedRolePoliciesResponse",
-}) as any as S.Schema<ListAttachedRolePoliciesResponse>;
 export interface ListAttachedUserPoliciesRequest {
   UserName: string;
-  PathPrefix?: string;
-  Marker?: string;
-  MaxItems?: number;
+  PathPrefix?: string | undefined;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListAttachedUserPoliciesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.String,
-    PathPrefix: S.optional(S.String),
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListAttachedUserPoliciesRequest",
-}) as any as S.Schema<ListAttachedUserPoliciesRequest>;
 export interface ListAttachedUserPoliciesResponse {
-  AttachedPolicies?: AttachedPolicy[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  AttachedPolicies?: AttachedPolicy[] | undefined;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListAttachedUserPoliciesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AttachedPolicies: S.optional(AttachedPoliciesListType),
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListAttachedUserPoliciesResponse",
-}) as any as S.Schema<ListAttachedUserPoliciesResponse>;
 export interface ListDelegationRequestsRequest {
-  OwnerId?: string;
-  Marker?: string;
-  MaxItems?: number;
+  OwnerId?: string | undefined;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListDelegationRequestsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    OwnerId: S.optional(S.String),
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListDelegationRequestsRequest",
-}) as any as S.Schema<ListDelegationRequestsRequest>;
 export type DelegationRequestsListType = DelegationRequest[];
-export const DelegationRequestsListType = /*@__PURE__*/ S.Array(DelegationRequest);
 export interface ListDelegationRequestsResponse {
-  DelegationRequests?: DelegationRequest[];
-  Marker?: string;
-  isTruncated?: boolean;
+  DelegationRequests?: DelegationRequest[] | undefined;
+  Marker?: string | undefined;
+  isTruncated?: boolean | undefined;
 }
-export const ListDelegationRequestsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DelegationRequests: S.optional(DelegationRequestsListType),
-    Marker: S.optional(S.String),
-    isTruncated: S.optional(S.Boolean),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListDelegationRequestsResponse",
-}) as any as S.Schema<ListDelegationRequestsResponse>;
 export type PolicyUsageType = "PermissionsPolicy" | "PermissionsBoundary" | (string & {});
-export const PolicyUsageType = S.String;
-
 export interface ListEntitiesForPolicyRequest {
   PolicyArn: string;
-  EntityFilter?: EntityType;
-  PathPrefix?: string;
-  PolicyUsageFilter?: PolicyUsageType;
-  Marker?: string;
-  MaxItems?: number;
+  EntityFilter?: EntityType | undefined;
+  PathPrefix?: string | undefined;
+  PolicyUsageFilter?: PolicyUsageType | undefined;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListEntitiesForPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PolicyArn: S.String,
-    EntityFilter: S.optional(EntityType),
-    PathPrefix: S.optional(S.String),
-    PolicyUsageFilter: S.optional(PolicyUsageType),
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListEntitiesForPolicyRequest",
-}) as any as S.Schema<ListEntitiesForPolicyRequest>;
 export interface PolicyGroup {
-  GroupName?: string;
-  GroupId?: string;
+  GroupName?: string | undefined;
+  GroupId?: string | undefined;
 }
-export const PolicyGroup = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ GroupName: S.optional(S.String), GroupId: S.optional(S.String) }),
-).annotate({ identifier: "PolicyGroup" }) as any as S.Schema<PolicyGroup>;
 export type PolicyGroupListType = PolicyGroup[];
-export const PolicyGroupListType = /*@__PURE__*/ S.Array(PolicyGroup);
 export interface PolicyUser {
-  UserName?: string;
-  UserId?: string;
+  UserName?: string | undefined;
+  UserId?: string | undefined;
 }
-export const PolicyUser = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.optional(S.String), UserId: S.optional(S.String) }),
-).annotate({ identifier: "PolicyUser" }) as any as S.Schema<PolicyUser>;
 export type PolicyUserListType = PolicyUser[];
-export const PolicyUserListType = /*@__PURE__*/ S.Array(PolicyUser);
 export interface PolicyRole {
-  RoleName?: string;
-  RoleId?: string;
+  RoleName?: string | undefined;
+  RoleId?: string | undefined;
 }
-export const PolicyRole = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ RoleName: S.optional(S.String), RoleId: S.optional(S.String) }),
-).annotate({ identifier: "PolicyRole" }) as any as S.Schema<PolicyRole>;
 export type PolicyRoleListType = PolicyRole[];
-export const PolicyRoleListType = /*@__PURE__*/ S.Array(PolicyRole);
 export interface ListEntitiesForPolicyResponse {
-  PolicyGroups?: PolicyGroup[];
-  PolicyUsers?: PolicyUser[];
-  PolicyRoles?: PolicyRole[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  PolicyGroups?: PolicyGroup[] | undefined;
+  PolicyUsers?: PolicyUser[] | undefined;
+  PolicyRoles?: PolicyRole[] | undefined;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListEntitiesForPolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PolicyGroups: S.optional(PolicyGroupListType),
-    PolicyUsers: S.optional(PolicyUserListType),
-    PolicyRoles: S.optional(PolicyRoleListType),
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListEntitiesForPolicyResponse",
-}) as any as S.Schema<ListEntitiesForPolicyResponse>;
 export interface ListGroupPoliciesRequest {
   GroupName: string;
-  Marker?: string;
-  MaxItems?: number;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListGroupPoliciesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    GroupName: S.String,
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "ListGroupPoliciesRequest" }) as any as S.Schema<ListGroupPoliciesRequest>;
 export type PolicyNameListType = string[];
-export const PolicyNameListType = /*@__PURE__*/ S.Array(S.String);
 export interface ListGroupPoliciesResponse {
   PolicyNames: string[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListGroupPoliciesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PolicyNames: PolicyNameListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListGroupPoliciesResponse",
-}) as any as S.Schema<ListGroupPoliciesResponse>;
 export type PathPrefixType = string;
 export interface ListGroupsRequest {
-  PathPrefix?: string;
-  Marker?: string;
-  MaxItems?: number;
+  PathPrefix?: string | undefined;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListGroupsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PathPrefix: S.optional(S.String),
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "ListGroupsRequest" }) as any as S.Schema<ListGroupsRequest>;
 export type GroupListType = Group[];
-export const GroupListType = /*@__PURE__*/ S.Array(Group);
 export interface ListGroupsResponse {
   Groups: Group[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListGroupsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Groups: GroupListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({ identifier: "ListGroupsResponse" }) as any as S.Schema<ListGroupsResponse>;
 export interface ListGroupsForUserRequest {
   UserName: string;
-  Marker?: string;
-  MaxItems?: number;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListGroupsForUserRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.String,
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "ListGroupsForUserRequest" }) as any as S.Schema<ListGroupsForUserRequest>;
 export interface ListGroupsForUserResponse {
   Groups: Group[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListGroupsForUserResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Groups: GroupListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListGroupsForUserResponse",
-}) as any as S.Schema<ListGroupsForUserResponse>;
 export interface ListInstanceProfilesRequest {
-  PathPrefix?: string;
-  Marker?: string;
-  MaxItems?: number;
+  PathPrefix?: string | undefined;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListInstanceProfilesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PathPrefix: S.optional(S.String),
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListInstanceProfilesRequest",
-}) as any as S.Schema<ListInstanceProfilesRequest>;
 export interface ListInstanceProfilesResponse {
   InstanceProfiles: InstanceProfile[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListInstanceProfilesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    InstanceProfiles: InstanceProfileListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListInstanceProfilesResponse",
-}) as any as S.Schema<ListInstanceProfilesResponse>;
 export interface ListInstanceProfilesForRoleRequest {
   RoleName: string;
-  Marker?: string;
-  MaxItems?: number;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListInstanceProfilesForRoleRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    RoleName: S.String,
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListInstanceProfilesForRoleRequest",
-}) as any as S.Schema<ListInstanceProfilesForRoleRequest>;
 export interface ListInstanceProfilesForRoleResponse {
   InstanceProfiles: InstanceProfile[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListInstanceProfilesForRoleResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    InstanceProfiles: InstanceProfileListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListInstanceProfilesForRoleResponse",
-}) as any as S.Schema<ListInstanceProfilesForRoleResponse>;
 export interface ListInstanceProfileTagsRequest {
   InstanceProfileName: string;
-  Marker?: string;
-  MaxItems?: number;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListInstanceProfileTagsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    InstanceProfileName: S.String,
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListInstanceProfileTagsRequest",
-}) as any as S.Schema<ListInstanceProfileTagsRequest>;
 export interface ListInstanceProfileTagsResponse {
   Tags: Tag[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListInstanceProfileTagsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Tags: TagListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListInstanceProfileTagsResponse",
-}) as any as S.Schema<ListInstanceProfileTagsResponse>;
 export interface ListMFADevicesRequest {
-  UserName?: string;
-  Marker?: string;
-  MaxItems?: number;
+  UserName?: string | undefined;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListMFADevicesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.optional(S.String),
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "ListMFADevicesRequest" }) as any as S.Schema<ListMFADevicesRequest>;
 export interface MFADevice {
   UserName: string;
   SerialNumber: string;
   EnableDate: Date;
 }
-export const MFADevice = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.String,
-    SerialNumber: S.String,
-    EnableDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
-  }),
-).annotate({ identifier: "MFADevice" }) as any as S.Schema<MFADevice>;
 export type MfaDeviceListType = MFADevice[];
-export const MfaDeviceListType = /*@__PURE__*/ S.Array(MFADevice);
 export interface ListMFADevicesResponse {
   MFADevices: MFADevice[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListMFADevicesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    MFADevices: MfaDeviceListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({ identifier: "ListMFADevicesResponse" }) as any as S.Schema<ListMFADevicesResponse>;
 export interface ListMFADeviceTagsRequest {
   SerialNumber: string;
-  Marker?: string;
-  MaxItems?: number;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListMFADeviceTagsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    SerialNumber: S.String,
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "ListMFADeviceTagsRequest" }) as any as S.Schema<ListMFADeviceTagsRequest>;
 export interface ListMFADeviceTagsResponse {
   Tags: Tag[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListMFADeviceTagsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Tags: TagListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListMFADeviceTagsResponse",
-}) as any as S.Schema<ListMFADeviceTagsResponse>;
 export interface ListOpenIDConnectProvidersRequest {}
-export const ListOpenIDConnectProvidersRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListOpenIDConnectProvidersRequest",
-}) as any as S.Schema<ListOpenIDConnectProvidersRequest>;
 export interface OpenIDConnectProviderListEntry {
-  Arn?: string;
+  Arn?: string | undefined;
+  IsTrustedIdentityPropagationEnabled?: boolean | undefined;
 }
-export const OpenIDConnectProviderListEntry = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Arn: S.optional(S.String) }),
-).annotate({
-  identifier: "OpenIDConnectProviderListEntry",
-}) as any as S.Schema<OpenIDConnectProviderListEntry>;
 export type OpenIDConnectProviderListType = OpenIDConnectProviderListEntry[];
-export const OpenIDConnectProviderListType = /*@__PURE__*/ S.Array(OpenIDConnectProviderListEntry);
 export interface ListOpenIDConnectProvidersResponse {
-  OpenIDConnectProviderList?: OpenIDConnectProviderListEntry[];
+  OpenIDConnectProviderList?: OpenIDConnectProviderListEntry[] | undefined;
 }
-export const ListOpenIDConnectProvidersResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ OpenIDConnectProviderList: S.optional(OpenIDConnectProviderListType) }).pipe(ns),
-).annotate({
-  identifier: "ListOpenIDConnectProvidersResponse",
-}) as any as S.Schema<ListOpenIDConnectProvidersResponse>;
 export interface ListOpenIDConnectProviderTagsRequest {
   OpenIDConnectProviderArn: string;
-  Marker?: string;
-  MaxItems?: number;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListOpenIDConnectProviderTagsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    OpenIDConnectProviderArn: S.String,
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListOpenIDConnectProviderTagsRequest",
-}) as any as S.Schema<ListOpenIDConnectProviderTagsRequest>;
 export interface ListOpenIDConnectProviderTagsResponse {
   Tags: Tag[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListOpenIDConnectProviderTagsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Tags: TagListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListOpenIDConnectProviderTagsResponse",
-}) as any as S.Schema<ListOpenIDConnectProviderTagsResponse>;
 export interface ListOrganizationsFeaturesRequest {}
-export const ListOrganizationsFeaturesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListOrganizationsFeaturesRequest",
-}) as any as S.Schema<ListOrganizationsFeaturesRequest>;
 export interface ListOrganizationsFeaturesResponse {
-  OrganizationId?: string;
-  EnabledFeatures?: FeatureType[];
+  OrganizationId?: string | undefined;
+  EnabledFeatures?: FeatureType[] | undefined;
 }
-export const ListOrganizationsFeaturesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    OrganizationId: S.optional(S.String),
-    EnabledFeatures: S.optional(FeaturesListType),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListOrganizationsFeaturesResponse",
-}) as any as S.Schema<ListOrganizationsFeaturesResponse>;
 export type PolicyScopeType = "All" | "AWS" | "Local" | (string & {});
-export const PolicyScopeType = S.String;
-
 export interface ListPoliciesRequest {
-  Scope?: PolicyScopeType;
-  OnlyAttached?: boolean;
-  PathPrefix?: string;
-  PolicyUsageFilter?: PolicyUsageType;
-  Marker?: string;
-  MaxItems?: number;
+  Scope?: PolicyScopeType | undefined;
+  OnlyAttached?: boolean | undefined;
+  PathPrefix?: string | undefined;
+  PolicyUsageFilter?: PolicyUsageType | undefined;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListPoliciesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Scope: S.optional(PolicyScopeType),
-    OnlyAttached: S.optional(S.Boolean),
-    PathPrefix: S.optional(S.String),
-    PolicyUsageFilter: S.optional(PolicyUsageType),
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "ListPoliciesRequest" }) as any as S.Schema<ListPoliciesRequest>;
 export type PolicyListType = Policy[];
-export const PolicyListType = /*@__PURE__*/ S.Array(Policy);
 export interface ListPoliciesResponse {
-  Policies?: Policy[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  Policies?: Policy[] | undefined;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListPoliciesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Policies: S.optional(PolicyListType),
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({ identifier: "ListPoliciesResponse" }) as any as S.Schema<ListPoliciesResponse>;
 export type ServiceNamespaceListType = string[];
-export const ServiceNamespaceListType = /*@__PURE__*/ S.Array(S.String);
 export interface ListPoliciesGrantingServiceAccessRequest {
-  Marker?: string;
+  Marker?: string | undefined;
   Arn: string;
   ServiceNamespaces: string[];
 }
-export const ListPoliciesGrantingServiceAccessRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Marker: S.optional(S.String),
-    Arn: S.String,
-    ServiceNamespaces: ServiceNamespaceListType,
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListPoliciesGrantingServiceAccessRequest",
-}) as any as S.Schema<ListPoliciesGrantingServiceAccessRequest>;
 export type PolicyType = "INLINE" | "MANAGED" | (string & {});
-export const PolicyType = S.String;
-
 export type EntityNameType = string;
 export interface PolicyGrantingServiceAccess {
   PolicyName: string;
   PolicyType: PolicyType;
-  PolicyArn?: string;
-  EntityType?: PolicyOwnerEntityType;
-  EntityName?: string;
+  PolicyArn?: string | undefined;
+  EntityType?: PolicyOwnerEntityType | undefined;
+  EntityName?: string | undefined;
 }
-export const PolicyGrantingServiceAccess = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PolicyName: S.String,
-    PolicyType: PolicyType,
-    PolicyArn: S.optional(S.String),
-    EntityType: S.optional(PolicyOwnerEntityType),
-    EntityName: S.optional(S.String),
-  }),
-).annotate({
-  identifier: "PolicyGrantingServiceAccess",
-}) as any as S.Schema<PolicyGrantingServiceAccess>;
 export type PolicyGrantingServiceAccessListType = PolicyGrantingServiceAccess[];
-export const PolicyGrantingServiceAccessListType = /*@__PURE__*/ S.Array(
-  PolicyGrantingServiceAccess,
-);
 export interface ListPoliciesGrantingServiceAccessEntry {
-  ServiceNamespace?: string;
-  Policies?: PolicyGrantingServiceAccess[];
+  ServiceNamespace?: string | undefined;
+  Policies?: PolicyGrantingServiceAccess[] | undefined;
 }
-export const ListPoliciesGrantingServiceAccessEntry = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ServiceNamespace: S.optional(S.String),
-    Policies: S.optional(PolicyGrantingServiceAccessListType),
-  }),
-).annotate({
-  identifier: "ListPoliciesGrantingServiceAccessEntry",
-}) as any as S.Schema<ListPoliciesGrantingServiceAccessEntry>;
 export type ListPolicyGrantingServiceAccessResponseListType =
   ListPoliciesGrantingServiceAccessEntry[];
-export const ListPolicyGrantingServiceAccessResponseListType = /*@__PURE__*/ S.Array(
-  ListPoliciesGrantingServiceAccessEntry,
-);
 export interface ListPoliciesGrantingServiceAccessResponse {
   PoliciesGrantingServiceAccess: ListPoliciesGrantingServiceAccessEntry[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListPoliciesGrantingServiceAccessResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PoliciesGrantingServiceAccess: ListPolicyGrantingServiceAccessResponseListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListPoliciesGrantingServiceAccessResponse",
-}) as any as S.Schema<ListPoliciesGrantingServiceAccessResponse>;
 export interface ListPolicyTagsRequest {
   PolicyArn: string;
-  Marker?: string;
-  MaxItems?: number;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListPolicyTagsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PolicyArn: S.String,
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "ListPolicyTagsRequest" }) as any as S.Schema<ListPolicyTagsRequest>;
 export interface ListPolicyTagsResponse {
   Tags: Tag[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListPolicyTagsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Tags: TagListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({ identifier: "ListPolicyTagsResponse" }) as any as S.Schema<ListPolicyTagsResponse>;
 export interface ListPolicyVersionsRequest {
   PolicyArn: string;
-  Marker?: string;
-  MaxItems?: number;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListPolicyVersionsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PolicyArn: S.String,
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListPolicyVersionsRequest",
-}) as any as S.Schema<ListPolicyVersionsRequest>;
 export interface ListPolicyVersionsResponse {
-  Versions?: PolicyVersion[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  Versions?: PolicyVersion[] | undefined;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListPolicyVersionsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Versions: S.optional(PolicyDocumentVersionListType),
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListPolicyVersionsResponse",
-}) as any as S.Schema<ListPolicyVersionsResponse>;
 export interface ListRolePoliciesRequest {
   RoleName: string;
-  Marker?: string;
-  MaxItems?: number;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListRolePoliciesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    RoleName: S.String,
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "ListRolePoliciesRequest" }) as any as S.Schema<ListRolePoliciesRequest>;
 export interface ListRolePoliciesResponse {
   PolicyNames: string[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListRolePoliciesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PolicyNames: PolicyNameListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({ identifier: "ListRolePoliciesResponse" }) as any as S.Schema<ListRolePoliciesResponse>;
 export interface ListRolesRequest {
-  PathPrefix?: string;
-  Marker?: string;
-  MaxItems?: number;
+  PathPrefix?: string | undefined;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListRolesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PathPrefix: S.optional(S.String),
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "ListRolesRequest" }) as any as S.Schema<ListRolesRequest>;
 export interface ListRolesResponse {
   Roles: Role[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListRolesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Roles: RoleListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({ identifier: "ListRolesResponse" }) as any as S.Schema<ListRolesResponse>;
 export interface ListRoleTagsRequest {
   RoleName: string;
-  Marker?: string;
-  MaxItems?: number;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListRoleTagsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    RoleName: S.String,
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "ListRoleTagsRequest" }) as any as S.Schema<ListRoleTagsRequest>;
 export interface ListRoleTagsResponse {
   Tags: Tag[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListRoleTagsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Tags: TagListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({ identifier: "ListRoleTagsResponse" }) as any as S.Schema<ListRoleTagsResponse>;
 export interface ListSAMLProvidersRequest {}
-export const ListSAMLProvidersRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "ListSAMLProvidersRequest" }) as any as S.Schema<ListSAMLProvidersRequest>;
 export interface SAMLProviderListEntry {
-  Arn?: string;
-  ValidUntil?: Date;
-  CreateDate?: Date;
+  Arn?: string | undefined;
+  ValidUntil?: Date | undefined;
+  CreateDate?: Date | undefined;
+  IsTrustedIdentityPropagationEnabled?: boolean | undefined;
 }
-export const SAMLProviderListEntry = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Arn: S.optional(S.String),
-    ValidUntil: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-  }),
-).annotate({ identifier: "SAMLProviderListEntry" }) as any as S.Schema<SAMLProviderListEntry>;
 export type SAMLProviderListType = SAMLProviderListEntry[];
-export const SAMLProviderListType = /*@__PURE__*/ S.Array(SAMLProviderListEntry);
 export interface ListSAMLProvidersResponse {
-  SAMLProviderList?: SAMLProviderListEntry[];
+  SAMLProviderList?: SAMLProviderListEntry[] | undefined;
 }
-export const ListSAMLProvidersResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ SAMLProviderList: S.optional(SAMLProviderListType) }).pipe(ns),
-).annotate({
-  identifier: "ListSAMLProvidersResponse",
-}) as any as S.Schema<ListSAMLProvidersResponse>;
 export interface ListSAMLProviderTagsRequest {
   SAMLProviderArn: string;
-  Marker?: string;
-  MaxItems?: number;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListSAMLProviderTagsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    SAMLProviderArn: S.String,
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListSAMLProviderTagsRequest",
-}) as any as S.Schema<ListSAMLProviderTagsRequest>;
 export interface ListSAMLProviderTagsResponse {
   Tags: Tag[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListSAMLProviderTagsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Tags: TagListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListSAMLProviderTagsResponse",
-}) as any as S.Schema<ListSAMLProviderTagsResponse>;
 export interface ListServerCertificatesRequest {
-  PathPrefix?: string;
-  Marker?: string;
-  MaxItems?: number;
+  PathPrefix?: string | undefined;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListServerCertificatesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PathPrefix: S.optional(S.String),
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListServerCertificatesRequest",
-}) as any as S.Schema<ListServerCertificatesRequest>;
 export type ServerCertificateMetadataListType = ServerCertificateMetadata[];
-export const ServerCertificateMetadataListType = /*@__PURE__*/ S.Array(ServerCertificateMetadata);
 export interface ListServerCertificatesResponse {
   ServerCertificateMetadataList: ServerCertificateMetadata[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListServerCertificatesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ServerCertificateMetadataList: ServerCertificateMetadataListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListServerCertificatesResponse",
-}) as any as S.Schema<ListServerCertificatesResponse>;
 export interface ListServerCertificateTagsRequest {
   ServerCertificateName: string;
-  Marker?: string;
-  MaxItems?: number;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListServerCertificateTagsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ServerCertificateName: S.String,
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListServerCertificateTagsRequest",
-}) as any as S.Schema<ListServerCertificateTagsRequest>;
 export interface ListServerCertificateTagsResponse {
   Tags: Tag[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListServerCertificateTagsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Tags: TagListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListServerCertificateTagsResponse",
-}) as any as S.Schema<ListServerCertificateTagsResponse>;
 export type AllUsers = boolean;
 export interface ListServiceSpecificCredentialsRequest {
-  UserName?: string;
-  ServiceName?: string;
-  AllUsers?: boolean;
-  Marker?: string;
-  MaxItems?: number;
+  UserName?: string | undefined;
+  ServiceName?: string | undefined;
+  AllUsers?: boolean | undefined;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListServiceSpecificCredentialsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.optional(S.String),
-    ServiceName: S.optional(S.String),
-    AllUsers: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListServiceSpecificCredentialsRequest",
-}) as any as S.Schema<ListServiceSpecificCredentialsRequest>;
 export interface ServiceSpecificCredentialMetadata {
   UserName: string;
   Status: StatusType;
-  ServiceUserName?: string;
-  ServiceCredentialAlias?: string;
+  ServiceUserName?: string | undefined;
+  ServiceCredentialAlias?: string | undefined;
   CreateDate: Date;
-  ExpirationDate?: Date;
+  ExpirationDate?: Date | undefined;
   ServiceSpecificCredentialId: string;
   ServiceName: string;
 }
-export const ServiceSpecificCredentialMetadata = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.String,
-    Status: StatusType,
-    ServiceUserName: S.optional(S.String),
-    ServiceCredentialAlias: S.optional(S.String),
-    CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
-    ExpirationDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-    ServiceSpecificCredentialId: S.String,
-    ServiceName: S.String,
-  }),
-).annotate({
-  identifier: "ServiceSpecificCredentialMetadata",
-}) as any as S.Schema<ServiceSpecificCredentialMetadata>;
 export type ServiceSpecificCredentialsListType = ServiceSpecificCredentialMetadata[];
-export const ServiceSpecificCredentialsListType = /*@__PURE__*/ S.Array(
-  ServiceSpecificCredentialMetadata,
-);
 export interface ListServiceSpecificCredentialsResponse {
-  ServiceSpecificCredentials?: ServiceSpecificCredentialMetadata[];
-  Marker?: string;
-  IsTruncated?: boolean;
+  ServiceSpecificCredentials?: ServiceSpecificCredentialMetadata[] | undefined;
+  Marker?: string | undefined;
+  IsTruncated?: boolean | undefined;
 }
-export const ListServiceSpecificCredentialsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ServiceSpecificCredentials: S.optional(ServiceSpecificCredentialsListType),
-    Marker: S.optional(S.String),
-    IsTruncated: S.optional(S.Boolean),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListServiceSpecificCredentialsResponse",
-}) as any as S.Schema<ListServiceSpecificCredentialsResponse>;
 export interface ListSigningCertificatesRequest {
-  UserName?: string;
-  Marker?: string;
-  MaxItems?: number;
+  UserName?: string | undefined;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListSigningCertificatesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.optional(S.String),
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListSigningCertificatesRequest",
-}) as any as S.Schema<ListSigningCertificatesRequest>;
 export interface SigningCertificate {
   UserName: string;
   CertificateId: string;
   CertificateBody: string;
   Status: StatusType;
-  UploadDate?: Date;
+  UploadDate?: Date | undefined;
 }
-export const SigningCertificate = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.String,
-    CertificateId: S.String,
-    CertificateBody: S.String,
-    Status: StatusType,
-    UploadDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
-  }),
-).annotate({ identifier: "SigningCertificate" }) as any as S.Schema<SigningCertificate>;
 export type CertificateListType = SigningCertificate[];
-export const CertificateListType = /*@__PURE__*/ S.Array(SigningCertificate);
 export interface ListSigningCertificatesResponse {
   Certificates: SigningCertificate[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListSigningCertificatesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Certificates: CertificateListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListSigningCertificatesResponse",
-}) as any as S.Schema<ListSigningCertificatesResponse>;
 export interface ListSSHPublicKeysRequest {
-  UserName?: string;
-  Marker?: string;
-  MaxItems?: number;
+  UserName?: string | undefined;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListSSHPublicKeysRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.optional(S.String),
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "ListSSHPublicKeysRequest" }) as any as S.Schema<ListSSHPublicKeysRequest>;
 export interface SSHPublicKeyMetadata {
   UserName: string;
   SSHPublicKeyId: string;
   Status: StatusType;
   UploadDate: Date;
 }
-export const SSHPublicKeyMetadata = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.String,
-    SSHPublicKeyId: S.String,
-    Status: StatusType,
-    UploadDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
-  }),
-).annotate({ identifier: "SSHPublicKeyMetadata" }) as any as S.Schema<SSHPublicKeyMetadata>;
 export type SSHPublicKeyListType = SSHPublicKeyMetadata[];
-export const SSHPublicKeyListType = /*@__PURE__*/ S.Array(SSHPublicKeyMetadata);
 export interface ListSSHPublicKeysResponse {
-  SSHPublicKeys?: SSHPublicKeyMetadata[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  SSHPublicKeys?: SSHPublicKeyMetadata[] | undefined;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListSSHPublicKeysResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    SSHPublicKeys: S.optional(SSHPublicKeyListType),
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListSSHPublicKeysResponse",
-}) as any as S.Schema<ListSSHPublicKeysResponse>;
 export interface ListUserPoliciesRequest {
   UserName: string;
-  Marker?: string;
-  MaxItems?: number;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListUserPoliciesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.String,
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "ListUserPoliciesRequest" }) as any as S.Schema<ListUserPoliciesRequest>;
 export interface ListUserPoliciesResponse {
   PolicyNames: string[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListUserPoliciesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PolicyNames: PolicyNameListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({ identifier: "ListUserPoliciesResponse" }) as any as S.Schema<ListUserPoliciesResponse>;
 export interface ListUsersRequest {
-  PathPrefix?: string;
-  Marker?: string;
-  MaxItems?: number;
+  PathPrefix?: string | undefined;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListUsersRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PathPrefix: S.optional(S.String),
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "ListUsersRequest" }) as any as S.Schema<ListUsersRequest>;
 export interface ListUsersResponse {
   Users: User[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListUsersResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Users: UserListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({ identifier: "ListUsersResponse" }) as any as S.Schema<ListUsersResponse>;
 export interface ListUserTagsRequest {
   UserName: string;
-  Marker?: string;
-  MaxItems?: number;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListUserTagsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.String,
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "ListUserTagsRequest" }) as any as S.Schema<ListUserTagsRequest>;
 export interface ListUserTagsResponse {
   Tags: Tag[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListUserTagsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Tags: TagListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({ identifier: "ListUserTagsResponse" }) as any as S.Schema<ListUserTagsResponse>;
 export type AssignmentStatusType = "Assigned" | "Unassigned" | "Any" | (string & {});
-export const AssignmentStatusType = S.String;
-
 export interface ListVirtualMFADevicesRequest {
-  AssignmentStatus?: AssignmentStatusType;
-  Marker?: string;
-  MaxItems?: number;
+  AssignmentStatus?: AssignmentStatusType | undefined;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
 }
-export const ListVirtualMFADevicesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AssignmentStatus: S.optional(AssignmentStatusType),
-    Marker: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListVirtualMFADevicesRequest",
-}) as any as S.Schema<ListVirtualMFADevicesRequest>;
 export type VirtualMFADeviceListType = VirtualMFADevice[];
-export const VirtualMFADeviceListType = /*@__PURE__*/ S.Array(VirtualMFADevice);
 export interface ListVirtualMFADevicesResponse {
   VirtualMFADevices: VirtualMFADevice[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const ListVirtualMFADevicesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    VirtualMFADevices: VirtualMFADeviceListType,
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({
-  identifier: "ListVirtualMFADevicesResponse",
-}) as any as S.Schema<ListVirtualMFADevicesResponse>;
+export interface ListWorkloadIdentityProviderOutboundSignersRequest {
+  WorkloadIdentityProviderArn: string;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
+}
+export type WorkloadIdentityOutboundSignerDetailConfiguration =
+  | { X509: WorkloadIdentityPrivateCa; Jwt?: undefined }
+  | { X509?: undefined; Jwt: WorkloadIdentityJwtSignerConfiguration };
+export interface WorkloadIdentityOutboundSignerSummary {
+  SignerType: WorkloadIdentityOutboundSignerTypeType;
+  Configuration?: WorkloadIdentityOutboundSignerDetailConfiguration | undefined;
+  Status?: WorkloadIdentityOutboundSignerStatusType | undefined;
+  SigningAlgorithm?: string | undefined;
+  StartSigningTime: Date;
+  EndSigningTime?: Date | undefined;
+  DiscoveryExpirationTime?: Date | undefined;
+}
+export type WorkloadIdentityOutboundSignerSummaryListType = WorkloadIdentityOutboundSignerSummary[];
+export interface ListWorkloadIdentityProviderOutboundSignersResponse {
+  OutboundSigners: WorkloadIdentityOutboundSignerSummary[];
+  IsTruncated: boolean;
+  Marker?: string | undefined;
+}
+export interface ListWorkloadIdentityProvidersRequest {
+  ResourceScope?: WorkloadIdentityProviderScopeType | undefined;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
+}
+export interface WorkloadIdentityProviderListEntry {
+  Arn: string;
+  ProviderName: string;
+  ProviderId: string;
+  ResourceScope: WorkloadIdentityProviderScopeType;
+  Scheme: WorkloadIdentityProviderSchemeType;
+  Description?: string | undefined;
+  WorkloadIdentityDomain?: string | undefined;
+  CreateDate: Date;
+}
+export type WorkloadIdentityProviderListType = WorkloadIdentityProviderListEntry[];
+export interface ListWorkloadIdentityProvidersResponse {
+  WorkloadIdentityProviders: WorkloadIdentityProviderListEntry[];
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
+}
+export interface ListWorkloadIdentityProviderTagsRequest {
+  WorkloadIdentityProviderArn: string;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
+}
+export interface ListWorkloadIdentityProviderTagsResponse {
+  Tags: Tag[];
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
+}
+export type WorkloadIdentityTemplateFilterType = string;
+export interface ListWorkloadIdentityTemplatesRequest {
+  WorkloadIdentityProviderArn: string;
+  ResourceScope?: WorkloadIdentityResourceScopeType | undefined;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
+  Filter?: string | undefined;
+}
+export interface WorkloadIdentityTemplateSummary {
+  Name: string;
+  Arn: string;
+  WorkloadIdentityProviderArn: string;
+  ResourceScope: WorkloadIdentityResourceScopeType;
+  Description?: string | undefined;
+  PathPrefix?: string | undefined;
+  PathPattern: string;
+  CreateDate: Date;
+}
+export type WorkloadIdentityTemplateSummaryListType = WorkloadIdentityTemplateSummary[];
+export interface ListWorkloadIdentityTemplatesResponse {
+  WorkloadIdentityTemplates: WorkloadIdentityTemplateSummary[];
+  IsTruncated: boolean;
+  Marker?: string | undefined;
+}
+export interface ListWorkloadIdentityTemplateTagsRequest {
+  WorkloadIdentityTemplateArn: string;
+  Marker?: string | undefined;
+  MaxItems?: number | undefined;
+}
+export interface ListWorkloadIdentityTemplateTagsResponse {
+  Tags: Tag[];
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
+}
 export interface PutAccountPropertiesRequest {
   Properties: { [key: string]: string | undefined };
 }
-export const PutAccountPropertiesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Properties: AccountPropertiesMapType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "PutAccountPropertiesRequest",
-}) as any as S.Schema<PutAccountPropertiesRequest>;
 export interface PutAccountPropertiesResponse {}
-export const PutAccountPropertiesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "PutAccountPropertiesResponse",
-}) as any as S.Schema<PutAccountPropertiesResponse>;
 export interface PutGroupPolicyRequest {
   GroupName: string;
   PolicyName: string;
   PolicyDocument: string;
 }
-export const PutGroupPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ GroupName: S.String, PolicyName: S.String, PolicyDocument: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "PutGroupPolicyRequest" }) as any as S.Schema<PutGroupPolicyRequest>;
 export interface PutGroupPolicyResponse {}
-export const PutGroupPolicyResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate(
-  { identifier: "PutGroupPolicyResponse" },
-) as any as S.Schema<PutGroupPolicyResponse>;
 export interface PutRolePermissionsBoundaryRequest {
   RoleName: string;
   PermissionsBoundary: string;
 }
-export const PutRolePermissionsBoundaryRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ RoleName: S.String, PermissionsBoundary: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "PutRolePermissionsBoundaryRequest",
-}) as any as S.Schema<PutRolePermissionsBoundaryRequest>;
 export interface PutRolePermissionsBoundaryResponse {}
-export const PutRolePermissionsBoundaryResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "PutRolePermissionsBoundaryResponse",
-}) as any as S.Schema<PutRolePermissionsBoundaryResponse>;
 export interface PutRolePolicyRequest {
   RoleName: string;
   PolicyName: string;
   PolicyDocument: string;
 }
-export const PutRolePolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ RoleName: S.String, PolicyName: S.String, PolicyDocument: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "PutRolePolicyRequest" }) as any as S.Schema<PutRolePolicyRequest>;
 export interface PutRolePolicyResponse {}
-export const PutRolePolicyResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "PutRolePolicyResponse",
-}) as any as S.Schema<PutRolePolicyResponse>;
 export interface PutUserPermissionsBoundaryRequest {
   UserName: string;
   PermissionsBoundary: string;
 }
-export const PutUserPermissionsBoundaryRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.String, PermissionsBoundary: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "PutUserPermissionsBoundaryRequest",
-}) as any as S.Schema<PutUserPermissionsBoundaryRequest>;
 export interface PutUserPermissionsBoundaryResponse {}
-export const PutUserPermissionsBoundaryResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "PutUserPermissionsBoundaryResponse",
-}) as any as S.Schema<PutUserPermissionsBoundaryResponse>;
 export interface PutUserPolicyRequest {
   UserName: string;
   PolicyName: string;
   PolicyDocument: string;
 }
-export const PutUserPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.String, PolicyName: S.String, PolicyDocument: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "PutUserPolicyRequest" }) as any as S.Schema<PutUserPolicyRequest>;
 export interface PutUserPolicyResponse {}
-export const PutUserPolicyResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "PutUserPolicyResponse",
-}) as any as S.Schema<PutUserPolicyResponse>;
+export interface PutWorkloadIdentityProviderResourcePolicyRequest {
+  WorkloadIdentityProviderArn: string;
+  PolicyDocument: string;
+}
+export interface PutWorkloadIdentityProviderResourcePolicyResponse {}
+export interface PutWorkloadIdentityTemplateAttestationPolicyRequest {
+  WorkloadIdentityTemplateArn: string;
+  AttestationPolicy: string;
+}
+export interface PutWorkloadIdentityTemplateAttestationPolicyResponse {}
 export interface RejectDelegationRequestRequest {
   DelegationRequestId: string;
-  Notes?: string;
+  Notes?: string | undefined;
 }
-export const RejectDelegationRequestRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ DelegationRequestId: S.String, Notes: S.optional(S.String) }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "RejectDelegationRequestRequest",
-}) as any as S.Schema<RejectDelegationRequestRequest>;
 export interface RejectDelegationRequestResponse {}
-export const RejectDelegationRequestResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "RejectDelegationRequestResponse",
-}) as any as S.Schema<RejectDelegationRequestResponse>;
 export interface RemoveClientIDFromOpenIDConnectProviderRequest {
   OpenIDConnectProviderArn: string;
   ClientID: string;
 }
-export const RemoveClientIDFromOpenIDConnectProviderRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ OpenIDConnectProviderArn: S.String, ClientID: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "RemoveClientIDFromOpenIDConnectProviderRequest",
-}) as any as S.Schema<RemoveClientIDFromOpenIDConnectProviderRequest>;
 export interface RemoveClientIDFromOpenIDConnectProviderResponse {}
-export const RemoveClientIDFromOpenIDConnectProviderResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "RemoveClientIDFromOpenIDConnectProviderResponse",
-}) as any as S.Schema<RemoveClientIDFromOpenIDConnectProviderResponse>;
 export interface RemoveRoleFromInstanceProfileRequest {
   InstanceProfileName: string;
   RoleName: string;
 }
-export const RemoveRoleFromInstanceProfileRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ InstanceProfileName: S.String, RoleName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "RemoveRoleFromInstanceProfileRequest",
-}) as any as S.Schema<RemoveRoleFromInstanceProfileRequest>;
 export interface RemoveRoleFromInstanceProfileResponse {}
-export const RemoveRoleFromInstanceProfileResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "RemoveRoleFromInstanceProfileResponse",
-}) as any as S.Schema<RemoveRoleFromInstanceProfileResponse>;
 export interface RemoveUserFromGroupRequest {
   GroupName: string;
   UserName: string;
 }
-export const RemoveUserFromGroupRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ GroupName: S.String, UserName: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "RemoveUserFromGroupRequest",
-}) as any as S.Schema<RemoveUserFromGroupRequest>;
 export interface RemoveUserFromGroupResponse {}
-export const RemoveUserFromGroupResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "RemoveUserFromGroupResponse",
-}) as any as S.Schema<RemoveUserFromGroupResponse>;
 export interface ResetServiceSpecificCredentialRequest {
-  UserName?: string;
+  UserName?: string | undefined;
   ServiceSpecificCredentialId: string;
 }
-export const ResetServiceSpecificCredentialRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.optional(S.String), ServiceSpecificCredentialId: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "ResetServiceSpecificCredentialRequest",
-}) as any as S.Schema<ResetServiceSpecificCredentialRequest>;
 export interface ResetServiceSpecificCredentialResponse {
-  ServiceSpecificCredential?: ServiceSpecificCredential;
+  ServiceSpecificCredential?: ServiceSpecificCredential | undefined;
 }
-export const ResetServiceSpecificCredentialResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ServiceSpecificCredential: S.optional(ServiceSpecificCredential) }).pipe(ns),
-).annotate({
-  identifier: "ResetServiceSpecificCredentialResponse",
-}) as any as S.Schema<ResetServiceSpecificCredentialResponse>;
 export interface ResyncMFADeviceRequest {
   UserName: string;
   SerialNumber: string;
   AuthenticationCode1: string;
   AuthenticationCode2: string;
 }
-export const ResyncMFADeviceRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.String,
-    SerialNumber: S.String,
-    AuthenticationCode1: S.String,
-    AuthenticationCode2: S.String,
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "ResyncMFADeviceRequest" }) as any as S.Schema<ResyncMFADeviceRequest>;
 export interface ResyncMFADeviceResponse {}
-export const ResyncMFADeviceResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({ identifier: "ResyncMFADeviceResponse" }) as any as S.Schema<ResyncMFADeviceResponse>;
 export interface SendDelegationTokenRequest {
   DelegationRequestId: string;
 }
-export const SendDelegationTokenRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ DelegationRequestId: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "SendDelegationTokenRequest",
-}) as any as S.Schema<SendDelegationTokenRequest>;
 export interface SendDelegationTokenResponse {}
-export const SendDelegationTokenResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "SendDelegationTokenResponse",
-}) as any as S.Schema<SendDelegationTokenResponse>;
 export interface SetDefaultPolicyVersionRequest {
   PolicyArn: string;
   VersionId: string;
 }
-export const SetDefaultPolicyVersionRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ PolicyArn: S.String, VersionId: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "SetDefaultPolicyVersionRequest",
-}) as any as S.Schema<SetDefaultPolicyVersionRequest>;
 export interface SetDefaultPolicyVersionResponse {}
-export const SetDefaultPolicyVersionResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "SetDefaultPolicyVersionResponse",
-}) as any as S.Schema<SetDefaultPolicyVersionResponse>;
 export type GlobalEndpointTokenVersion = "v1Token" | "v2Token" | (string & {});
-export const GlobalEndpointTokenVersion = S.String;
-
 export interface SetSecurityTokenServicePreferencesRequest {
   GlobalEndpointTokenVersion: GlobalEndpointTokenVersion;
 }
-export const SetSecurityTokenServicePreferencesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ GlobalEndpointTokenVersion: GlobalEndpointTokenVersion }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "SetSecurityTokenServicePreferencesRequest",
-}) as any as S.Schema<SetSecurityTokenServicePreferencesRequest>;
 export interface SetSecurityTokenServicePreferencesResponse {}
-export const SetSecurityTokenServicePreferencesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "SetSecurityTokenServicePreferencesResponse",
-}) as any as S.Schema<SetSecurityTokenServicePreferencesResponse>;
 export interface OrderedOrganizationPolicyType {
-  ServiceControlPolicyInputList?: string[];
+  ServiceControlPolicyInputList?: string[] | undefined;
 }
-export const OrderedOrganizationPolicyType = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ServiceControlPolicyInputList: S.optional(SimulationPolicyListType) }),
-).annotate({
-  identifier: "OrderedOrganizationPolicyType",
-}) as any as S.Schema<OrderedOrganizationPolicyType>;
 export type OrganizationPolicyListType = OrderedOrganizationPolicyType[];
-export const OrganizationPolicyListType = /*@__PURE__*/ S.Array(OrderedOrganizationPolicyType);
 export type ActionNameType = string;
 export type ActionNameListType = string[];
-export const ActionNameListType = /*@__PURE__*/ S.Array(S.String);
 export type ResourceNameType = string;
 export type ResourceNameListType = string[];
-export const ResourceNameListType = /*@__PURE__*/ S.Array(S.String);
 export type ContextKeyValueType = string;
 export type ContextKeyValueListType = string[];
-export const ContextKeyValueListType = /*@__PURE__*/ S.Array(S.String);
 export type ContextKeyTypeEnum =
   | "string"
   | "stringList"
@@ -4783,62 +2794,32 @@ export type ContextKeyTypeEnum =
   | "date"
   | "dateList"
   | (string & {});
-export const ContextKeyTypeEnum = S.String;
-
 export interface ContextEntry {
-  ContextKeyName?: string;
-  ContextKeyValues?: string[];
-  ContextKeyType?: ContextKeyTypeEnum;
+  ContextKeyName?: string | undefined;
+  ContextKeyValues?: string[] | undefined;
+  ContextKeyType?: ContextKeyTypeEnum | undefined;
 }
-export const ContextEntry = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ContextKeyName: S.optional(S.String),
-    ContextKeyValues: S.optional(ContextKeyValueListType),
-    ContextKeyType: S.optional(ContextKeyTypeEnum),
-  }),
-).annotate({ identifier: "ContextEntry" }) as any as S.Schema<ContextEntry>;
 export type ContextEntryListType = ContextEntry[];
-export const ContextEntryListType = /*@__PURE__*/ S.Array(ContextEntry);
 export type ResourceHandlingOptionType = string;
 export interface SimulateCustomPolicyRequest {
   PolicyInputList: string[];
-  PermissionsBoundaryPolicyInputList?: string[];
-  OrderedOrganizationPolicyInputList?: OrderedOrganizationPolicyType[];
+  PermissionsBoundaryPolicyInputList?: string[] | undefined;
+  OrderedOrganizationPolicyInputList?: OrderedOrganizationPolicyType[] | undefined;
   ActionNames: string[];
-  ResourceArns?: string[];
-  ResourcePolicy?: string;
-  ResourceOwner?: string;
-  CallerArn?: string;
-  ContextEntries?: ContextEntry[];
-  ResourceHandlingOption?: string;
-  MaxItems?: number;
-  Marker?: string;
+  ResourceArns?: string[] | undefined;
+  ResourcePolicy?: string | undefined;
+  ResourceOwner?: string | undefined;
+  CallerArn?: string | undefined;
+  ContextEntries?: ContextEntry[] | undefined;
+  ResourceHandlingOption?: string | undefined;
+  MaxItems?: number | undefined;
+  Marker?: string | undefined;
 }
-export const SimulateCustomPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PolicyInputList: SimulationPolicyListType,
-    PermissionsBoundaryPolicyInputList: S.optional(SimulationPolicyListType),
-    OrderedOrganizationPolicyInputList: S.optional(OrganizationPolicyListType),
-    ActionNames: ActionNameListType,
-    ResourceArns: S.optional(ResourceNameListType),
-    ResourcePolicy: S.optional(S.String),
-    ResourceOwner: S.optional(S.String),
-    CallerArn: S.optional(S.String),
-    ContextEntries: S.optional(ContextEntryListType),
-    ResourceHandlingOption: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-    Marker: S.optional(S.String),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "SimulateCustomPolicyRequest",
-}) as any as S.Schema<SimulateCustomPolicyRequest>;
 export type PolicyEvaluationDecisionType =
   | "allowed"
   | "explicitDeny"
   | "implicitDeny"
   | (string & {});
-export const PolicyEvaluationDecisionType = S.String;
-
 export type PolicyIdentifierType = string;
 export type PolicySourceType =
   | "user"
@@ -4849,113 +2830,53 @@ export type PolicySourceType =
   | "resource"
   | "none"
   | (string & {});
-export const PolicySourceType = S.String;
-
 export type LineNumber = number;
 export type ColumnNumber = number;
 export interface Position {
-  Line?: number;
-  Column?: number;
+  Line?: number | undefined;
+  Column?: number | undefined;
 }
-export const Position = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Line: S.optional(S.Number), Column: S.optional(S.Number) }),
-).annotate({ identifier: "Position" }) as any as S.Schema<Position>;
 export interface Statement {
-  SourcePolicyId?: string;
-  SourcePolicyType?: PolicySourceType;
-  StartPosition?: Position;
-  EndPosition?: Position;
+  SourcePolicyId?: string | undefined;
+  SourcePolicyType?: PolicySourceType | undefined;
+  StartPosition?: Position | undefined;
+  EndPosition?: Position | undefined;
 }
-export const Statement = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    SourcePolicyId: S.optional(S.String),
-    SourcePolicyType: S.optional(PolicySourceType),
-    StartPosition: S.optional(Position),
-    EndPosition: S.optional(Position),
-  }),
-).annotate({ identifier: "Statement" }) as any as S.Schema<Statement>;
 export type StatementListType = Statement[];
-export const StatementListType = /*@__PURE__*/ S.Array(Statement);
 export interface OrganizationsDecisionDetail {
-  AllowedByOrganizations?: boolean;
+  AllowedByOrganizations?: boolean | undefined;
 }
-export const OrganizationsDecisionDetail = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AllowedByOrganizations: S.optional(S.Boolean) }),
-).annotate({
-  identifier: "OrganizationsDecisionDetail",
-}) as any as S.Schema<OrganizationsDecisionDetail>;
 export interface PermissionsBoundaryDecisionDetail {
-  AllowedByPermissionsBoundary?: boolean;
+  AllowedByPermissionsBoundary?: boolean | undefined;
 }
-export const PermissionsBoundaryDecisionDetail = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AllowedByPermissionsBoundary: S.optional(S.Boolean) }),
-).annotate({
-  identifier: "PermissionsBoundaryDecisionDetail",
-}) as any as S.Schema<PermissionsBoundaryDecisionDetail>;
 export type EvalDecisionSourceType = string;
 export type EvalDecisionDetailsType = { [key: string]: PolicyEvaluationDecisionType | undefined };
-export const EvalDecisionDetailsType = /*@__PURE__*/ S.Record(
-  S.String,
-  PolicyEvaluationDecisionType.pipe(S.optional),
-);
 export interface ResourceSpecificResult {
   EvalResourceName: string;
   EvalResourceDecision: PolicyEvaluationDecisionType;
-  MatchedStatements?: Statement[];
-  MissingContextValues?: string[];
-  EvalDecisionDetails?: { [key: string]: PolicyEvaluationDecisionType | undefined };
-  PermissionsBoundaryDecisionDetail?: PermissionsBoundaryDecisionDetail;
+  MatchedStatements?: Statement[] | undefined;
+  MissingContextValues?: string[] | undefined;
+  EvalDecisionDetails?: { [key: string]: PolicyEvaluationDecisionType | undefined } | undefined;
+  PermissionsBoundaryDecisionDetail?: PermissionsBoundaryDecisionDetail | undefined;
 }
-export const ResourceSpecificResult = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    EvalResourceName: S.String,
-    EvalResourceDecision: PolicyEvaluationDecisionType,
-    MatchedStatements: S.optional(StatementListType),
-    MissingContextValues: S.optional(ContextKeyNamesResultListType),
-    EvalDecisionDetails: S.optional(EvalDecisionDetailsType),
-    PermissionsBoundaryDecisionDetail: S.optional(PermissionsBoundaryDecisionDetail),
-  }),
-).annotate({ identifier: "ResourceSpecificResult" }) as any as S.Schema<ResourceSpecificResult>;
 export type ResourceSpecificResultListType = ResourceSpecificResult[];
-export const ResourceSpecificResultListType = /*@__PURE__*/ S.Array(ResourceSpecificResult);
 export interface EvaluationResult {
   EvalActionName: string;
-  EvalResourceName?: string;
+  EvalResourceName?: string | undefined;
   EvalDecision: PolicyEvaluationDecisionType;
-  MatchedStatements?: Statement[];
-  MissingContextValues?: string[];
-  OrganizationsDecisionDetail?: OrganizationsDecisionDetail;
-  PermissionsBoundaryDecisionDetail?: PermissionsBoundaryDecisionDetail;
-  EvalDecisionDetails?: { [key: string]: PolicyEvaluationDecisionType | undefined };
-  ResourceSpecificResults?: ResourceSpecificResult[];
+  MatchedStatements?: Statement[] | undefined;
+  MissingContextValues?: string[] | undefined;
+  OrganizationsDecisionDetail?: OrganizationsDecisionDetail | undefined;
+  PermissionsBoundaryDecisionDetail?: PermissionsBoundaryDecisionDetail | undefined;
+  EvalDecisionDetails?: { [key: string]: PolicyEvaluationDecisionType | undefined } | undefined;
+  ResourceSpecificResults?: ResourceSpecificResult[] | undefined;
 }
-export const EvaluationResult = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    EvalActionName: S.String,
-    EvalResourceName: S.optional(S.String),
-    EvalDecision: PolicyEvaluationDecisionType,
-    MatchedStatements: S.optional(StatementListType),
-    MissingContextValues: S.optional(ContextKeyNamesResultListType),
-    OrganizationsDecisionDetail: S.optional(OrganizationsDecisionDetail),
-    PermissionsBoundaryDecisionDetail: S.optional(PermissionsBoundaryDecisionDetail),
-    EvalDecisionDetails: S.optional(EvalDecisionDetailsType),
-    ResourceSpecificResults: S.optional(ResourceSpecificResultListType),
-  }),
-).annotate({ identifier: "EvaluationResult" }) as any as S.Schema<EvaluationResult>;
 export type EvaluationResultsListType = EvaluationResult[];
-export const EvaluationResultsListType = /*@__PURE__*/ S.Array(EvaluationResult);
 export interface SimulatePolicyResponse {
-  EvaluationResults?: EvaluationResult[];
-  IsTruncated?: boolean;
-  Marker?: string;
+  EvaluationResults?: EvaluationResult[] | undefined;
+  IsTruncated?: boolean | undefined;
+  Marker?: string | undefined;
 }
-export const SimulatePolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    EvaluationResults: S.optional(EvaluationResultsListType),
-    IsTruncated: S.optional(S.Boolean),
-    Marker: S.optional(S.String),
-  }).pipe(ns),
-).annotate({ identifier: "SimulatePolicyResponse" }) as any as S.Schema<SimulatePolicyResponse>;
 export type PolicyIdentifierPolicyType =
   | "inline"
   | "aws-managed"
@@ -4964,659 +2885,288 @@ export type PolicyIdentifierPolicyType =
   | "scp"
   | "rcp"
   | (string & {});
-export const PolicyIdentifierPolicyType = S.String;
-
 export type AttachmentType = "user" | "group" | "role" | (string & {});
-export const AttachmentType = S.String;
-
 export type AttachmentName = string;
 export interface InlinePolicyIdentifierType {
   PolicyName: string;
   AttachmentType: AttachmentType;
   AttachmentName: string;
 }
-export const InlinePolicyIdentifierType = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ PolicyName: S.String, AttachmentType: AttachmentType, AttachmentName: S.String }),
-).annotate({
-  identifier: "InlinePolicyIdentifierType",
-}) as any as S.Schema<InlinePolicyIdentifierType>;
 export type PolicyIdentifier =
-  | { PolicyType: PolicyIdentifierPolicyType; PolicyArn?: never; InlinePolicyIdentifier?: never }
-  | { PolicyType?: never; PolicyArn: string; InlinePolicyIdentifier?: never }
-  | { PolicyType?: never; PolicyArn?: never; InlinePolicyIdentifier: InlinePolicyIdentifierType };
-export const PolicyIdentifier = /*@__PURE__*/ S.Union([
-  S.Struct({ PolicyType: PolicyIdentifierPolicyType }),
-  S.Struct({ PolicyArn: S.String }),
-  S.Struct({ InlinePolicyIdentifier: InlinePolicyIdentifierType }),
-]);
+  | {
+      PolicyType: PolicyIdentifierPolicyType;
+      PolicyArn?: undefined;
+      InlinePolicyIdentifier?: undefined;
+    }
+  | { PolicyType?: undefined; PolicyArn: string; InlinePolicyIdentifier?: undefined }
+  | {
+      PolicyType?: undefined;
+      PolicyArn?: undefined;
+      InlinePolicyIdentifier: InlinePolicyIdentifierType;
+    };
 export type PolicyExclusionsListType = PolicyIdentifier[];
-export const PolicyExclusionsListType = /*@__PURE__*/ S.Array(PolicyIdentifier);
 export interface SimulatePrincipalPolicyRequest {
   PolicySourceArn: string;
-  PolicyInputList?: string[];
-  PermissionsBoundaryPolicyInputList?: string[];
-  PolicyExclusionList?: PolicyIdentifier[];
+  PolicyInputList?: string[] | undefined;
+  PermissionsBoundaryPolicyInputList?: string[] | undefined;
+  PolicyExclusionList?: PolicyIdentifier[] | undefined;
   ActionNames: string[];
-  ResourceArns?: string[];
-  ResourcePolicy?: string;
-  ResourceOwner?: string;
-  CallerArn?: string;
-  ContextEntries?: ContextEntry[];
-  ResourceHandlingOption?: string;
-  MaxItems?: number;
-  Marker?: string;
+  ResourceArns?: string[] | undefined;
+  ResourcePolicy?: string | undefined;
+  ResourceOwner?: string | undefined;
+  CallerArn?: string | undefined;
+  ContextEntries?: ContextEntry[] | undefined;
+  ResourceHandlingOption?: string | undefined;
+  MaxItems?: number | undefined;
+  Marker?: string | undefined;
 }
-export const SimulatePrincipalPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PolicySourceArn: S.String,
-    PolicyInputList: S.optional(SimulationPolicyListType),
-    PermissionsBoundaryPolicyInputList: S.optional(SimulationPolicyListType),
-    PolicyExclusionList: S.optional(PolicyExclusionsListType),
-    ActionNames: ActionNameListType,
-    ResourceArns: S.optional(ResourceNameListType),
-    ResourcePolicy: S.optional(S.String),
-    ResourceOwner: S.optional(S.String),
-    CallerArn: S.optional(S.String),
-    ContextEntries: S.optional(ContextEntryListType),
-    ResourceHandlingOption: S.optional(S.String),
-    MaxItems: S.optional(S.Number),
-    Marker: S.optional(S.String),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "SimulatePrincipalPolicyRequest",
-}) as any as S.Schema<SimulatePrincipalPolicyRequest>;
 export interface TagInstanceProfileRequest {
   InstanceProfileName: string;
   Tags: Tag[];
 }
-export const TagInstanceProfileRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ InstanceProfileName: S.String, Tags: TagListType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "TagInstanceProfileRequest",
-}) as any as S.Schema<TagInstanceProfileRequest>;
 export interface TagInstanceProfileResponse {}
-export const TagInstanceProfileResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "TagInstanceProfileResponse",
-}) as any as S.Schema<TagInstanceProfileResponse>;
 export interface TagMFADeviceRequest {
   SerialNumber: string;
   Tags: Tag[];
 }
-export const TagMFADeviceRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ SerialNumber: S.String, Tags: TagListType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "TagMFADeviceRequest" }) as any as S.Schema<TagMFADeviceRequest>;
 export interface TagMFADeviceResponse {}
-export const TagMFADeviceResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "TagMFADeviceResponse",
-}) as any as S.Schema<TagMFADeviceResponse>;
 export interface TagOpenIDConnectProviderRequest {
   OpenIDConnectProviderArn: string;
   Tags: Tag[];
 }
-export const TagOpenIDConnectProviderRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ OpenIDConnectProviderArn: S.String, Tags: TagListType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "TagOpenIDConnectProviderRequest",
-}) as any as S.Schema<TagOpenIDConnectProviderRequest>;
 export interface TagOpenIDConnectProviderResponse {}
-export const TagOpenIDConnectProviderResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "TagOpenIDConnectProviderResponse",
-}) as any as S.Schema<TagOpenIDConnectProviderResponse>;
 export interface TagPolicyRequest {
   PolicyArn: string;
   Tags: Tag[];
 }
-export const TagPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ PolicyArn: S.String, Tags: TagListType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "TagPolicyRequest" }) as any as S.Schema<TagPolicyRequest>;
 export interface TagPolicyResponse {}
-export const TagPolicyResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "TagPolicyResponse",
-}) as any as S.Schema<TagPolicyResponse>;
 export interface TagRoleRequest {
   RoleName: string;
   Tags: Tag[];
 }
-export const TagRoleRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ RoleName: S.String, Tags: TagListType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "TagRoleRequest" }) as any as S.Schema<TagRoleRequest>;
 export interface TagRoleResponse {}
-export const TagRoleResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "TagRoleResponse",
-}) as any as S.Schema<TagRoleResponse>;
 export interface TagSAMLProviderRequest {
   SAMLProviderArn: string;
   Tags: Tag[];
 }
-export const TagSAMLProviderRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ SAMLProviderArn: S.String, Tags: TagListType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "TagSAMLProviderRequest" }) as any as S.Schema<TagSAMLProviderRequest>;
 export interface TagSAMLProviderResponse {}
-export const TagSAMLProviderResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({ identifier: "TagSAMLProviderResponse" }) as any as S.Schema<TagSAMLProviderResponse>;
 export interface TagServerCertificateRequest {
   ServerCertificateName: string;
   Tags: Tag[];
 }
-export const TagServerCertificateRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ServerCertificateName: S.String, Tags: TagListType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "TagServerCertificateRequest",
-}) as any as S.Schema<TagServerCertificateRequest>;
 export interface TagServerCertificateResponse {}
-export const TagServerCertificateResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "TagServerCertificateResponse",
-}) as any as S.Schema<TagServerCertificateResponse>;
 export interface TagUserRequest {
   UserName: string;
   Tags: Tag[];
 }
-export const TagUserRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.String, Tags: TagListType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "TagUserRequest" }) as any as S.Schema<TagUserRequest>;
 export interface TagUserResponse {}
-export const TagUserResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "TagUserResponse",
-}) as any as S.Schema<TagUserResponse>;
+export interface TagWorkloadIdentityProviderRequest {
+  WorkloadIdentityProviderArn: string;
+  Tags: Tag[];
+}
+export interface TagWorkloadIdentityProviderResponse {}
+export interface TagWorkloadIdentityTemplateRequest {
+  WorkloadIdentityTemplateArn: string;
+  Tags: Tag[];
+}
+export interface TagWorkloadIdentityTemplateResponse {}
 export type TagKeyListType = string[];
-export const TagKeyListType = /*@__PURE__*/ S.Array(S.String);
 export interface UntagInstanceProfileRequest {
   InstanceProfileName: string;
   TagKeys: string[];
 }
-export const UntagInstanceProfileRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ InstanceProfileName: S.String, TagKeys: TagKeyListType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "UntagInstanceProfileRequest",
-}) as any as S.Schema<UntagInstanceProfileRequest>;
 export interface UntagInstanceProfileResponse {}
-export const UntagInstanceProfileResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "UntagInstanceProfileResponse",
-}) as any as S.Schema<UntagInstanceProfileResponse>;
 export interface UntagMFADeviceRequest {
   SerialNumber: string;
   TagKeys: string[];
 }
-export const UntagMFADeviceRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ SerialNumber: S.String, TagKeys: TagKeyListType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "UntagMFADeviceRequest" }) as any as S.Schema<UntagMFADeviceRequest>;
 export interface UntagMFADeviceResponse {}
-export const UntagMFADeviceResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate(
-  { identifier: "UntagMFADeviceResponse" },
-) as any as S.Schema<UntagMFADeviceResponse>;
 export interface UntagOpenIDConnectProviderRequest {
   OpenIDConnectProviderArn: string;
   TagKeys: string[];
 }
-export const UntagOpenIDConnectProviderRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ OpenIDConnectProviderArn: S.String, TagKeys: TagKeyListType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "UntagOpenIDConnectProviderRequest",
-}) as any as S.Schema<UntagOpenIDConnectProviderRequest>;
 export interface UntagOpenIDConnectProviderResponse {}
-export const UntagOpenIDConnectProviderResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "UntagOpenIDConnectProviderResponse",
-}) as any as S.Schema<UntagOpenIDConnectProviderResponse>;
 export interface UntagPolicyRequest {
   PolicyArn: string;
   TagKeys: string[];
 }
-export const UntagPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ PolicyArn: S.String, TagKeys: TagKeyListType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "UntagPolicyRequest" }) as any as S.Schema<UntagPolicyRequest>;
 export interface UntagPolicyResponse {}
-export const UntagPolicyResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "UntagPolicyResponse",
-}) as any as S.Schema<UntagPolicyResponse>;
 export interface UntagRoleRequest {
   RoleName: string;
   TagKeys: string[];
 }
-export const UntagRoleRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ RoleName: S.String, TagKeys: TagKeyListType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "UntagRoleRequest" }) as any as S.Schema<UntagRoleRequest>;
 export interface UntagRoleResponse {}
-export const UntagRoleResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "UntagRoleResponse",
-}) as any as S.Schema<UntagRoleResponse>;
 export interface UntagSAMLProviderRequest {
   SAMLProviderArn: string;
   TagKeys: string[];
 }
-export const UntagSAMLProviderRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ SAMLProviderArn: S.String, TagKeys: TagKeyListType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "UntagSAMLProviderRequest" }) as any as S.Schema<UntagSAMLProviderRequest>;
 export interface UntagSAMLProviderResponse {}
-export const UntagSAMLProviderResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "UntagSAMLProviderResponse",
-}) as any as S.Schema<UntagSAMLProviderResponse>;
 export interface UntagServerCertificateRequest {
   ServerCertificateName: string;
   TagKeys: string[];
 }
-export const UntagServerCertificateRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ServerCertificateName: S.String, TagKeys: TagKeyListType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "UntagServerCertificateRequest",
-}) as any as S.Schema<UntagServerCertificateRequest>;
 export interface UntagServerCertificateResponse {}
-export const UntagServerCertificateResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "UntagServerCertificateResponse",
-}) as any as S.Schema<UntagServerCertificateResponse>;
 export interface UntagUserRequest {
   UserName: string;
   TagKeys: string[];
 }
-export const UntagUserRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.String, TagKeys: TagKeyListType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "UntagUserRequest" }) as any as S.Schema<UntagUserRequest>;
 export interface UntagUserResponse {}
-export const UntagUserResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "UntagUserResponse",
-}) as any as S.Schema<UntagUserResponse>;
+export interface UntagWorkloadIdentityProviderRequest {
+  WorkloadIdentityProviderArn: string;
+  TagKeys: string[];
+}
+export interface UntagWorkloadIdentityProviderResponse {}
+export interface UntagWorkloadIdentityTemplateRequest {
+  WorkloadIdentityTemplateArn: string;
+  TagKeys: string[];
+}
+export interface UntagWorkloadIdentityTemplateResponse {}
 export interface UpdateAccessKeyRequest {
-  UserName?: string;
+  UserName?: string | undefined;
   AccessKeyId: string;
   Status: StatusType;
 }
-export const UpdateAccessKeyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.optional(S.String), AccessKeyId: S.String, Status: StatusType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "UpdateAccessKeyRequest" }) as any as S.Schema<UpdateAccessKeyRequest>;
 export interface UpdateAccessKeyResponse {}
-export const UpdateAccessKeyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({ identifier: "UpdateAccessKeyResponse" }) as any as S.Schema<UpdateAccessKeyResponse>;
 export interface UpdateAccountPasswordPolicyRequest {
-  MinimumPasswordLength?: number;
-  RequireSymbols?: boolean;
-  RequireNumbers?: boolean;
-  RequireUppercaseCharacters?: boolean;
-  RequireLowercaseCharacters?: boolean;
-  AllowUsersToChangePassword?: boolean;
-  MaxPasswordAge?: number;
-  PasswordReusePrevention?: number;
-  HardExpiry?: boolean;
+  MinimumPasswordLength?: number | undefined;
+  RequireSymbols?: boolean | undefined;
+  RequireNumbers?: boolean | undefined;
+  RequireUppercaseCharacters?: boolean | undefined;
+  RequireLowercaseCharacters?: boolean | undefined;
+  AllowUsersToChangePassword?: boolean | undefined;
+  MaxPasswordAge?: number | undefined;
+  PasswordReusePrevention?: number | undefined;
+  HardExpiry?: boolean | undefined;
 }
-export const UpdateAccountPasswordPolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    MinimumPasswordLength: S.optional(S.Number),
-    RequireSymbols: S.optional(S.Boolean),
-    RequireNumbers: S.optional(S.Boolean),
-    RequireUppercaseCharacters: S.optional(S.Boolean),
-    RequireLowercaseCharacters: S.optional(S.Boolean),
-    AllowUsersToChangePassword: S.optional(S.Boolean),
-    MaxPasswordAge: S.optional(S.Number),
-    PasswordReusePrevention: S.optional(S.Number),
-    HardExpiry: S.optional(S.Boolean),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "UpdateAccountPasswordPolicyRequest",
-}) as any as S.Schema<UpdateAccountPasswordPolicyRequest>;
 export interface UpdateAccountPasswordPolicyResponse {}
-export const UpdateAccountPasswordPolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "UpdateAccountPasswordPolicyResponse",
-}) as any as S.Schema<UpdateAccountPasswordPolicyResponse>;
 export interface UpdateAssumeRolePolicyRequest {
   RoleName: string;
   PolicyDocument: string;
 }
-export const UpdateAssumeRolePolicyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ RoleName: S.String, PolicyDocument: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "UpdateAssumeRolePolicyRequest",
-}) as any as S.Schema<UpdateAssumeRolePolicyRequest>;
 export interface UpdateAssumeRolePolicyResponse {}
-export const UpdateAssumeRolePolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "UpdateAssumeRolePolicyResponse",
-}) as any as S.Schema<UpdateAssumeRolePolicyResponse>;
 export interface UpdateDelegationRequestRequest {
   DelegationRequestId: string;
-  Notes?: string;
+  Notes?: string | undefined;
 }
-export const UpdateDelegationRequestRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ DelegationRequestId: S.String, Notes: S.optional(S.String) }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "UpdateDelegationRequestRequest",
-}) as any as S.Schema<UpdateDelegationRequestRequest>;
 export interface UpdateDelegationRequestResponse {}
-export const UpdateDelegationRequestResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "UpdateDelegationRequestResponse",
-}) as any as S.Schema<UpdateDelegationRequestResponse>;
 export interface UpdateGroupRequest {
   GroupName: string;
-  NewPath?: string;
-  NewGroupName?: string;
+  NewPath?: string | undefined;
+  NewGroupName?: string | undefined;
 }
-export const UpdateGroupRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    GroupName: S.String,
-    NewPath: S.optional(S.String),
-    NewGroupName: S.optional(S.String),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "UpdateGroupRequest" }) as any as S.Schema<UpdateGroupRequest>;
 export interface UpdateGroupResponse {}
-export const UpdateGroupResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "UpdateGroupResponse",
-}) as any as S.Schema<UpdateGroupResponse>;
 export interface UpdateLoginProfileRequest {
   UserName: string;
-  Password?: string | redacted.Redacted<string>;
-  PasswordResetRequired?: boolean;
+  Password?: string | redacted.Redacted<string> | undefined;
+  PasswordResetRequired?: boolean | undefined;
+  MaxSigninSessionDuration?: number | undefined;
+  ResetMaxSigninSessionDuration?: boolean | undefined;
 }
-export const UpdateLoginProfileRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.String,
-    Password: S.optional(SensitiveString),
-    PasswordResetRequired: S.optional(S.Boolean),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "UpdateLoginProfileRequest",
-}) as any as S.Schema<UpdateLoginProfileRequest>;
 export interface UpdateLoginProfileResponse {}
-export const UpdateLoginProfileResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "UpdateLoginProfileResponse",
-}) as any as S.Schema<UpdateLoginProfileResponse>;
+export interface UpdateOpenIDConnectProviderRequest {
+  OpenIDConnectProviderArn: string;
+  ContextProvider?: ContextProvider | undefined;
+  IdentityCenterInstanceArn?: string | undefined;
+  RemoveContextProvider?: boolean | undefined;
+  RemoveIdentityCenterInstance?: boolean | undefined;
+}
+export interface UpdateOpenIDConnectProviderResponse {}
 export interface UpdateOpenIDConnectProviderThumbprintRequest {
   OpenIDConnectProviderArn: string;
   ThumbprintList: string[];
 }
-export const UpdateOpenIDConnectProviderThumbprintRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ OpenIDConnectProviderArn: S.String, ThumbprintList: ThumbprintListType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "UpdateOpenIDConnectProviderThumbprintRequest",
-}) as any as S.Schema<UpdateOpenIDConnectProviderThumbprintRequest>;
 export interface UpdateOpenIDConnectProviderThumbprintResponse {}
-export const UpdateOpenIDConnectProviderThumbprintResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "UpdateOpenIDConnectProviderThumbprintResponse",
-}) as any as S.Schema<UpdateOpenIDConnectProviderThumbprintResponse>;
 export interface UpdateRoleRequest {
   RoleName: string;
-  Description?: string;
-  MaxSessionDuration?: number;
+  Description?: string | undefined;
+  MaxSessionDuration?: number | undefined;
+  MaxSigninSessionDuration?: number | undefined;
+  ResetMaxSigninSessionDuration?: boolean | undefined;
 }
-export const UpdateRoleRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    RoleName: S.String,
-    Description: S.optional(S.String),
-    MaxSessionDuration: S.optional(S.Number),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "UpdateRoleRequest" }) as any as S.Schema<UpdateRoleRequest>;
 export interface UpdateRoleResponse {}
-export const UpdateRoleResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "UpdateRoleResponse",
-}) as any as S.Schema<UpdateRoleResponse>;
 export interface UpdateRoleDescriptionRequest {
   RoleName: string;
   Description: string;
 }
-export const UpdateRoleDescriptionRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ RoleName: S.String, Description: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "UpdateRoleDescriptionRequest",
-}) as any as S.Schema<UpdateRoleDescriptionRequest>;
 export interface UpdateRoleDescriptionResponse {
-  Role?: Role;
+  Role?: Role | undefined;
 }
-export const UpdateRoleDescriptionResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Role: S.optional(Role) }).pipe(ns),
-).annotate({
-  identifier: "UpdateRoleDescriptionResponse",
-}) as any as S.Schema<UpdateRoleDescriptionResponse>;
 export interface UpdateSAMLProviderRequest {
-  SAMLMetadataDocument?: string;
+  SAMLMetadataDocument?: string | undefined;
   SAMLProviderArn: string;
-  AssertionEncryptionMode?: AssertionEncryptionModeType;
-  AddPrivateKey?: string | redacted.Redacted<string>;
-  RemovePrivateKey?: string;
+  AssertionEncryptionMode?: AssertionEncryptionModeType | undefined;
+  AddPrivateKey?: string | redacted.Redacted<string> | undefined;
+  RemovePrivateKey?: string | undefined;
+  ContextProvider?: ContextProvider | undefined;
+  IdentityCenterInstanceArn?: string | undefined;
+  RemoveContextProvider?: boolean | undefined;
+  RemoveIdentityCenterInstance?: boolean | undefined;
 }
-export const UpdateSAMLProviderRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    SAMLMetadataDocument: S.optional(S.String),
-    SAMLProviderArn: S.String,
-    AssertionEncryptionMode: S.optional(AssertionEncryptionModeType),
-    AddPrivateKey: S.optional(SensitiveString),
-    RemovePrivateKey: S.optional(S.String),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "UpdateSAMLProviderRequest",
-}) as any as S.Schema<UpdateSAMLProviderRequest>;
 export interface UpdateSAMLProviderResponse {
-  SAMLProviderArn?: string;
+  SAMLProviderArn?: string | undefined;
 }
-export const UpdateSAMLProviderResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ SAMLProviderArn: S.optional(S.String) }).pipe(ns),
-).annotate({
-  identifier: "UpdateSAMLProviderResponse",
-}) as any as S.Schema<UpdateSAMLProviderResponse>;
 export interface UpdateServerCertificateRequest {
   ServerCertificateName: string;
-  NewPath?: string;
-  NewServerCertificateName?: string;
+  NewPath?: string | undefined;
+  NewServerCertificateName?: string | undefined;
 }
-export const UpdateServerCertificateRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ServerCertificateName: S.String,
-    NewPath: S.optional(S.String),
-    NewServerCertificateName: S.optional(S.String),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "UpdateServerCertificateRequest",
-}) as any as S.Schema<UpdateServerCertificateRequest>;
 export interface UpdateServerCertificateResponse {}
-export const UpdateServerCertificateResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "UpdateServerCertificateResponse",
-}) as any as S.Schema<UpdateServerCertificateResponse>;
 export interface UpdateServiceSpecificCredentialRequest {
-  UserName?: string;
+  UserName?: string | undefined;
   ServiceSpecificCredentialId: string;
   Status: StatusType;
 }
-export const UpdateServiceSpecificCredentialRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.optional(S.String),
-    ServiceSpecificCredentialId: S.String,
-    Status: StatusType,
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "UpdateServiceSpecificCredentialRequest",
-}) as any as S.Schema<UpdateServiceSpecificCredentialRequest>;
 export interface UpdateServiceSpecificCredentialResponse {}
-export const UpdateServiceSpecificCredentialResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "UpdateServiceSpecificCredentialResponse",
-}) as any as S.Schema<UpdateServiceSpecificCredentialResponse>;
 export interface UpdateSigningCertificateRequest {
-  UserName?: string;
+  UserName?: string | undefined;
   CertificateId: string;
   Status: StatusType;
 }
-export const UpdateSigningCertificateRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.optional(S.String), CertificateId: S.String, Status: StatusType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "UpdateSigningCertificateRequest",
-}) as any as S.Schema<UpdateSigningCertificateRequest>;
 export interface UpdateSigningCertificateResponse {}
-export const UpdateSigningCertificateResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "UpdateSigningCertificateResponse",
-}) as any as S.Schema<UpdateSigningCertificateResponse>;
 export interface UpdateSSHPublicKeyRequest {
   UserName: string;
   SSHPublicKeyId: string;
   Status: StatusType;
 }
-export const UpdateSSHPublicKeyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.String, SSHPublicKeyId: S.String, Status: StatusType }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "UpdateSSHPublicKeyRequest",
-}) as any as S.Schema<UpdateSSHPublicKeyRequest>;
 export interface UpdateSSHPublicKeyResponse {}
-export const UpdateSSHPublicKeyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "UpdateSSHPublicKeyResponse",
-}) as any as S.Schema<UpdateSSHPublicKeyResponse>;
 export interface UpdateUserRequest {
   UserName: string;
-  NewPath?: string;
-  NewUserName?: string;
+  NewPath?: string | undefined;
+  NewUserName?: string | undefined;
 }
-export const UpdateUserRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    UserName: S.String,
-    NewPath: S.optional(S.String),
-    NewUserName: S.optional(S.String),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "UpdateUserRequest" }) as any as S.Schema<UpdateUserRequest>;
 export interface UpdateUserResponse {}
-export const UpdateUserResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "UpdateUserResponse",
-}) as any as S.Schema<UpdateUserResponse>;
+export interface UpdateWorkloadIdentityProviderOutboundSignerRequest {
+  WorkloadIdentityProviderArn: string;
+  OutboundSigner: WorkloadIdentityOutboundSignerConfiguration;
+  SigningDelayInHours?: number | undefined;
+}
+export interface UpdateWorkloadIdentityProviderOutboundSignerResponse {}
 export interface UploadServerCertificateRequest {
-  Path?: string;
+  Path?: string | undefined;
   ServerCertificateName: string;
   CertificateBody: string;
   PrivateKey: string | redacted.Redacted<string>;
-  CertificateChain?: string;
-  Tags?: Tag[];
+  CertificateChain?: string | undefined;
+  Tags?: Tag[] | undefined;
 }
-export const UploadServerCertificateRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Path: S.optional(S.String),
-    ServerCertificateName: S.String,
-    CertificateBody: S.String,
-    PrivateKey: SensitiveString,
-    CertificateChain: S.optional(S.String),
-    Tags: S.optional(TagListType),
-  }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "UploadServerCertificateRequest",
-}) as any as S.Schema<UploadServerCertificateRequest>;
 export interface UploadServerCertificateResponse {
-  ServerCertificateMetadata?: ServerCertificateMetadata;
-  Tags?: Tag[];
+  ServerCertificateMetadata?: ServerCertificateMetadata | undefined;
+  Tags?: Tag[] | undefined;
 }
-export const UploadServerCertificateResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ServerCertificateMetadata: S.optional(ServerCertificateMetadata),
-    Tags: S.optional(TagListType),
-  }).pipe(ns),
-).annotate({
-  identifier: "UploadServerCertificateResponse",
-}) as any as S.Schema<UploadServerCertificateResponse>;
 export interface UploadSigningCertificateRequest {
-  UserName?: string;
+  UserName?: string | undefined;
   CertificateBody: string;
 }
-export const UploadSigningCertificateRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.optional(S.String), CertificateBody: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "UploadSigningCertificateRequest",
-}) as any as S.Schema<UploadSigningCertificateRequest>;
 export interface UploadSigningCertificateResponse {
   Certificate: SigningCertificate;
 }
-export const UploadSigningCertificateResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Certificate: SigningCertificate }).pipe(ns),
-).annotate({
-  identifier: "UploadSigningCertificateResponse",
-}) as any as S.Schema<UploadSigningCertificateResponse>;
 export interface UploadSSHPublicKeyRequest {
   UserName: string;
   SSHPublicKeyBody: string;
 }
-export const UploadSSHPublicKeyRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ UserName: S.String, SSHPublicKeyBody: S.String }).pipe(
-    T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "UploadSSHPublicKeyRequest",
-}) as any as S.Schema<UploadSSHPublicKeyRequest>;
 export interface UploadSSHPublicKeyResponse {
-  SSHPublicKey?: SSHPublicKey;
+  SSHPublicKey?: SSHPublicKey | undefined;
 }
-export const UploadSSHPublicKeyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ SSHPublicKey: S.optional(SSHPublicKey) }).pipe(ns),
-).annotate({
-  identifier: "UploadSSHPublicKeyResponse",
-}) as any as S.Schema<UploadSSHPublicKeyResponse>;
 export type ConcurrentModificationMessage = string;
 export type NoSuchEntityMessage = string;
 export type ServiceFailureExceptionMessage = string;
@@ -5669,17 +3219,20 @@ export type AcceptDelegationRequestError =
  * An accepted request may be rejected before the exchange token is sent to the partner.
  */
 export const acceptDelegationRequest: API.OperationMethod<
-  AcceptDelegationRequestRequest,
+  AcceptDelegationRequestRequest & RegionInput,
   AcceptDelegationRequestResponse,
   AcceptDelegationRequestError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: AcceptDelegationRequestRequest,
-  output: AcceptDelegationRequestResponse,
+  input: __S(2688, __c168, 0) as any as S.Schema<AcceptDelegationRequestRequest>,
+  output: __S(2689, __c168, 1) as any as S.Schema<AcceptDelegationRequestResponse>,
   errors: [ConcurrentModificationException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "AcceptDelegationRequest",
+  telemetry: TELEMETRY,
+  span: "AcceptDelegationRequest",
 }));
 
 export type AcquireRoleError =
@@ -5696,8 +3249,8 @@ export type AcquireRoleError =
   | CommonErrors;
 /**
  * Creates an IAM role from the specified role template. The new role takes its
- * configuration—including its name, path, trust policy, inline and managed policies,
- * permissions boundary, tags, and maximum session duration—from the role
+ * configuration--including its name, path, trust policy, inline and managed policies,
+ * permissions boundary, tags, and maximum session duration--from the role
  * template version that you specify. For more information about roles, see IAM roles in the
  * *IAM User Guide*.
  *
@@ -5706,13 +3259,13 @@ export type AcquireRoleError =
  * creation.
  */
 export const acquireRole: API.OperationMethod<
-  AcquireRoleRequest,
+  AcquireRoleRequest & RegionInput,
   AcquireRoleResponse,
   AcquireRoleError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: AcquireRoleRequest,
-  output: AcquireRoleResponse,
+  input: __S(2707, __c169, 3) as any as S.Schema<AcquireRoleRequest>,
+  output: __S(2708, __c169, 4) as any as S.Schema<AcquireRoleResponse>,
   errors: [
     ConcurrentModificationException,
     EntityAlreadyExistsException,
@@ -5725,9 +3278,12 @@ export const acquireRole: API.OperationMethod<
     RoleTemplateDisabledException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "AcquireRole",
+  telemetry: TELEMETRY,
+  span: "AcquireRole",
 }));
 
 export type AddClientIDToOpenIDConnectProviderError =
@@ -5745,13 +3301,13 @@ export type AddClientIDToOpenIDConnectProviderError =
  * existing client ID to the provider.
  */
 export const addClientIDToOpenIDConnectProvider: API.OperationMethod<
-  AddClientIDToOpenIDConnectProviderRequest,
+  AddClientIDToOpenIDConnectProviderRequest & RegionInput,
   AddClientIDToOpenIDConnectProviderResponse,
   AddClientIDToOpenIDConnectProviderError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: AddClientIDToOpenIDConnectProviderRequest,
-  output: AddClientIDToOpenIDConnectProviderResponse,
+  input: __S(2768, __c173, 0) as any as S.Schema<AddClientIDToOpenIDConnectProviderRequest>,
+  output: __S(2769, __c173, 1) as any as S.Schema<AddClientIDToOpenIDConnectProviderResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
@@ -5759,9 +3315,12 @@ export const addClientIDToOpenIDConnectProvider: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "AddClientIDToOpenIDConnectProvider",
+  telemetry: TELEMETRY,
+  span: "AddClientIDToOpenIDConnectProvider",
 }));
 
 export type AddRoleToInstanceProfileError =
@@ -5794,13 +3353,13 @@ export type AddRoleToInstanceProfileError =
  * instance profiles in the *IAM User Guide*.
  */
 export const addRoleToInstanceProfile: API.OperationMethod<
-  AddRoleToInstanceProfileRequest,
+  AddRoleToInstanceProfileRequest & RegionInput,
   AddRoleToInstanceProfileResponse,
   AddRoleToInstanceProfileError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: AddRoleToInstanceProfileRequest,
-  output: AddRoleToInstanceProfileResponse,
+  input: __S(2784, __c174, 0) as any as S.Schema<AddRoleToInstanceProfileRequest>,
+  output: __S(2785, __c174, 1) as any as S.Schema<AddRoleToInstanceProfileResponse>,
   errors: [
     EntityAlreadyExistsException,
     LimitExceededException,
@@ -5808,9 +3367,12 @@ export const addRoleToInstanceProfile: API.OperationMethod<
     ServiceFailureException,
     UnmodifiableEntityException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "AddRoleToInstanceProfile",
+  telemetry: TELEMETRY,
+  span: "AddRoleToInstanceProfile",
 }));
 
 export type AddUserToGroupError =
@@ -5822,17 +3384,20 @@ export type AddUserToGroupError =
  * Adds the specified user to the specified group.
  */
 export const addUserToGroup: API.OperationMethod<
-  AddUserToGroupRequest,
+  AddUserToGroupRequest & RegionInput,
   AddUserToGroupResponse,
   AddUserToGroupError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: AddUserToGroupRequest,
-  output: AddUserToGroupResponse,
+  input: __S(2800, __c175, 0) as any as S.Schema<AddUserToGroupRequest>,
+  output: __S(2801, __c175, 1) as any as S.Schema<AddUserToGroupResponse>,
   errors: [LimitExceededException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "AddUserToGroup",
+  telemetry: TELEMETRY,
+  span: "AddUserToGroup",
 }));
 
 export type AssociateDelegationRequestError =
@@ -5864,22 +3429,25 @@ export type AssociateDelegationRequestError =
  * Managing Permissions for Delegation Requests.
  */
 export const associateDelegationRequest: API.OperationMethod<
-  AssociateDelegationRequestRequest,
+  AssociateDelegationRequestRequest & RegionInput,
   AssociateDelegationRequestResponse,
   AssociateDelegationRequestError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: AssociateDelegationRequestRequest,
-  output: AssociateDelegationRequestResponse,
+  input: __S(2816, __c176, 0) as any as S.Schema<AssociateDelegationRequestRequest>,
+  output: __S(2817, __c176, 1) as any as S.Schema<AssociateDelegationRequestResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "AssociateDelegationRequest",
+  telemetry: TELEMETRY,
+  span: "AssociateDelegationRequest",
 }));
 
 export type AttachGroupPolicyError =
@@ -5905,13 +3473,13 @@ export type AttachGroupPolicyError =
  * policies in the *IAM User Guide*.
  */
 export const attachGroupPolicy: API.OperationMethod<
-  AttachGroupPolicyRequest,
+  AttachGroupPolicyRequest & RegionInput,
   AttachGroupPolicyResponse,
   AttachGroupPolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: AttachGroupPolicyRequest,
-  output: AttachGroupPolicyResponse,
+  input: __S(2832, __c177, 0) as any as S.Schema<AttachGroupPolicyRequest>,
+  output: __S(2833, __c177, 1) as any as S.Schema<AttachGroupPolicyResponse>,
   errors: [
     InvalidInputException,
     LimitExceededException,
@@ -5919,9 +3487,12 @@ export const attachGroupPolicy: API.OperationMethod<
     PolicyNotAttachableException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "AttachGroupPolicy",
+  telemetry: TELEMETRY,
+  span: "AttachGroupPolicy",
 }));
 
 export type AttachRolePolicyError =
@@ -5957,13 +3528,13 @@ export type AttachRolePolicyError =
  * in the *IAM User Guide*.
  */
 export const attachRolePolicy: API.OperationMethod<
-  AttachRolePolicyRequest,
+  AttachRolePolicyRequest & RegionInput,
   AttachRolePolicyResponse,
   AttachRolePolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: AttachRolePolicyRequest,
-  output: AttachRolePolicyResponse,
+  input: __S(2848, __c178, 0) as any as S.Schema<AttachRolePolicyRequest>,
+  output: __S(2849, __c178, 1) as any as S.Schema<AttachRolePolicyResponse>,
   errors: [
     InvalidInputException,
     LimitExceededException,
@@ -5972,9 +3543,12 @@ export const attachRolePolicy: API.OperationMethod<
     ServiceFailureException,
     UnmodifiableEntityException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "AttachRolePolicy",
+  telemetry: TELEMETRY,
+  span: "AttachRolePolicy",
 }));
 
 export type AttachUserPolicyError =
@@ -6000,13 +3574,13 @@ export type AttachUserPolicyError =
  * policies in the *IAM User Guide*.
  */
 export const attachUserPolicy: API.OperationMethod<
-  AttachUserPolicyRequest,
+  AttachUserPolicyRequest & RegionInput,
   AttachUserPolicyResponse,
   AttachUserPolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: AttachUserPolicyRequest,
-  output: AttachUserPolicyResponse,
+  input: __S(2864, __c179, 0) as any as S.Schema<AttachUserPolicyRequest>,
+  output: __S(2865, __c179, 1) as any as S.Schema<AttachUserPolicyResponse>,
   errors: [
     InvalidInputException,
     LimitExceededException,
@@ -6014,9 +3588,12 @@ export const attachUserPolicy: API.OperationMethod<
     PolicyNotAttachableException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "AttachUserPolicy",
+  telemetry: TELEMETRY,
+  span: "AttachUserPolicy",
 }));
 
 export type ChangePasswordError =
@@ -6040,13 +3617,13 @@ export type ChangePasswordError =
  * *IAM User Guide*.
  */
 export const changePassword: API.OperationMethod<
-  ChangePasswordRequest,
+  ChangePasswordRequest & RegionInput,
   ChangePasswordResponse,
   ChangePasswordError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: ChangePasswordRequest,
-  output: ChangePasswordResponse,
+  input: __S(2880, __c180, 0) as any as S.Schema<ChangePasswordRequest>,
+  output: __S(2881, __c180, 1) as any as S.Schema<ChangePasswordResponse>,
   errors: [
     EntityTemporarilyUnmodifiableException,
     InvalidUserTypeException,
@@ -6055,9 +3632,12 @@ export const changePassword: API.OperationMethod<
     PasswordPolicyViolationException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ChangePassword",
+  telemetry: TELEMETRY,
+  span: "ChangePassword",
 }));
 
 export type CreateAccessKeyError =
@@ -6083,17 +3663,20 @@ export type CreateAccessKeyError =
  * delete the access keys for the associated user and then create new keys.
  */
 export const createAccessKey: API.OperationMethod<
-  CreateAccessKeyRequest,
+  CreateAccessKeyRequest & RegionInput,
   CreateAccessKeyResponse,
   CreateAccessKeyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateAccessKeyRequest,
-  output: CreateAccessKeyResponse,
+  input: __S(2896, __c181, 0) as any as S.Schema<CreateAccessKeyRequest>,
+  output: __S(2898, __c181, 2) as any as S.Schema<CreateAccessKeyResponse>,
   errors: [LimitExceededException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateAccessKey",
+  telemetry: TELEMETRY,
+  span: "CreateAccessKey",
 }));
 
 export type CreateAccountAliasError =
@@ -6109,22 +3692,25 @@ export type CreateAccountAliasError =
  * Guide.
  */
 export const createAccountAlias: API.OperationMethod<
-  CreateAccountAliasRequest,
+  CreateAccountAliasRequest & RegionInput,
   CreateAccountAliasResponse,
   CreateAccountAliasError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateAccountAliasRequest,
-  output: CreateAccountAliasResponse,
+  input: __S(2912, __c182, 0) as any as S.Schema<CreateAccountAliasRequest>,
+  output: __S(2913, __c182, 1) as any as S.Schema<CreateAccountAliasResponse>,
   errors: [
     ConcurrentModificationException,
     EntityAlreadyExistsException,
     LimitExceededException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateAccountAlias",
+  telemetry: TELEMETRY,
+  span: "CreateAccountAlias",
 }));
 
 export type CreateDelegationRequestError =
@@ -6142,13 +3728,13 @@ export type CreateDelegationRequestError =
  * partner onboarding documentation.
  */
 export const createDelegationRequest: API.OperationMethod<
-  CreateDelegationRequestRequest,
+  CreateDelegationRequestRequest & RegionInput,
   CreateDelegationRequestResponse,
   CreateDelegationRequestError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateDelegationRequestRequest,
-  output: CreateDelegationRequestResponse,
+  input: __S(2928, __c183, 0) as any as S.Schema<CreateDelegationRequestRequest>,
+  output: __S(2929, __c183, 1) as any as S.Schema<CreateDelegationRequestResponse>,
   errors: [
     ConcurrentModificationException,
     EntityAlreadyExistsException,
@@ -6156,9 +3742,12 @@ export const createDelegationRequest: API.OperationMethod<
     LimitExceededException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateDelegationRequest",
+  telemetry: TELEMETRY,
+  span: "CreateDelegationRequest",
 }));
 
 export type CreateGroupError =
@@ -6174,22 +3763,25 @@ export type CreateGroupError =
  * quotas in the *IAM User Guide*.
  */
 export const createGroup: API.OperationMethod<
-  CreateGroupRequest,
+  CreateGroupRequest & RegionInput,
   CreateGroupResponse,
   CreateGroupError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateGroupRequest,
-  output: CreateGroupResponse,
+  input: __S(2960, __c185, 0) as any as S.Schema<CreateGroupRequest>,
+  output: __S(2961, __c185, 1) as any as S.Schema<CreateGroupResponse>,
   errors: [
     EntityAlreadyExistsException,
     LimitExceededException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateGroup",
+  telemetry: TELEMETRY,
+  span: "CreateGroup",
 }));
 
 export type CreateInstanceProfileError =
@@ -6208,13 +3800,13 @@ export type CreateInstanceProfileError =
  * quotas in the *IAM User Guide*.
  */
 export const createInstanceProfile: API.OperationMethod<
-  CreateInstanceProfileRequest,
+  CreateInstanceProfileRequest & RegionInput,
   CreateInstanceProfileResponse,
   CreateInstanceProfileError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateInstanceProfileRequest,
-  output: CreateInstanceProfileResponse,
+  input: __S(2992, __c187, 0) as any as S.Schema<CreateInstanceProfileRequest>,
+  output: __S(2993, __c187, 1) as any as S.Schema<CreateInstanceProfileResponse>,
   errors: [
     ConcurrentModificationException,
     EntityAlreadyExistsException,
@@ -6222,9 +3814,12 @@ export const createInstanceProfile: API.OperationMethod<
     LimitExceededException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateInstanceProfile",
+  telemetry: TELEMETRY,
+  span: "CreateInstanceProfile",
 }));
 
 export type CreateLoginProfileError =
@@ -6245,13 +3840,13 @@ export type CreateLoginProfileError =
  * *IAM User Guide*.
  */
 export const createLoginProfile: API.OperationMethod<
-  CreateLoginProfileRequest,
+  CreateLoginProfileRequest & RegionInput,
   CreateLoginProfileResponse,
   CreateLoginProfileError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateLoginProfileRequest,
-  output: CreateLoginProfileResponse,
+  input: __S(3040, __c190, 0) as any as S.Schema<CreateLoginProfileRequest>,
+  output: __S(3041, __c190, 1) as any as S.Schema<CreateLoginProfileResponse>,
   errors: [
     EntityAlreadyExistsException,
     LimitExceededException,
@@ -6259,9 +3854,12 @@ export const createLoginProfile: API.OperationMethod<
     PasswordPolicyViolationException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateLoginProfile",
+  telemetry: TELEMETRY,
+  span: "CreateLoginProfile",
 }));
 
 export type CreateOpenIDConnectProviderError =
@@ -6298,8 +3896,17 @@ export type CreateOpenIDConnectProviderError =
  * - A list of thumbprints of one or more server certificates that the IdP
  * uses
  *
- * You get all of this information from the OIDC IdP you want to use to access
- * Amazon Web Services.
+ * - A trusted identity propagation context provider that defines how the subject
+ * is derived and how keys from the provider's token are mapped into trusted
+ * context keys. Specifying a context provider enables trusted identity propagation
+ * for the provider. For more information, see ContextProvider.
+ *
+ * - The ARN of an IAM Identity Center instance to associate with the OIDC
+ * provider. If you specify an IAM Identity Center instance, you must also
+ * specify a context provider.
+ *
+ * You get the URL, client IDs, and thumbprints from the OIDC IdP you want to use to
+ * access Amazon Web Services.
  *
  * Amazon Web Services secures communication with OIDC identity providers (IdPs) using our library of
  * trusted root certificate authorities (CAs) to verify the JSON Web Key Set (JWKS)
@@ -6310,15 +3917,20 @@ export type CreateOpenIDConnectProviderError =
  * The trust for the OIDC provider is derived from the IAM provider that this
  * operation creates. Therefore, it is best to limit access to the CreateOpenIDConnectProvider operation to highly privileged
  * users.
+ *
+ * To control who can configure trusted identity propagation on an OIDC provider, use the
+ * iam:EnableIdentityPropagation, iam:EnableIdentityCenterAssociation, iam:RequestIdentityProviderIssuers, iam:ResourceIdentityProviderIssuers, iam:RequestIdentityCenterInstanceArn, and iam:ResourceIdentityCenterInstanceArn condition keys in IAM
+ * policies. The `Request` keys contain the values in the request. The
+ * `Resource` keys contain the values stored on the provider.
  */
 export const createOpenIDConnectProvider: API.OperationMethod<
-  CreateOpenIDConnectProviderRequest,
+  CreateOpenIDConnectProviderRequest & RegionInput,
   CreateOpenIDConnectProviderResponse,
   CreateOpenIDConnectProviderError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateOpenIDConnectProviderRequest,
-  output: CreateOpenIDConnectProviderResponse,
+  input: __S(3072, __c192, 0) as any as S.Schema<CreateOpenIDConnectProviderRequest>,
+  output: __S(3073, __c192, 1) as any as S.Schema<CreateOpenIDConnectProviderResponse>,
   errors: [
     ConcurrentModificationException,
     EntityAlreadyExistsException,
@@ -6327,9 +3939,12 @@ export const createOpenIDConnectProvider: API.OperationMethod<
     OpenIdIdpCommunicationErrorException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateOpenIDConnectProvider",
+  telemetry: TELEMETRY,
+  span: "CreateOpenIDConnectProvider",
 }));
 
 export type CreatePolicyError =
@@ -6357,13 +3972,13 @@ export type CreatePolicyError =
  * *IAM User Guide*.
  */
 export const createPolicy: API.OperationMethod<
-  CreatePolicyRequest,
+  CreatePolicyRequest & RegionInput,
   CreatePolicyResponse,
   CreatePolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreatePolicyRequest,
-  output: CreatePolicyResponse,
+  input: __S(3136, __c196, 0) as any as S.Schema<CreatePolicyRequest>,
+  output: __S(3137, __c196, 1) as any as S.Schema<CreatePolicyResponse>,
   errors: [
     ConcurrentModificationException,
     EntityAlreadyExistsException,
@@ -6372,9 +3987,12 @@ export const createPolicy: API.OperationMethod<
     MalformedPolicyDocumentException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreatePolicy",
+  telemetry: TELEMETRY,
+  span: "CreatePolicy",
 }));
 
 export type CreatePolicyVersionError =
@@ -6397,13 +4015,13 @@ export type CreatePolicyVersionError =
  * policies in the *IAM User Guide*.
  */
 export const createPolicyVersion: API.OperationMethod<
-  CreatePolicyVersionRequest,
+  CreatePolicyVersionRequest & RegionInput,
   CreatePolicyVersionResponse,
   CreatePolicyVersionError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreatePolicyVersionRequest,
-  output: CreatePolicyVersionResponse,
+  input: __S(3168, __c198, 0) as any as S.Schema<CreatePolicyVersionRequest>,
+  output: __S(3169, __c198, 1) as any as S.Schema<CreatePolicyVersionResponse>,
   errors: [
     InvalidInputException,
     LimitExceededException,
@@ -6411,9 +4029,12 @@ export const createPolicyVersion: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreatePolicyVersion",
+  telemetry: TELEMETRY,
+  span: "CreatePolicyVersion",
 }));
 
 export type CreateRoleError =
@@ -6433,13 +4054,13 @@ export type CreateRoleError =
  * *IAM User Guide*.
  */
 export const createRole: API.OperationMethod<
-  CreateRoleRequest,
+  CreateRoleRequest & RegionInput,
   CreateRoleResponse,
   CreateRoleError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateRoleRequest,
-  output: CreateRoleResponse,
+  input: __S(3200, __c200, 0) as any as S.Schema<CreateRoleRequest>,
+  output: __S(3201, __c200, 1) as any as S.Schema<CreateRoleResponse>,
   errors: [
     ConcurrentModificationException,
     EntityAlreadyExistsException,
@@ -6448,9 +4069,12 @@ export const createRole: API.OperationMethod<
     MalformedPolicyDocumentException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateRole",
+  telemetry: TELEMETRY,
+  span: "CreateRole",
 }));
 
 export type CreateSAMLProviderError =
@@ -6481,15 +4105,20 @@ export type CreateSAMLProviderError =
  * For more information, see Enabling SAML 2.0
  * federated users to access the Amazon Web Services Management Console and About SAML 2.0-based
  * federation in the *IAM User Guide*.
+ *
+ * To control who can configure trusted identity propagation on a SAML provider, use the
+ * iam:EnableIdentityPropagation, iam:EnableIdentityCenterAssociation, iam:RequestIdentityProviderIssuers, iam:ResourceIdentityProviderIssuers, iam:RequestIdentityCenterInstanceArn, and iam:ResourceIdentityCenterInstanceArn condition keys in IAM
+ * policies. The `Request` keys contain the values in the request. The
+ * `Resource` keys contain the values stored on the provider.
  */
 export const createSAMLProvider: API.OperationMethod<
-  CreateSAMLProviderRequest,
+  CreateSAMLProviderRequest & RegionInput,
   CreateSAMLProviderResponse,
   CreateSAMLProviderError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateSAMLProviderRequest,
-  output: CreateSAMLProviderResponse,
+  input: __S(3216, __c201, 0) as any as S.Schema<CreateSAMLProviderRequest>,
+  output: __S(3217, __c201, 1) as any as S.Schema<CreateSAMLProviderResponse>,
   errors: [
     ConcurrentModificationException,
     EntityAlreadyExistsException,
@@ -6497,9 +4126,12 @@ export const createSAMLProvider: API.OperationMethod<
     LimitExceededException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateSAMLProvider",
+  telemetry: TELEMETRY,
+  span: "CreateSAMLProvider",
 }));
 
 export type CreateServiceLinkedRoleError =
@@ -6521,22 +4153,25 @@ export type CreateServiceLinkedRoleError =
  * Amazon Web Services service that depends on this role.
  */
 export const createServiceLinkedRole: API.OperationMethod<
-  CreateServiceLinkedRoleRequest,
+  CreateServiceLinkedRoleRequest & RegionInput,
   CreateServiceLinkedRoleResponse,
   CreateServiceLinkedRoleError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateServiceLinkedRoleRequest,
-  output: CreateServiceLinkedRoleResponse,
+  input: __S(3232, __c202, 0) as any as S.Schema<CreateServiceLinkedRoleRequest>,
+  output: __S(3233, __c202, 1) as any as S.Schema<CreateServiceLinkedRoleResponse>,
   errors: [
     InvalidInputException,
     LimitExceededException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateServiceLinkedRole",
+  telemetry: TELEMETRY,
+  span: "CreateServiceLinkedRole",
 }));
 
 export type CreateServiceSpecificCredentialError =
@@ -6569,17 +4204,20 @@ export type CreateServiceSpecificCredentialError =
  * *IAM User Guide*.
  */
 export const createServiceSpecificCredential: API.OperationMethod<
-  CreateServiceSpecificCredentialRequest,
+  CreateServiceSpecificCredentialRequest & RegionInput,
   CreateServiceSpecificCredentialResponse,
   CreateServiceSpecificCredentialError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateServiceSpecificCredentialRequest,
-  output: CreateServiceSpecificCredentialResponse,
+  input: __S(3248, __c203, 0) as any as S.Schema<CreateServiceSpecificCredentialRequest>,
+  output: __S(3249, __c203, 1) as any as S.Schema<CreateServiceSpecificCredentialResponse>,
   errors: [LimitExceededException, NoSuchEntityException, ServiceNotSupportedException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateServiceSpecificCredential",
+  telemetry: TELEMETRY,
+  span: "CreateServiceSpecificCredential",
 }));
 
 export type CreateUserError =
@@ -6597,13 +4235,13 @@ export type CreateUserError =
  * quotas in the *IAM User Guide*.
  */
 export const createUser: API.OperationMethod<
-  CreateUserRequest,
+  CreateUserRequest & RegionInput,
   CreateUserResponse,
   CreateUserError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateUserRequest,
-  output: CreateUserResponse,
+  input: __S(3280, __c205, 0) as any as S.Schema<CreateUserRequest>,
+  output: __S(3281, __c205, 1) as any as S.Schema<CreateUserResponse>,
   errors: [
     ConcurrentModificationException,
     EntityAlreadyExistsException,
@@ -6612,9 +4250,12 @@ export const createUser: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateUser",
+  telemetry: TELEMETRY,
+  span: "CreateUser",
 }));
 
 export type CreateVirtualMFADeviceError =
@@ -6641,13 +4282,13 @@ export type CreateVirtualMFADeviceError =
  * following secure procedures.
  */
 export const createVirtualMFADevice: API.OperationMethod<
-  CreateVirtualMFADeviceRequest,
+  CreateVirtualMFADeviceRequest & RegionInput,
   CreateVirtualMFADeviceResponse,
   CreateVirtualMFADeviceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateVirtualMFADeviceRequest,
-  output: CreateVirtualMFADeviceResponse,
+  input: __S(3312, __c207, 0) as any as S.Schema<CreateVirtualMFADeviceRequest>,
+  output: __S(3313, __c207, 1) as any as S.Schema<CreateVirtualMFADeviceResponse>,
   errors: [
     ConcurrentModificationException,
     EntityAlreadyExistsException,
@@ -6655,9 +4296,226 @@ export const createVirtualMFADevice: API.OperationMethod<
     LimitExceededException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateVirtualMFADevice",
+  telemetry: TELEMETRY,
+  span: "CreateVirtualMFADevice",
+}));
+
+export type CreateWorkloadIdentityProviderError =
+  | ConcurrentModificationException
+  | EntityAlreadyExistsException
+  | InvalidInputException
+  | LimitExceededException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Creates a workload identity provider in your account or in your organization,
+ * according to `ResourceScope`. A provider is the issuer and the trust boundary
+ * for every workload identifier minted under it.
+ *
+ * The provider's name must be unique within the collection it is created in. A name
+ * conflict returns `EntityAlreadyExistsException`.
+ *
+ * IAM creates one JSON Web Token (JWT) outbound signer for each supported signing
+ * algorithm along with the provider.
+ */
+export const createWorkloadIdentityProvider: API.OperationMethod<
+  CreateWorkloadIdentityProviderRequest & RegionInput,
+  CreateWorkloadIdentityProviderResponse,
+  CreateWorkloadIdentityProviderError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(3344, __c209, 0) as any as S.Schema<CreateWorkloadIdentityProviderRequest>,
+  output: __S(3345, __c209, 1) as any as S.Schema<CreateWorkloadIdentityProviderResponse>,
+  errors: [
+    ConcurrentModificationException,
+    EntityAlreadyExistsException,
+    InvalidInputException,
+    LimitExceededException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "CreateWorkloadIdentityProvider",
+  telemetry: TELEMETRY,
+  span: "CreateWorkloadIdentityProvider",
+}));
+
+export type CreateWorkloadIdentityProviderOutboundSignerError =
+  | ConcurrentModificationException
+  | EntityAlreadyExistsException
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Attaches an Amazon Web Services Private CA certificate authority to a workload identity provider as
+ * an X.509 outbound signer, in a slot that is empty. An outbound signer is the signing
+ * authority a provider uses to issue credentials of one format. It belongs to its provider
+ * and has no ARN of its own. IAM groups X.509 signers into slots by key
+ * algorithm.
+ *
+ * For an organization-scoped provider, only the organization's management account or a
+ * delegated administrator can call this operation.
+ *
+ * The new signer starts in `IN_TRANSITION` and begins signing after
+ * `SigningDelayInHours`. Until then, the provider issues no X.509 credentials
+ * from it. To see the new signer and its `StartSigningTime`, call GetWorkloadIdentityProvider or ListWorkloadIdentityProviderOutboundSigners.
+ *
+ * If the slot for the certificate authority's key algorithm already holds any signer,
+ * the request fails with `EntityAlreadyExistsException`. That includes a signer
+ * that is disabled, `VALIDATING` or `INACTIVE`. To replace the
+ * authority in a slot, use UpdateWorkloadIdentityProviderOutboundSigner. To free the slot, use DeleteWorkloadIdentityProviderOutboundSigner.
+ *
+ * The certificate authority must meet all of the following requirements, and a
+ * certificate authority that fails any of them returns
+ * `InvalidInputException`:
+ *
+ * - It is in the US East (N. Virginia) Amazon Web Services Region,
+ * `us-east-1`.
+ *
+ * - Its status is `ACTIVE`.
+ *
+ * - Its type is `ROOT` or `SUBORDINATE`. A subordinate
+ * certificate authority must chain up to a root certificate authority, which is
+ * the certificate IAM publishes as the trust anchor.
+ *
+ * - Its key algorithm is one of `EC_prime256v1`,
+ * `EC_secp384r1`, `EC_secp521r1`, `RSA_2048`,
+ * `RSA_3072` or `RSA_4096`. ML-DSA and SM2 keys are not
+ * supported.
+ *
+ * - It is a service-affiliated certificate authority created for use with IAM
+ * Workload Identity, with a `UsageMode` of
+ * `SERVICE_AFFILIATED` and a service affiliation code of
+ * `IAM_WORKLOAD_IDENTITY`.
+ *
+ * IAM chooses the signature algorithm from the certificate authority's key algorithm
+ * rather than from the certificate authority's configured signing algorithm:
+ *
+ * - `EC_prime256v1` signs with `ECDSA_SHA_256`.
+ *
+ * - `EC_secp384r1` signs with `ECDSA_SHA_384`.
+ *
+ * - `EC_secp521r1` signs with `ECDSA_SHA_512`.
+ *
+ * - `RSA_2048` signs with
+ * `RSASSA_PKCS1_V1_5_SHA_256`.
+ *
+ * - `RSA_3072` and `RSA_4096` sign with
+ * `RSASSA_PKCS1_V1_5_SHA_384`.
+ *
+ * IAM calls Amazon Web Services Private CA with your credentials, so you need the
+ * `acm-pca` permissions on the certificate authority. If the certificate
+ * authority is in another account, that certificate authority's resource policy must
+ * grant them too.
+ */
+export const createWorkloadIdentityProviderOutboundSigner: API.OperationMethod<
+  CreateWorkloadIdentityProviderOutboundSignerRequest & RegionInput,
+  CreateWorkloadIdentityProviderOutboundSignerResponse,
+  CreateWorkloadIdentityProviderOutboundSignerError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(
+    3408,
+    __c213,
+    0,
+  ) as any as S.Schema<CreateWorkloadIdentityProviderOutboundSignerRequest>,
+  output: __S(
+    3409,
+    __c213,
+    1,
+  ) as any as S.Schema<CreateWorkloadIdentityProviderOutboundSignerResponse>,
+  errors: [
+    ConcurrentModificationException,
+    EntityAlreadyExistsException,
+    InvalidInputException,
+    NoSuchEntityException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "CreateWorkloadIdentityProviderOutboundSigner",
+  telemetry: TELEMETRY,
+  span: "CreateWorkloadIdentityProviderOutboundSigner",
+}));
+
+export type CreateWorkloadIdentityTemplateError =
+  | ConcurrentModificationException
+  | EntityAlreadyExistsException
+  | InvalidInputException
+  | LimitExceededException
+  | MalformedPolicyDocumentException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Creates a workload identity template under a workload identity provider.
+ *
+ * The operation accepts two mutually exclusive modes, and the member you supply decides
+ * which one you are in. `TemplateDefinition` puts the request in template
+ * definition mode, and `PathPattern` puts it in direct authoring mode.
+ *
+ * Use template definition mode when a service-owned definition already covers the
+ * workload you are onboarding. IAM then renders the pattern and the attestation policy
+ * for you, so there is less to get wrong. Use direct authoring mode when no definition
+ * covers your case, or when you need a pattern or an attestation policy that the available
+ * definitions do not offer.
+ *
+ * - **Template definition mode** - You name a
+ * service-owned definition through `TemplateDefinition` and supply only
+ * the values that definition leaves open. WorkloadIdentityTemplateDefinitionType carries which values a given
+ * definition leaves open and the name it gives each one. IAM renders
+ * `PathPattern` and `AttestationPolicy` from the definition,
+ * so you author neither. In this mode, `Tags` is the only other request
+ * parameter you can supply.
+ *
+ * - **Direct authoring mode** - You must
+ * supply `Name`, `WorkloadIdentityProviderArn` and
+ * `PathPattern` yourself, and you can supply `Description`,
+ * `PathPrefix`, `AttestationPolicy` and
+ * `Tags`.
+ *
+ * Because the two modes make different members mandatory, no member of this request is
+ * unconditionally required, and every parameter below therefore reads Required:
+ * No. The per-mode rules are what govern. `TemplateDefinition` is
+ * required in template definition mode and forbidden in direct authoring mode.
+ * `Name`, `WorkloadIdentityProviderArn` and `PathPattern`
+ * are required in direct authoring mode and forbidden in template definition mode, where
+ * IAM renders all three from the definition.
+ *
+ * `AttestationPolicy` is optional on this operation. A policy supplied here
+ * is equivalent to one supplied later by PutWorkloadIdentityTemplateAttestationPolicy, and a template created
+ * without one admits nothing until a policy is set.
+ */
+export const createWorkloadIdentityTemplate: API.OperationMethod<
+  CreateWorkloadIdentityTemplateRequest & RegionInput,
+  CreateWorkloadIdentityTemplateResponse,
+  CreateWorkloadIdentityTemplateError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(3444, __c215, 4) as any as S.Schema<CreateWorkloadIdentityTemplateRequest>,
+  output: __S(3445, __c215, 5) as any as S.Schema<CreateWorkloadIdentityTemplateResponse>,
+  errors: [
+    ConcurrentModificationException,
+    EntityAlreadyExistsException,
+    InvalidInputException,
+    LimitExceededException,
+    MalformedPolicyDocumentException,
+    NoSuchEntityException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "CreateWorkloadIdentityTemplate",
+  telemetry: TELEMETRY,
+  span: "CreateWorkloadIdentityTemplate",
 }));
 
 export type DeactivateMFADeviceError =
@@ -6676,13 +4534,13 @@ export type DeactivateMFADeviceError =
  * *IAM User Guide*.
  */
 export const deactivateMFADevice: API.OperationMethod<
-  DeactivateMFADeviceRequest,
+  DeactivateMFADeviceRequest & RegionInput,
   DeactivateMFADeviceResponse,
   DeactivateMFADeviceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeactivateMFADeviceRequest,
-  output: DeactivateMFADeviceResponse,
+  input: __S(3456, __c216, 0) as any as S.Schema<DeactivateMFADeviceRequest>,
+  output: __S(3457, __c216, 1) as any as S.Schema<DeactivateMFADeviceResponse>,
   errors: [
     ConcurrentModificationException,
     EntityTemporarilyUnmodifiableException,
@@ -6690,9 +4548,12 @@ export const deactivateMFADevice: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeactivateMFADevice",
+  telemetry: TELEMETRY,
+  span: "DeactivateMFADevice",
 }));
 
 export type DeleteAccessKeyError =
@@ -6709,17 +4570,20 @@ export type DeleteAccessKeyError =
  * user credentials even if the Amazon Web Services account has no associated users.
  */
 export const deleteAccessKey: API.OperationMethod<
-  DeleteAccessKeyRequest,
+  DeleteAccessKeyRequest & RegionInput,
   DeleteAccessKeyResponse,
   DeleteAccessKeyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteAccessKeyRequest,
-  output: DeleteAccessKeyResponse,
+  input: __S(3472, __c217, 0) as any as S.Schema<DeleteAccessKeyRequest>,
+  output: __S(3473, __c217, 1) as any as S.Schema<DeleteAccessKeyResponse>,
   errors: [LimitExceededException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteAccessKey",
+  telemetry: TELEMETRY,
+  span: "DeleteAccessKey",
 }));
 
 export type DeleteAccountAliasError =
@@ -6735,22 +4599,25 @@ export type DeleteAccountAliasError =
  * Guide.
  */
 export const deleteAccountAlias: API.OperationMethod<
-  DeleteAccountAliasRequest,
+  DeleteAccountAliasRequest & RegionInput,
   DeleteAccountAliasResponse,
   DeleteAccountAliasError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteAccountAliasRequest,
-  output: DeleteAccountAliasResponse,
+  input: __S(3488, __c218, 0) as any as S.Schema<DeleteAccountAliasRequest>,
+  output: __S(3489, __c218, 1) as any as S.Schema<DeleteAccountAliasResponse>,
   errors: [
     ConcurrentModificationException,
     LimitExceededException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteAccountAlias",
+  telemetry: TELEMETRY,
+  span: "DeleteAccountAlias",
 }));
 
 export type DeleteAccountPasswordPolicyError =
@@ -6762,17 +4629,20 @@ export type DeleteAccountPasswordPolicyError =
  * Deletes the password policy for the Amazon Web Services account. There are no parameters.
  */
 export const deleteAccountPasswordPolicy: API.OperationMethod<
-  DeleteAccountPasswordPolicyRequest,
+  DeleteAccountPasswordPolicyRequest & RegionInput,
   DeleteAccountPasswordPolicyResponse,
   DeleteAccountPasswordPolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteAccountPasswordPolicyRequest,
-  output: DeleteAccountPasswordPolicyResponse,
+  input: __S(3504, __c219, 0) as any as S.Schema<DeleteAccountPasswordPolicyRequest>,
+  output: __S(3505, __c219, 1) as any as S.Schema<DeleteAccountPasswordPolicyResponse>,
   errors: [LimitExceededException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteAccountPasswordPolicy",
+  telemetry: TELEMETRY,
+  span: "DeleteAccountPasswordPolicy",
 }));
 
 export type DeleteGroupError =
@@ -6786,22 +4656,25 @@ export type DeleteGroupError =
  * attached policies.
  */
 export const deleteGroup: API.OperationMethod<
-  DeleteGroupRequest,
+  DeleteGroupRequest & RegionInput,
   DeleteGroupResponse,
   DeleteGroupError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteGroupRequest,
-  output: DeleteGroupResponse,
+  input: __S(3520, __c220, 0) as any as S.Schema<DeleteGroupRequest>,
+  output: __S(3521, __c220, 1) as any as S.Schema<DeleteGroupResponse>,
   errors: [
     DeleteConflictException,
     LimitExceededException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteGroup",
+  telemetry: TELEMETRY,
+  span: "DeleteGroup",
 }));
 
 export type DeleteGroupPolicyError =
@@ -6819,17 +4692,20 @@ export type DeleteGroupPolicyError =
  * policies in the *IAM User Guide*.
  */
 export const deleteGroupPolicy: API.OperationMethod<
-  DeleteGroupPolicyRequest,
+  DeleteGroupPolicyRequest & RegionInput,
   DeleteGroupPolicyResponse,
   DeleteGroupPolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteGroupPolicyRequest,
-  output: DeleteGroupPolicyResponse,
+  input: __S(3536, __c221, 0) as any as S.Schema<DeleteGroupPolicyRequest>,
+  output: __S(3537, __c221, 1) as any as S.Schema<DeleteGroupPolicyResponse>,
   errors: [LimitExceededException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteGroupPolicy",
+  telemetry: TELEMETRY,
+  span: "DeleteGroupPolicy",
 }));
 
 export type DeleteInstanceProfileError =
@@ -6851,22 +4727,25 @@ export type DeleteInstanceProfileError =
  * instance profiles in the *IAM User Guide*.
  */
 export const deleteInstanceProfile: API.OperationMethod<
-  DeleteInstanceProfileRequest,
+  DeleteInstanceProfileRequest & RegionInput,
   DeleteInstanceProfileResponse,
   DeleteInstanceProfileError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteInstanceProfileRequest,
-  output: DeleteInstanceProfileResponse,
+  input: __S(3552, __c222, 0) as any as S.Schema<DeleteInstanceProfileRequest>,
+  output: __S(3553, __c222, 1) as any as S.Schema<DeleteInstanceProfileResponse>,
   errors: [
     DeleteConflictException,
     LimitExceededException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteInstanceProfile",
+  telemetry: TELEMETRY,
+  span: "DeleteInstanceProfile",
 }));
 
 export type DeleteLoginProfileError =
@@ -6892,51 +4771,62 @@ export type DeleteLoginProfileError =
  * and DeleteAccessKey.
  */
 export const deleteLoginProfile: API.OperationMethod<
-  DeleteLoginProfileRequest,
+  DeleteLoginProfileRequest & RegionInput,
   DeleteLoginProfileResponse,
   DeleteLoginProfileError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteLoginProfileRequest,
-  output: DeleteLoginProfileResponse,
+  input: __S(3568, __c223, 0) as any as S.Schema<DeleteLoginProfileRequest>,
+  output: __S(3569, __c223, 1) as any as S.Schema<DeleteLoginProfileResponse>,
   errors: [
     EntityTemporarilyUnmodifiableException,
     LimitExceededException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteLoginProfile",
+  telemetry: TELEMETRY,
+  span: "DeleteLoginProfile",
 }));
 
 export type DeleteOpenIDConnectProviderError =
+  | ConcurrentModificationException
   | InvalidInputException
   | NoSuchEntityException
   | ServiceFailureException
   | CommonErrors;
 /**
- * Deletes an OpenID Connect identity provider (IdP) resource object in IAM.
+ * Deletes an OpenID Connect identity provider (IdP) resource object in IAM. Deleting the
+ * provider also deletes its trusted identity propagation context provider and removes any
+ * IAM Identity Center instance association.
  *
  * Deleting an IAM OIDC provider resource does not update any roles that reference the
  * provider as a principal in their trust policies. Any attempt to assume a role that
  * references a deleted provider fails.
- *
- * This operation is idempotent; it does not fail or return an error if you call the
- * operation for a provider that does not exist.
  */
 export const deleteOpenIDConnectProvider: API.OperationMethod<
-  DeleteOpenIDConnectProviderRequest,
+  DeleteOpenIDConnectProviderRequest & RegionInput,
   DeleteOpenIDConnectProviderResponse,
   DeleteOpenIDConnectProviderError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteOpenIDConnectProviderRequest,
-  output: DeleteOpenIDConnectProviderResponse,
-  errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  input: __S(3584, __c224, 0) as any as S.Schema<DeleteOpenIDConnectProviderRequest>,
+  output: __S(3585, __c224, 1) as any as S.Schema<DeleteOpenIDConnectProviderResponse>,
+  errors: [
+    ConcurrentModificationException,
+    InvalidInputException,
+    NoSuchEntityException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteOpenIDConnectProvider",
+  telemetry: TELEMETRY,
+  span: "DeleteOpenIDConnectProvider",
 }));
 
 export type DeletePolicyError =
@@ -6969,13 +4859,13 @@ export type DeletePolicyError =
  * policies in the *IAM User Guide*.
  */
 export const deletePolicy: API.OperationMethod<
-  DeletePolicyRequest,
+  DeletePolicyRequest & RegionInput,
   DeletePolicyResponse,
   DeletePolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeletePolicyRequest,
-  output: DeletePolicyResponse,
+  input: __S(3600, __c225, 0) as any as S.Schema<DeletePolicyRequest>,
+  output: __S(3601, __c225, 1) as any as S.Schema<DeletePolicyResponse>,
   errors: [
     DeleteConflictException,
     InvalidInputException,
@@ -6983,9 +4873,12 @@ export const deletePolicy: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeletePolicy",
+  telemetry: TELEMETRY,
+  span: "DeletePolicy",
 }));
 
 export type DeletePolicyVersionError =
@@ -7006,13 +4899,13 @@ export type DeletePolicyVersionError =
  * policies in the *IAM User Guide*.
  */
 export const deletePolicyVersion: API.OperationMethod<
-  DeletePolicyVersionRequest,
+  DeletePolicyVersionRequest & RegionInput,
   DeletePolicyVersionResponse,
   DeletePolicyVersionError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeletePolicyVersionRequest,
-  output: DeletePolicyVersionResponse,
+  input: __S(3616, __c226, 0) as any as S.Schema<DeletePolicyVersionRequest>,
+  output: __S(3617, __c226, 1) as any as S.Schema<DeletePolicyVersionResponse>,
   errors: [
     DeleteConflictException,
     InvalidInputException,
@@ -7020,9 +4913,12 @@ export const deletePolicyVersion: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeletePolicyVersion",
+  telemetry: TELEMETRY,
+  span: "DeletePolicyVersion",
 }));
 
 export type DeleteRoleError =
@@ -7045,7 +4941,7 @@ export type DeleteRoleError =
  *
  * - Instance profile (RemoveRoleFromInstanceProfile)
  *
- * - Optional – Delete instance profile after detaching from role for
+ * - Optional - Delete instance profile after detaching from role for
  * resource clean up (DeleteInstanceProfile)
  *
  * Make sure that you do not have any Amazon EC2 instances running with the role you are
@@ -7053,13 +4949,13 @@ export type DeleteRoleError =
  * running instance will break any applications running on the instance.
  */
 export const deleteRole: API.OperationMethod<
-  DeleteRoleRequest,
+  DeleteRoleRequest & RegionInput,
   DeleteRoleResponse,
   DeleteRoleError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteRoleRequest,
-  output: DeleteRoleResponse,
+  input: __S(3632, __c227, 0) as any as S.Schema<DeleteRoleRequest>,
+  output: __S(3633, __c227, 1) as any as S.Schema<DeleteRoleResponse>,
   errors: [
     ConcurrentModificationException,
     DeleteConflictException,
@@ -7068,9 +4964,12 @@ export const deleteRole: API.OperationMethod<
     ServiceFailureException,
     UnmodifiableEntityException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteRole",
+  telemetry: TELEMETRY,
+  span: "DeleteRole",
 }));
 
 export type DeleteRolePermissionsBoundaryError =
@@ -7088,17 +4987,20 @@ export type DeleteRolePermissionsBoundaryError =
  * granted in its permissions policies.
  */
 export const deleteRolePermissionsBoundary: API.OperationMethod<
-  DeleteRolePermissionsBoundaryRequest,
+  DeleteRolePermissionsBoundaryRequest & RegionInput,
   DeleteRolePermissionsBoundaryResponse,
   DeleteRolePermissionsBoundaryError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteRolePermissionsBoundaryRequest,
-  output: DeleteRolePermissionsBoundaryResponse,
+  input: __S(3648, __c228, 0) as any as S.Schema<DeleteRolePermissionsBoundaryRequest>,
+  output: __S(3649, __c228, 1) as any as S.Schema<DeleteRolePermissionsBoundaryResponse>,
   errors: [NoSuchEntityException, ServiceFailureException, UnmodifiableEntityException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteRolePermissionsBoundary",
+  telemetry: TELEMETRY,
+  span: "DeleteRolePermissionsBoundary",
 }));
 
 export type DeleteRolePolicyError =
@@ -7117,25 +5019,29 @@ export type DeleteRolePolicyError =
  * policies in the *IAM User Guide*.
  */
 export const deleteRolePolicy: API.OperationMethod<
-  DeleteRolePolicyRequest,
+  DeleteRolePolicyRequest & RegionInput,
   DeleteRolePolicyResponse,
   DeleteRolePolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteRolePolicyRequest,
-  output: DeleteRolePolicyResponse,
+  input: __S(3664, __c229, 0) as any as S.Schema<DeleteRolePolicyRequest>,
+  output: __S(3665, __c229, 1) as any as S.Schema<DeleteRolePolicyResponse>,
   errors: [
     LimitExceededException,
     NoSuchEntityException,
     ServiceFailureException,
     UnmodifiableEntityException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteRolePolicy",
+  telemetry: TELEMETRY,
+  span: "DeleteRolePolicy",
 }));
 
 export type DeleteSAMLProviderError =
+  | ConcurrentModificationException
   | InvalidInputException
   | LimitExceededException
   | NoSuchEntityException
@@ -7151,22 +5057,26 @@ export type DeleteSAMLProviderError =
  * This operation requires Signature Version 4.
  */
 export const deleteSAMLProvider: API.OperationMethod<
-  DeleteSAMLProviderRequest,
+  DeleteSAMLProviderRequest & RegionInput,
   DeleteSAMLProviderResponse,
   DeleteSAMLProviderError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteSAMLProviderRequest,
-  output: DeleteSAMLProviderResponse,
+  input: __S(3680, __c230, 0) as any as S.Schema<DeleteSAMLProviderRequest>,
+  output: __S(3681, __c230, 1) as any as S.Schema<DeleteSAMLProviderResponse>,
   errors: [
+    ConcurrentModificationException,
     InvalidInputException,
     LimitExceededException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteSAMLProvider",
+  telemetry: TELEMETRY,
+  span: "DeleteSAMLProvider",
 }));
 
 export type DeleteServerCertificateError =
@@ -7193,22 +5103,25 @@ export type DeleteServerCertificateError =
  * Reference.
  */
 export const deleteServerCertificate: API.OperationMethod<
-  DeleteServerCertificateRequest,
+  DeleteServerCertificateRequest & RegionInput,
   DeleteServerCertificateResponse,
   DeleteServerCertificateError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteServerCertificateRequest,
-  output: DeleteServerCertificateResponse,
+  input: __S(3696, __c231, 0) as any as S.Schema<DeleteServerCertificateRequest>,
+  output: __S(3697, __c231, 1) as any as S.Schema<DeleteServerCertificateResponse>,
   errors: [
     DeleteConflictException,
     LimitExceededException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteServerCertificate",
+  telemetry: TELEMETRY,
+  span: "DeleteServerCertificate",
 }));
 
 export type DeleteServiceLinkedRoleError =
@@ -7238,17 +5151,20 @@ export type DeleteServiceLinkedRoleError =
  * *IAM User Guide*.
  */
 export const deleteServiceLinkedRole: API.OperationMethod<
-  DeleteServiceLinkedRoleRequest,
+  DeleteServiceLinkedRoleRequest & RegionInput,
   DeleteServiceLinkedRoleResponse,
   DeleteServiceLinkedRoleError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteServiceLinkedRoleRequest,
-  output: DeleteServiceLinkedRoleResponse,
+  input: __S(3712, __c232, 0) as any as S.Schema<DeleteServiceLinkedRoleRequest>,
+  output: __S(3713, __c232, 1) as any as S.Schema<DeleteServiceLinkedRoleResponse>,
   errors: [LimitExceededException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteServiceLinkedRole",
+  telemetry: TELEMETRY,
+  span: "DeleteServiceLinkedRole",
 }));
 
 export type DeleteServiceSpecificCredentialError = NoSuchEntityException | CommonErrors;
@@ -7256,17 +5172,20 @@ export type DeleteServiceSpecificCredentialError = NoSuchEntityException | Commo
  * Deletes the specified service-specific credential.
  */
 export const deleteServiceSpecificCredential: API.OperationMethod<
-  DeleteServiceSpecificCredentialRequest,
+  DeleteServiceSpecificCredentialRequest & RegionInput,
   DeleteServiceSpecificCredentialResponse,
   DeleteServiceSpecificCredentialError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteServiceSpecificCredentialRequest,
-  output: DeleteServiceSpecificCredentialResponse,
+  input: __S(3728, __c233, 0) as any as S.Schema<DeleteServiceSpecificCredentialRequest>,
+  output: __S(3729, __c233, 1) as any as S.Schema<DeleteServiceSpecificCredentialResponse>,
   errors: [NoSuchEntityException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteServiceSpecificCredential",
+  telemetry: TELEMETRY,
+  span: "DeleteServiceSpecificCredential",
 }));
 
 export type DeleteSigningCertificateError =
@@ -7284,22 +5203,25 @@ export type DeleteSigningCertificateError =
  * user credentials even if the Amazon Web Services account has no associated IAM users.
  */
 export const deleteSigningCertificate: API.OperationMethod<
-  DeleteSigningCertificateRequest,
+  DeleteSigningCertificateRequest & RegionInput,
   DeleteSigningCertificateResponse,
   DeleteSigningCertificateError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteSigningCertificateRequest,
-  output: DeleteSigningCertificateResponse,
+  input: __S(3744, __c234, 0) as any as S.Schema<DeleteSigningCertificateRequest>,
+  output: __S(3745, __c234, 1) as any as S.Schema<DeleteSigningCertificateResponse>,
   errors: [
     ConcurrentModificationException,
     LimitExceededException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteSigningCertificate",
+  telemetry: TELEMETRY,
+  span: "DeleteSigningCertificate",
 }));
 
 export type DeleteSSHPublicKeyError = NoSuchEntityException | CommonErrors;
@@ -7312,17 +5234,20 @@ export type DeleteSSHPublicKeyError = NoSuchEntityException | CommonErrors;
  * SSH connections in the *CodeCommit User Guide*.
  */
 export const deleteSSHPublicKey: API.OperationMethod<
-  DeleteSSHPublicKeyRequest,
+  DeleteSSHPublicKeyRequest & RegionInput,
   DeleteSSHPublicKeyResponse,
   DeleteSSHPublicKeyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteSSHPublicKeyRequest,
-  output: DeleteSSHPublicKeyResponse,
+  input: __S(3760, __c235, 0) as any as S.Schema<DeleteSSHPublicKeyRequest>,
+  output: __S(3761, __c235, 1) as any as S.Schema<DeleteSSHPublicKeyResponse>,
   errors: [NoSuchEntityException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteSSHPublicKey",
+  telemetry: TELEMETRY,
+  span: "DeleteSSHPublicKey",
 }));
 
 export type DeleteUserError =
@@ -7357,13 +5282,13 @@ export type DeleteUserError =
  * - Group memberships (RemoveUserFromGroup)
  */
 export const deleteUser: API.OperationMethod<
-  DeleteUserRequest,
+  DeleteUserRequest & RegionInput,
   DeleteUserResponse,
   DeleteUserError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteUserRequest,
-  output: DeleteUserResponse,
+  input: __S(3776, __c236, 0) as any as S.Schema<DeleteUserRequest>,
+  output: __S(3777, __c236, 1) as any as S.Schema<DeleteUserResponse>,
   errors: [
     ConcurrentModificationException,
     DeleteConflictException,
@@ -7371,9 +5296,12 @@ export const deleteUser: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteUser",
+  telemetry: TELEMETRY,
+  span: "DeleteUser",
 }));
 
 export type DeleteUserPermissionsBoundaryError =
@@ -7387,17 +5315,20 @@ export type DeleteUserPermissionsBoundaryError =
  * allowing the user to perform all the actions granted in its permissions policies.
  */
 export const deleteUserPermissionsBoundary: API.OperationMethod<
-  DeleteUserPermissionsBoundaryRequest,
+  DeleteUserPermissionsBoundaryRequest & RegionInput,
   DeleteUserPermissionsBoundaryResponse,
   DeleteUserPermissionsBoundaryError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteUserPermissionsBoundaryRequest,
-  output: DeleteUserPermissionsBoundaryResponse,
+  input: __S(3792, __c237, 0) as any as S.Schema<DeleteUserPermissionsBoundaryRequest>,
+  output: __S(3793, __c237, 1) as any as S.Schema<DeleteUserPermissionsBoundaryResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteUserPermissionsBoundary",
+  telemetry: TELEMETRY,
+  span: "DeleteUserPermissionsBoundary",
 }));
 
 export type DeleteUserPolicyError =
@@ -7415,17 +5346,20 @@ export type DeleteUserPolicyError =
  * policies in the *IAM User Guide*.
  */
 export const deleteUserPolicy: API.OperationMethod<
-  DeleteUserPolicyRequest,
+  DeleteUserPolicyRequest & RegionInput,
   DeleteUserPolicyResponse,
   DeleteUserPolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteUserPolicyRequest,
-  output: DeleteUserPolicyResponse,
+  input: __S(3808, __c238, 0) as any as S.Schema<DeleteUserPolicyRequest>,
+  output: __S(3809, __c238, 1) as any as S.Schema<DeleteUserPolicyResponse>,
   errors: [LimitExceededException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteUserPolicy",
+  telemetry: TELEMETRY,
+  span: "DeleteUserPolicy",
 }));
 
 export type DeleteVirtualMFADeviceError =
@@ -7442,13 +5376,13 @@ export type DeleteVirtualMFADeviceError =
  * information about deactivating MFA devices, see DeactivateMFADevice.
  */
 export const deleteVirtualMFADevice: API.OperationMethod<
-  DeleteVirtualMFADeviceRequest,
+  DeleteVirtualMFADeviceRequest & RegionInput,
   DeleteVirtualMFADeviceResponse,
   DeleteVirtualMFADeviceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteVirtualMFADeviceRequest,
-  output: DeleteVirtualMFADeviceResponse,
+  input: __S(3824, __c239, 0) as any as S.Schema<DeleteVirtualMFADeviceRequest>,
+  output: __S(3825, __c239, 1) as any as S.Schema<DeleteVirtualMFADeviceResponse>,
   errors: [
     ConcurrentModificationException,
     DeleteConflictException,
@@ -7456,9 +5390,244 @@ export const deleteVirtualMFADevice: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteVirtualMFADevice",
+  telemetry: TELEMETRY,
+  span: "DeleteVirtualMFADevice",
+}));
+
+export type DeleteWorkloadIdentityProviderError =
+  | ConcurrentModificationException
+  | DeleteConflictException
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Deletes a workload identity provider.
+ *
+ * The provider must be empty first. A workload identity template that still references
+ * it causes `DeleteConflictException`. Delete every X.509 outbound signer on
+ * the provider before you delete the provider itself. A provider that does not exist
+ * returns `NoSuchEntityException` rather than success, so a mis-addressed ARN
+ * cannot read as a completed delete.
+ *
+ * The response carries a `DeletionTaskId`, a unique token that expires 24
+ * hours after the call. Pass it to GetWorkloadIdentityProviderDeletionStatus to read the status of the
+ * deletion.
+ */
+export const deleteWorkloadIdentityProvider: API.OperationMethod<
+  DeleteWorkloadIdentityProviderRequest & RegionInput,
+  DeleteWorkloadIdentityProviderResponse,
+  DeleteWorkloadIdentityProviderError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(3840, __c240, 0) as any as S.Schema<DeleteWorkloadIdentityProviderRequest>,
+  output: __S(3841, __c240, 1) as any as S.Schema<DeleteWorkloadIdentityProviderResponse>,
+  errors: [
+    ConcurrentModificationException,
+    DeleteConflictException,
+    InvalidInputException,
+    NoSuchEntityException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "DeleteWorkloadIdentityProvider",
+  telemetry: TELEMETRY,
+  span: "DeleteWorkloadIdentityProvider",
+}));
+
+export type DeleteWorkloadIdentityProviderOutboundSignerError =
+  | ConcurrentModificationException
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Permanently removes one X.509 outbound signer entry from a workload identity provider.
+ * The provider stops signing with that entry's certificate authority, and IAM stops
+ * publishing the entry's trust material. The certificate authority itself is not
+ * deleted.
+ *
+ * For an organization-scoped provider, only the organization's management account or a
+ * delegated administrator can call this operation.
+ *
+ * Credentials issued by a deleted signer can no longer be verified. To stop signing
+ * while keeping existing credentials verifiable, use DisableWorkloadIdentityProviderOutboundSigner and wait until the signer
+ * is `INACTIVE` before you delete it.
+ *
+ * You can delete a `VALIDATING` or an `INACTIVE` entry. IAM
+ * rejects an `ACTIVE` or an `IN_TRANSITION` entry with
+ * `InvalidInputException`, so disable the signer first.
+ *
+ * You identify the entry by its certificate authority, through the identifier and the
+ * account. IAM removes only that entry, even if the slot holds others. After you delete
+ * the last entry in a slot, CreateWorkloadIdentityProviderOutboundSigner can fill the slot
+ * again.
+ *
+ * IAM releases the association in Amazon Web Services Private CA using your credentials. If Amazon Web Services
+ * Private CA refuses to release the association, IAM removes nothing. If Amazon Web Services Private
+ * CA reports that the association is already gone, the deletion goes ahead. In neither
+ * case is the certificate authority or its certificate deleted. The certificate
+ * authority remains in Amazon Web Services Private CA in your account, and deleting it there is a
+ * separate action that you take yourself.
+ *
+ * Delete every X.509 outbound signer on a provider before you delete the provider
+ * itself.
+ */
+export const deleteWorkloadIdentityProviderOutboundSigner: API.OperationMethod<
+  DeleteWorkloadIdentityProviderOutboundSignerRequest & RegionInput,
+  DeleteWorkloadIdentityProviderOutboundSignerResponse,
+  DeleteWorkloadIdentityProviderOutboundSignerError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(
+    3856,
+    __c241,
+    0,
+  ) as any as S.Schema<DeleteWorkloadIdentityProviderOutboundSignerRequest>,
+  output: __S(
+    3857,
+    __c241,
+    1,
+  ) as any as S.Schema<DeleteWorkloadIdentityProviderOutboundSignerResponse>,
+  errors: [
+    ConcurrentModificationException,
+    InvalidInputException,
+    NoSuchEntityException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "DeleteWorkloadIdentityProviderOutboundSigner",
+  telemetry: TELEMETRY,
+  span: "DeleteWorkloadIdentityProviderOutboundSigner",
+}));
+
+export type DeleteWorkloadIdentityProviderResourcePolicyError =
+  | ConcurrentModificationException
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Removes the resource policy from a workload identity provider and leaves the provider
+ * in place.
+ *
+ * Removing the policy while member accounts hold records bound to this provider
+ * leaves those members unable to delete their own records, because DeleteWorkloadIdentityTemplate requires
+ * `iam:DisassociateWorkloadIdentityTemplate` permission on the
+ * provider.
+ */
+export const deleteWorkloadIdentityProviderResourcePolicy: API.OperationMethod<
+  DeleteWorkloadIdentityProviderResourcePolicyRequest & RegionInput,
+  DeleteWorkloadIdentityProviderResourcePolicyResponse,
+  DeleteWorkloadIdentityProviderResourcePolicyError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(
+    3872,
+    __c242,
+    0,
+  ) as any as S.Schema<DeleteWorkloadIdentityProviderResourcePolicyRequest>,
+  output: __S(
+    3873,
+    __c242,
+    1,
+  ) as any as S.Schema<DeleteWorkloadIdentityProviderResourcePolicyResponse>,
+  errors: [
+    ConcurrentModificationException,
+    InvalidInputException,
+    NoSuchEntityException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "DeleteWorkloadIdentityProviderResourcePolicy",
+  telemetry: TELEMETRY,
+  span: "DeleteWorkloadIdentityProviderResourcePolicy",
+}));
+
+export type DeleteWorkloadIdentityTemplateError =
+  | ConcurrentModificationException
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Deletes a workload identity template, addressed by its own ARN. A template that does
+ * not exist returns `NoSuchEntityException` rather than success, so a
+ * mis-addressed ARN cannot read as a completed delete.
+ */
+export const deleteWorkloadIdentityTemplate: API.OperationMethod<
+  DeleteWorkloadIdentityTemplateRequest & RegionInput,
+  DeleteWorkloadIdentityTemplateResponse,
+  DeleteWorkloadIdentityTemplateError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(3888, __c243, 0) as any as S.Schema<DeleteWorkloadIdentityTemplateRequest>,
+  output: __S(3889, __c243, 1) as any as S.Schema<DeleteWorkloadIdentityTemplateResponse>,
+  errors: [
+    ConcurrentModificationException,
+    InvalidInputException,
+    NoSuchEntityException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "DeleteWorkloadIdentityTemplate",
+  telemetry: TELEMETRY,
+  span: "DeleteWorkloadIdentityTemplate",
+}));
+
+export type DeleteWorkloadIdentityTemplateAttestationPolicyError =
+  | ConcurrentModificationException
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Removes a workload identity template's attestation policy and leaves the template
+ * itself in place. The template admits nothing until a policy is set again.
+ *
+ * A template that holds no policy returns `NoSuchEntityException` rather
+ * than success.
+ */
+export const deleteWorkloadIdentityTemplateAttestationPolicy: API.OperationMethod<
+  DeleteWorkloadIdentityTemplateAttestationPolicyRequest & RegionInput,
+  DeleteWorkloadIdentityTemplateAttestationPolicyResponse,
+  DeleteWorkloadIdentityTemplateAttestationPolicyError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(
+    3904,
+    __c244,
+    0,
+  ) as any as S.Schema<DeleteWorkloadIdentityTemplateAttestationPolicyRequest>,
+  output: __S(
+    3905,
+    __c244,
+    1,
+  ) as any as S.Schema<DeleteWorkloadIdentityTemplateAttestationPolicyResponse>,
+  errors: [
+    ConcurrentModificationException,
+    InvalidInputException,
+    NoSuchEntityException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "DeleteWorkloadIdentityTemplateAttestationPolicy",
+  telemetry: TELEMETRY,
+  span: "DeleteWorkloadIdentityTemplateAttestationPolicy",
 }));
 
 export type DetachGroupPolicyError =
@@ -7476,22 +5645,25 @@ export type DetachGroupPolicyError =
  * *IAM User Guide*.
  */
 export const detachGroupPolicy: API.OperationMethod<
-  DetachGroupPolicyRequest,
+  DetachGroupPolicyRequest & RegionInput,
   DetachGroupPolicyResponse,
   DetachGroupPolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DetachGroupPolicyRequest,
-  output: DetachGroupPolicyResponse,
+  input: __S(3920, __c245, 0) as any as S.Schema<DetachGroupPolicyRequest>,
+  output: __S(3921, __c245, 1) as any as S.Schema<DetachGroupPolicyResponse>,
   errors: [
     InvalidInputException,
     LimitExceededException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DetachGroupPolicy",
+  telemetry: TELEMETRY,
+  span: "DetachGroupPolicy",
 }));
 
 export type DetachRolePolicyError =
@@ -7510,13 +5682,13 @@ export type DetachRolePolicyError =
  * *IAM User Guide*.
  */
 export const detachRolePolicy: API.OperationMethod<
-  DetachRolePolicyRequest,
+  DetachRolePolicyRequest & RegionInput,
   DetachRolePolicyResponse,
   DetachRolePolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DetachRolePolicyRequest,
-  output: DetachRolePolicyResponse,
+  input: __S(3936, __c246, 0) as any as S.Schema<DetachRolePolicyRequest>,
+  output: __S(3937, __c246, 1) as any as S.Schema<DetachRolePolicyResponse>,
   errors: [
     InvalidInputException,
     LimitExceededException,
@@ -7524,9 +5696,12 @@ export const detachRolePolicy: API.OperationMethod<
     ServiceFailureException,
     UnmodifiableEntityException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DetachRolePolicy",
+  telemetry: TELEMETRY,
+  span: "DetachRolePolicy",
 }));
 
 export type DetachUserPolicyError =
@@ -7544,22 +5719,77 @@ export type DetachUserPolicyError =
  * *IAM User Guide*.
  */
 export const detachUserPolicy: API.OperationMethod<
-  DetachUserPolicyRequest,
+  DetachUserPolicyRequest & RegionInput,
   DetachUserPolicyResponse,
   DetachUserPolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DetachUserPolicyRequest,
-  output: DetachUserPolicyResponse,
+  input: __S(0, __c0, 0) as any as S.Schema<DetachUserPolicyRequest>,
+  output: __S(1, __c0, 1) as any as S.Schema<DetachUserPolicyResponse>,
   errors: [
     InvalidInputException,
     LimitExceededException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DetachUserPolicy",
+  telemetry: TELEMETRY,
+  span: "DetachUserPolicy",
+}));
+
+export type DisableOrganizationLevelResourcesError =
+  | CallerIsNotManagementAccountException
+  | OrganizationLevelResourcesExistException
+  | OrganizationNotFoundException
+  | OrganizationNotInAllFeaturesModeException
+  | ServiceAccessNotEnabledException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Disables your organization's ability to create organization-level resources. An
+ * organization-level resource is an IAM resource that your organization owns instead of
+ * an individual Amazon Web Services account owning it. After you disable this capability, your
+ * organization returns to its default state and cannot create organization-level resources
+ * until the management account enables the capability again.
+ *
+ * The organization-level resources that this capability governs include workload
+ * identity providers and workload identity templates that you create with a
+ * `ResourceScope` of `ORGANIZATION`.
+ *
+ * Delete your organization's organization-level resources before you call this
+ * operation. If any organization-level resource still exists, IAM rejects the request
+ * with `OrganizationLevelResourcesExistException`. To delete an
+ * organization-scoped workload identity provider or workload identity template, see DeleteWorkloadIdentityProvider and DeleteWorkloadIdentityTemplate.
+ *
+ * This operation acts on the organization that the calling account belongs to. Only the
+ * management account of that organization can call this operation. A delegated
+ * administrator for IAM cannot call it.
+ */
+export const disableOrganizationLevelResources: API.OperationMethod<
+  DisableOrganizationLevelResourcesRequest & RegionInput,
+  DisableOrganizationLevelResourcesResponse,
+  DisableOrganizationLevelResourcesError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(16, __c1, 0) as any as S.Schema<DisableOrganizationLevelResourcesRequest>,
+  output: __S(17, __c1, 1) as any as S.Schema<DisableOrganizationLevelResourcesResponse>,
+  errors: [
+    CallerIsNotManagementAccountException,
+    OrganizationLevelResourcesExistException,
+    OrganizationNotFoundException,
+    OrganizationNotInAllFeaturesModeException,
+    ServiceAccessNotEnabledException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "DisableOrganizationLevelResources",
+  telemetry: TELEMETRY,
+  span: "DisableOrganizationLevelResources",
 }));
 
 export type DisableOrganizationsRootCredentialsManagementError =
@@ -7575,22 +5805,29 @@ export type DisableOrganizationsRootCredentialsManagementError =
  * accounts in your organization.
  */
 export const disableOrganizationsRootCredentialsManagement: API.OperationMethod<
-  DisableOrganizationsRootCredentialsManagementRequest,
+  DisableOrganizationsRootCredentialsManagementRequest & RegionInput,
   DisableOrganizationsRootCredentialsManagementResponse,
   DisableOrganizationsRootCredentialsManagementError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DisableOrganizationsRootCredentialsManagementRequest,
-  output: DisableOrganizationsRootCredentialsManagementResponse,
+  input: __S(48, __c3, 0) as any as S.Schema<DisableOrganizationsRootCredentialsManagementRequest>,
+  output: __S(
+    49,
+    __c3,
+    1,
+  ) as any as S.Schema<DisableOrganizationsRootCredentialsManagementResponse>,
   errors: [
     AccountNotManagementOrDelegatedAdministratorException,
     OrganizationNotFoundException,
     OrganizationNotInAllFeaturesModeException,
     ServiceAccessNotEnabledException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DisableOrganizationsRootCredentialsManagement",
+  telemetry: TELEMETRY,
+  span: "DisableOrganizationsRootCredentialsManagement",
 }));
 
 export type DisableOrganizationsRootSessionsError =
@@ -7606,22 +5843,25 @@ export type DisableOrganizationsRootSessionsError =
  * your organization.
  */
 export const disableOrganizationsRootSessions: API.OperationMethod<
-  DisableOrganizationsRootSessionsRequest,
+  DisableOrganizationsRootSessionsRequest & RegionInput,
   DisableOrganizationsRootSessionsResponse,
   DisableOrganizationsRootSessionsError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DisableOrganizationsRootSessionsRequest,
-  output: DisableOrganizationsRootSessionsResponse,
+  input: __S(64, __c4, 0) as any as S.Schema<DisableOrganizationsRootSessionsRequest>,
+  output: __S(65, __c4, 1) as any as S.Schema<DisableOrganizationsRootSessionsResponse>,
   errors: [
     AccountNotManagementOrDelegatedAdministratorException,
     OrganizationNotFoundException,
     OrganizationNotInAllFeaturesModeException,
     ServiceAccessNotEnabledException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DisableOrganizationsRootSessions",
+  telemetry: TELEMETRY,
+  span: "DisableOrganizationsRootSessions",
 }));
 
 export type DisableOutboundWebIdentityFederationError = FeatureDisabledException | CommonErrors;
@@ -7631,17 +5871,78 @@ export type DisableOutboundWebIdentityFederationError = FeatureDisabledException
  * does not affect tokens that were issued before the feature was disabled.
  */
 export const disableOutboundWebIdentityFederation: API.OperationMethod<
-  DisableOutboundWebIdentityFederationRequest,
+  DisableOutboundWebIdentityFederationRequest & RegionInput,
   DisableOutboundWebIdentityFederationResponse,
   DisableOutboundWebIdentityFederationError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DisableOutboundWebIdentityFederationRequest,
-  output: DisableOutboundWebIdentityFederationResponse,
+  input: __S(80, __c5, 0) as any as S.Schema<DisableOutboundWebIdentityFederationRequest>,
+  output: __S(81, __c5, 1) as any as S.Schema<DisableOutboundWebIdentityFederationResponse>,
   errors: [FeatureDisabledException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DisableOutboundWebIdentityFederation",
+  telemetry: TELEMETRY,
+  span: "DisableOutboundWebIdentityFederation",
+}));
+
+export type DisableWorkloadIdentityProviderOutboundSignerError =
+  | ConcurrentModificationException
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Immediately stops a workload identity provider from issuing X.509 credentials.
+ *
+ * For an organization-scoped provider, only the organization's management account or a
+ * delegated administrator can call this operation.
+ *
+ * - It stops every X.509 signer that is signing or waiting
+ * to sign - That includes both halves of a rotation in
+ * progress, across all slots. A signing entry gets an `EndSigningTime`
+ * of now, and an entry still in `IN_TRANSITION` stops before it ever
+ * signs.
+ *
+ * - It keeps trust material published for 12
+ * hours - Every stopped entry gets a
+ * `DiscoveryExpirationTime` of now plus 12 hours, so credentials it
+ * already issued keep verifying. Stopped entries become `VALIDATING`,
+ * then `INACTIVE` after 12 hours.
+ *
+ * - **It removes nothing** - IAM keeps the
+ * certificate authority associations and the signer configuration, so EnableWorkloadIdentityProviderOutboundSigner can resume
+ * signing.
+ *
+ * - **It is idempotent** - Calling it again
+ * while a signer is still `VALIDATING` succeeds and changes
+ * nothing.
+ */
+export const disableWorkloadIdentityProviderOutboundSigner: API.OperationMethod<
+  DisableWorkloadIdentityProviderOutboundSignerRequest & RegionInput,
+  DisableWorkloadIdentityProviderOutboundSignerResponse,
+  DisableWorkloadIdentityProviderOutboundSignerError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(96, __c6, 0) as any as S.Schema<DisableWorkloadIdentityProviderOutboundSignerRequest>,
+  output: __S(
+    97,
+    __c6,
+    1,
+  ) as any as S.Schema<DisableWorkloadIdentityProviderOutboundSignerResponse>,
+  errors: [
+    ConcurrentModificationException,
+    InvalidInputException,
+    NoSuchEntityException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "DisableWorkloadIdentityProviderOutboundSigner",
+  telemetry: TELEMETRY,
+  span: "DisableWorkloadIdentityProviderOutboundSigner",
 }));
 
 export type EnableMFADeviceError =
@@ -7659,13 +5960,13 @@ export type EnableMFADeviceError =
  * associated with the device.
  */
 export const enableMFADevice: API.OperationMethod<
-  EnableMFADeviceRequest,
+  EnableMFADeviceRequest & RegionInput,
   EnableMFADeviceResponse,
   EnableMFADeviceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: EnableMFADeviceRequest,
-  output: EnableMFADeviceResponse,
+  input: __S(112, __c7, 0) as any as S.Schema<EnableMFADeviceRequest>,
+  output: __S(113, __c7, 1) as any as S.Schema<EnableMFADeviceResponse>,
   errors: [
     ConcurrentModificationException,
     EntityAlreadyExistsException,
@@ -7675,9 +5976,73 @@ export const enableMFADevice: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "EnableMFADevice",
+  telemetry: TELEMETRY,
+  span: "EnableMFADevice",
+}));
+
+export type EnableOrganizationLevelResourcesError =
+  | CallerIsNotManagementAccountException
+  | OrganizationNotFoundException
+  | OrganizationNotInAllFeaturesModeException
+  | ServiceAccessNotEnabledException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Enables your organization to create organization-level resources. An
+ * organization-level resource is an IAM resource that your organization owns instead of
+ * an individual Amazon Web Services account owning it.
+ *
+ * Creating organization-level resources is an opt-in capability. Your organization
+ * cannot create organization-level resources until the management account enables the
+ * capability by calling this operation.
+ *
+ * The organization-level resources that this capability governs include workload
+ * identity providers and workload identity templates that you create with a
+ * `ResourceScope` of `ORGANIZATION`. For more information, see
+ * CreateWorkloadIdentityProvider and CreateWorkloadIdentityTemplate.
+ *
+ * This operation acts on the organization that the calling account belongs to. Only the
+ * management account of that organization can call this operation. A delegated
+ * administrator for IAM cannot call it.
+ *
+ * Before you call this operation, your organization must be configured with the
+ * following settings:
+ *
+ * - You must manage your Amazon Web Services accounts in Organizations.
+ *
+ * - Your organization must have All features enabled. For more information, see
+ * Available feature sets in the Organizations User
+ * Guide.
+ *
+ * - Enable trusted access for Identity and Access Management in Organizations. For details, see
+ * IAM and Organizations in the Organizations User
+ * Guide.
+ */
+export const enableOrganizationLevelResources: API.OperationMethod<
+  EnableOrganizationLevelResourcesRequest & RegionInput,
+  EnableOrganizationLevelResourcesResponse,
+  EnableOrganizationLevelResourcesError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(128, __c8, 0) as any as S.Schema<EnableOrganizationLevelResourcesRequest>,
+  output: __S(129, __c8, 1) as any as S.Schema<EnableOrganizationLevelResourcesResponse>,
+  errors: [
+    CallerIsNotManagementAccountException,
+    OrganizationNotFoundException,
+    OrganizationNotInAllFeaturesModeException,
+    ServiceAccessNotEnabledException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "EnableOrganizationLevelResources",
+  telemetry: TELEMETRY,
+  span: "EnableOrganizationLevelResources",
 }));
 
 export type EnableOrganizationsRootCredentialsManagementError =
@@ -7703,13 +6068,17 @@ export type EnableOrganizationsRootCredentialsManagementError =
  * Guide.
  */
 export const enableOrganizationsRootCredentialsManagement: API.OperationMethod<
-  EnableOrganizationsRootCredentialsManagementRequest,
+  EnableOrganizationsRootCredentialsManagementRequest & RegionInput,
   EnableOrganizationsRootCredentialsManagementResponse,
   EnableOrganizationsRootCredentialsManagementError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: EnableOrganizationsRootCredentialsManagementRequest,
-  output: EnableOrganizationsRootCredentialsManagementResponse,
+  input: __S(144, __c9, 0) as any as S.Schema<EnableOrganizationsRootCredentialsManagementRequest>,
+  output: __S(
+    145,
+    __c9,
+    1,
+  ) as any as S.Schema<EnableOrganizationsRootCredentialsManagementResponse>,
   errors: [
     AccountNotManagementOrDelegatedAdministratorException,
     CallerIsNotManagementAccountException,
@@ -7717,9 +6086,12 @@ export const enableOrganizationsRootCredentialsManagement: API.OperationMethod<
     OrganizationNotInAllFeaturesModeException,
     ServiceAccessNotEnabledException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "EnableOrganizationsRootCredentialsManagement",
+  telemetry: TELEMETRY,
+  span: "EnableOrganizationsRootCredentialsManagement",
 }));
 
 export type EnableOrganizationsRootSessionsError =
@@ -7744,13 +6116,13 @@ export type EnableOrganizationsRootSessionsError =
  * Guide.
  */
 export const enableOrganizationsRootSessions: API.OperationMethod<
-  EnableOrganizationsRootSessionsRequest,
+  EnableOrganizationsRootSessionsRequest & RegionInput,
   EnableOrganizationsRootSessionsResponse,
   EnableOrganizationsRootSessionsError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: EnableOrganizationsRootSessionsRequest,
-  output: EnableOrganizationsRootSessionsResponse,
+  input: __S(160, __c10, 0) as any as S.Schema<EnableOrganizationsRootSessionsRequest>,
+  output: __S(161, __c10, 1) as any as S.Schema<EnableOrganizationsRootSessionsResponse>,
   errors: [
     AccountNotManagementOrDelegatedAdministratorException,
     CallerIsNotManagementAccountException,
@@ -7758,9 +6130,12 @@ export const enableOrganizationsRootSessions: API.OperationMethod<
     OrganizationNotInAllFeaturesModeException,
     ServiceAccessNotEnabledException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "EnableOrganizationsRootSessions",
+  telemetry: TELEMETRY,
+  span: "EnableOrganizationsRootSessions",
 }));
 
 export type EnableOutboundWebIdentityFederationError = FeatureEnabledException | CommonErrors;
@@ -7770,17 +6145,73 @@ export type EnableOutboundWebIdentityFederationError = FeatureEnabledException |
  * This operation also generates a unique issuer URL for your Amazon Web Services account.
  */
 export const enableOutboundWebIdentityFederation: API.OperationMethod<
-  EnableOutboundWebIdentityFederationRequest,
+  EnableOutboundWebIdentityFederationRequest & RegionInput,
   EnableOutboundWebIdentityFederationResponse,
   EnableOutboundWebIdentityFederationError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: EnableOutboundWebIdentityFederationRequest,
-  output: EnableOutboundWebIdentityFederationResponse,
+  input: __S(176, __c11, 0) as any as S.Schema<EnableOutboundWebIdentityFederationRequest>,
+  output: __S(177, __c11, 1) as any as S.Schema<EnableOutboundWebIdentityFederationResponse>,
   errors: [FeatureEnabledException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "EnableOutboundWebIdentityFederation",
+  telemetry: TELEMETRY,
+  span: "EnableOutboundWebIdentityFederation",
+}));
+
+export type EnableWorkloadIdentityProviderOutboundSignerError =
+  | ConcurrentModificationException
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Resumes X.509 signing that was stopped with DisableWorkloadIdentityProviderOutboundSigner.
+ *
+ * For an organization-scoped provider, only the organization's management account or a
+ * delegated administrator can call this operation.
+ *
+ * In each slot, IAM resumes the entry that stopped signing most recently, even if that
+ * entry has already become `INACTIVE`. Each resumed entry returns to
+ * `IN_TRANSITION` and IAM clears its end and expiration times. The entry
+ * starts signing after `SigningDelayInHours`, so its trust material reaches
+ * verifiers again first. Other entries keep retiring on their own schedule.
+ *
+ * Two rules govern which entries IAM can resume. IAM never resumes an entry that a
+ * cancelled rotation stopped before it ever signed, and it does resume an entry that you
+ * disabled during its `IN_TRANSITION` period.
+ *
+ * IAM does not recheck the certificate authority when it resumes a signer.
+ * Confirm that the certificate authority is still active in Amazon Web Services Private CA before
+ * you enable the signer. Otherwise, credentials issued after signing resumes
+ * fail.
+ */
+export const enableWorkloadIdentityProviderOutboundSigner: API.OperationMethod<
+  EnableWorkloadIdentityProviderOutboundSignerRequest & RegionInput,
+  EnableWorkloadIdentityProviderOutboundSignerResponse,
+  EnableWorkloadIdentityProviderOutboundSignerError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(192, __c12, 0) as any as S.Schema<EnableWorkloadIdentityProviderOutboundSignerRequest>,
+  output: __S(
+    193,
+    __c12,
+    1,
+  ) as any as S.Schema<EnableWorkloadIdentityProviderOutboundSignerResponse>,
+  errors: [
+    ConcurrentModificationException,
+    InvalidInputException,
+    NoSuchEntityException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "EnableWorkloadIdentityProviderOutboundSigner",
+  telemetry: TELEMETRY,
+  span: "EnableWorkloadIdentityProviderOutboundSigner",
 }));
 
 export type GenerateCredentialReportError =
@@ -7793,17 +6224,20 @@ export type GenerateCredentialReportError =
  * the *IAM User Guide*.
  */
 export const generateCredentialReport: API.OperationMethod<
-  GenerateCredentialReportRequest,
+  GenerateCredentialReportRequest & RegionInput,
   GenerateCredentialReportResponse,
   GenerateCredentialReportError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GenerateCredentialReportRequest,
-  output: GenerateCredentialReportResponse,
+  input: __S(208, __c13, 0) as any as S.Schema<GenerateCredentialReportRequest>,
+  output: __S(209, __c13, 1) as any as S.Schema<GenerateCredentialReportResponse>,
   errors: [LimitExceededException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GenerateCredentialReport",
+  telemetry: TELEMETRY,
+  span: "GenerateCredentialReport",
 }));
 
 export type GenerateOrganizationsAccessReportError =
@@ -7859,25 +6293,25 @@ export type GenerateOrganizationsAccessReportError =
  * without specifying the optional Organizations policy ID. The type of entity that you specify
  * determines the data returned in the report.
  *
- * - **Root** – When you specify the
+ * - **Root** - When you specify the
  * organizations root as the entity, the resulting report lists all of the services
  * allowed by SCPs that are attached to your root. For each service, the report
  * includes data for all accounts in your organization except the
  * management account, because the management account is not limited by SCPs.
  *
- * - **OU** – When you specify an
+ * - **OU** - When you specify an
  * organizational unit (OU) as the entity, the resulting report lists all of the
  * services allowed by SCPs that are attached to the OU and its parents. For each
  * service, the report includes data for all accounts in the OU or its children.
  * This data excludes the management account, because the management account is not
  * limited by SCPs.
  *
- * - **management account** – When you specify the
+ * - **management account** - When you specify the
  * management account, the resulting report lists all Amazon Web Services services, because the
  * management account is not limited by SCPs. For each service, the report includes
  * data for only the management account.
  *
- * - **Account** – When you specify another
+ * - **Account** - When you specify another
  * account as the entity, the resulting report lists all of the services allowed by
  * SCPs that are attached to the account and its parents. For each service, the
  * report includes data for only the specified account.
@@ -7886,7 +6320,7 @@ export type GenerateOrganizationsAccessReportError =
  * and the optional Organizations policy ID. The type of entity that you specify determines the data
  * returned for each service.
  *
- * - **Root** – When you specify the root
+ * - **Root** - When you specify the root
  * entity and a policy ID, the resulting report lists all of the services that are
  * allowed by the specified SCP. For each service, the report includes data for all
  * accounts in your organization to which the SCP applies. This data excludes the
@@ -7894,7 +6328,7 @@ export type GenerateOrganizationsAccessReportError =
  * SCP is not attached to any entities in the organization, then the report will
  * return a list of services with no data.
  *
- * - **OU** – When you specify an OU entity and
+ * - **OU** - When you specify an OU entity and
  * a policy ID, the resulting report lists all of the services that are allowed by
  * the specified SCP. For each service, the report includes data for all accounts
  * in the OU or its children to which the SCP applies. This means that other
@@ -7904,13 +6338,13 @@ export type GenerateOrganizationsAccessReportError =
  * or one of its children, the report will return a list of services with no
  * data.
  *
- * - **management account** – When you specify the
+ * - **management account** - When you specify the
  * management account, the resulting report lists all Amazon Web Services services, because the
  * management account is not limited by SCPs. If you specify a policy ID in the CLI
  * or API, the policy is ignored. For each service, the report includes data for
  * only the management account.
  *
- * - **Account** – When you specify another
+ * - **Account** - When you specify another
  * account entity and a policy ID, the resulting report lists all of the services
  * that are allowed by the specified SCP. For each service, the report includes
  * data for only the specified account. This means that other accounts in the
@@ -7929,17 +6363,20 @@ export type GenerateOrganizationsAccessReportError =
  * viewing user activity in the *IAM User Guide*.
  */
 export const generateOrganizationsAccessReport: API.OperationMethod<
-  GenerateOrganizationsAccessReportRequest,
+  GenerateOrganizationsAccessReportRequest & RegionInput,
   GenerateOrganizationsAccessReportResponse,
   GenerateOrganizationsAccessReportError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GenerateOrganizationsAccessReportRequest,
-  output: GenerateOrganizationsAccessReportResponse,
+  input: __S(224, __c14, 0) as any as S.Schema<GenerateOrganizationsAccessReportRequest>,
+  output: __S(225, __c14, 1) as any as S.Schema<GenerateOrganizationsAccessReportResponse>,
   errors: [ReportGenerationLimitExceededException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GenerateOrganizationsAccessReport",
+  telemetry: TELEMETRY,
+  span: "GenerateOrganizationsAccessReport",
 }));
 
 export type GenerateServiceLastAccessedDetailsError =
@@ -7969,7 +6406,7 @@ export type GenerateServiceLastAccessedDetailsError =
  * `JobId`. Use this parameter in the following operations to retrieve the
  * following details from your report:
  *
- * - GetServiceLastAccessedDetails – Use this operation for
+ * - GetServiceLastAccessedDetails - Use this operation for
  * users, groups, roles, or policies to list every Amazon Web Services service that the resource
  * could access using permissions policies. For each service, the response includes
  * information about the most recent access attempt.
@@ -7979,7 +6416,7 @@ export type GenerateServiceLastAccessedDetailsError =
  * within a session, or by the same user when used to call
  * `GetServiceLastAccessedDetail`.
  *
- * - GetServiceLastAccessedDetailsWithEntities – Use this
+ * - GetServiceLastAccessedDetailsWithEntities - Use this
  * operation for groups and policies to list information about the associated
  * entities (users or roles) that attempted to access a specific Amazon Web Services service.
  *
@@ -8001,17 +6438,20 @@ export type GenerateServiceLastAccessedDetailsError =
  * *IAM User Guide*.
  */
 export const generateServiceLastAccessedDetails: API.OperationMethod<
-  GenerateServiceLastAccessedDetailsRequest,
+  GenerateServiceLastAccessedDetailsRequest & RegionInput,
   GenerateServiceLastAccessedDetailsResponse,
   GenerateServiceLastAccessedDetailsError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GenerateServiceLastAccessedDetailsRequest,
-  output: GenerateServiceLastAccessedDetailsResponse,
+  input: __S(240, __c15, 0) as any as S.Schema<GenerateServiceLastAccessedDetailsRequest>,
+  output: __S(241, __c15, 1) as any as S.Schema<GenerateServiceLastAccessedDetailsResponse>,
   errors: [InvalidInputException, NoSuchEntityException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GenerateServiceLastAccessedDetails",
+  telemetry: TELEMETRY,
+  span: "GenerateServiceLastAccessedDetails",
 }));
 
 export type GetAccessKeyLastUsedError = CommonErrors;
@@ -8021,17 +6461,20 @@ export type GetAccessKeyLastUsedError = CommonErrors;
  * Region that were specified in the last request made with that key.
  */
 export const getAccessKeyLastUsed: API.OperationMethod<
-  GetAccessKeyLastUsedRequest,
+  GetAccessKeyLastUsedRequest & RegionInput,
   GetAccessKeyLastUsedResponse,
   GetAccessKeyLastUsedError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetAccessKeyLastUsedRequest,
-  output: GetAccessKeyLastUsedResponse,
+  input: __S(256, __c16, 0) as any as S.Schema<GetAccessKeyLastUsedRequest>,
+  output: __S(258, __c16, 2) as any as S.Schema<GetAccessKeyLastUsedResponse>,
   errors: [],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetAccessKeyLastUsed",
+  telemetry: TELEMETRY,
+  span: "GetAccessKeyLastUsed",
 }));
 
 export type GetAccountAuthorizationDetailsError = ServiceFailureException | CommonErrors;
@@ -8053,19 +6496,22 @@ export type GetAccountAuthorizationDetailsError = ServiceFailureException | Comm
  * parameters.
  */
 export const getAccountAuthorizationDetails: API.PaginatedOperationMethod<
-  GetAccountAuthorizationDetailsRequest,
+  GetAccountAuthorizationDetailsRequest & RegionInput,
   GetAccountAuthorizationDetailsResponse,
   GetAccountAuthorizationDetailsError,
   Credentials | HttpClient.HttpClient,
   unknown
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: GetAccountAuthorizationDetailsRequest,
-  output: GetAccountAuthorizationDetailsResponse,
+  input: __S(273, __c17, 1) as any as S.Schema<GetAccountAuthorizationDetailsRequest>,
+  output: __S(285, __c17, 13) as any as S.Schema<GetAccountAuthorizationDetailsResponse>,
   errors: [ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetAccountAuthorizationDetails",
   pagination: { inputToken: "Marker", outputToken: "Marker", pageSize: "MaxItems" } as const,
+  telemetry: TELEMETRY,
+  span: "GetAccountAuthorizationDetails",
 })) as any;
 
 export type GetAccountPasswordPolicyError =
@@ -8079,17 +6525,20 @@ export type GetAccountPasswordPolicyError =
  * policy.
  */
 export const getAccountPasswordPolicy: API.OperationMethod<
-  GetAccountPasswordPolicyRequest,
+  GetAccountPasswordPolicyRequest & RegionInput,
   GetAccountPasswordPolicyResponse,
   GetAccountPasswordPolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetAccountPasswordPolicyRequest,
-  output: GetAccountPasswordPolicyResponse,
+  input: __S(336, __c21, 0) as any as S.Schema<GetAccountPasswordPolicyRequest>,
+  output: __S(338, __c21, 2) as any as S.Schema<GetAccountPasswordPolicyResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetAccountPasswordPolicy",
+  telemetry: TELEMETRY,
+  span: "GetAccountPasswordPolicy",
 }));
 
 export type GetAccountPropertiesError =
@@ -8106,17 +6555,20 @@ export type GetAccountPropertiesError =
  * configuration settings. Use PutAccountProperties to modify these properties.
  */
 export const getAccountProperties: API.OperationMethod<
-  GetAccountPropertiesRequest,
+  GetAccountPropertiesRequest & RegionInput,
   GetAccountPropertiesResponse,
   GetAccountPropertiesError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetAccountPropertiesRequest,
-  output: GetAccountPropertiesResponse,
+  input: __S(352, __c22, 0) as any as S.Schema<GetAccountPropertiesRequest>,
+  output: __S(353, __c22, 1) as any as S.Schema<GetAccountPropertiesResponse>,
   errors: [InvalidInputException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetAccountProperties",
+  telemetry: TELEMETRY,
+  span: "GetAccountProperties",
 }));
 
 export type GetAccountSummaryError = ServiceFailureException | CommonErrors;
@@ -8128,17 +6580,20 @@ export type GetAccountSummaryError = ServiceFailureException | CommonErrors;
  * *IAM User Guide*.
  */
 export const getAccountSummary: API.OperationMethod<
-  GetAccountSummaryRequest,
+  GetAccountSummaryRequest & RegionInput,
   GetAccountSummaryResponse,
   GetAccountSummaryError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetAccountSummaryRequest,
-  output: GetAccountSummaryResponse,
+  input: __S(384, __c24, 0) as any as S.Schema<GetAccountSummaryRequest>,
+  output: __S(386, __c24, 2) as any as S.Schema<GetAccountSummaryResponse>,
   errors: [ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetAccountSummary",
+  telemetry: TELEMETRY,
+  span: "GetAccountSummary",
 }));
 
 export type GetContextKeysForCustomPolicyError = InvalidInputException | CommonErrors;
@@ -8156,17 +6611,20 @@ export type GetContextKeysForCustomPolicyError = InvalidInputException | CommonE
  * request.
  */
 export const getContextKeysForCustomPolicy: API.OperationMethod<
-  GetContextKeysForCustomPolicyRequest,
+  GetContextKeysForCustomPolicyRequest & RegionInput,
   GetContextKeysForPolicyResponse,
   GetContextKeysForCustomPolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetContextKeysForCustomPolicyRequest,
-  output: GetContextKeysForPolicyResponse,
+  input: __S(400, __c25, 0) as any as S.Schema<GetContextKeysForCustomPolicyRequest>,
+  output: __S(416, __c26, 0) as any as S.Schema<GetContextKeysForPolicyResponse>,
   errors: [InvalidInputException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetContextKeysForCustomPolicy",
+  telemetry: TELEMETRY,
+  span: "GetContextKeysForCustomPolicy",
 }));
 
 export type GetContextKeysForPrincipalPolicyError =
@@ -8196,17 +6654,20 @@ export type GetContextKeysForPrincipalPolicyError =
  * that you provide, are included.
  */
 export const getContextKeysForPrincipalPolicy: API.OperationMethod<
-  GetContextKeysForPrincipalPolicyRequest,
+  GetContextKeysForPrincipalPolicyRequest & RegionInput,
   GetContextKeysForPolicyResponse,
   GetContextKeysForPrincipalPolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetContextKeysForPrincipalPolicyRequest,
-  output: GetContextKeysForPolicyResponse,
+  input: __S(448, __c28, 0) as any as S.Schema<GetContextKeysForPrincipalPolicyRequest>,
+  output: __S(416, __c26, 0) as any as S.Schema<GetContextKeysForPolicyResponse>,
   errors: [InvalidInputException, NoSuchEntityException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetContextKeysForPrincipalPolicy",
+  telemetry: TELEMETRY,
+  span: "GetContextKeysForPrincipalPolicy",
 }));
 
 export type GetCredentialReportError =
@@ -8221,22 +6682,25 @@ export type GetCredentialReportError =
  * the *IAM User Guide*.
  */
 export const getCredentialReport: API.OperationMethod<
-  GetCredentialReportRequest,
+  GetCredentialReportRequest & RegionInput,
   GetCredentialReportResponse,
   GetCredentialReportError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetCredentialReportRequest,
-  output: GetCredentialReportResponse,
+  input: __S(464, __c29, 0) as any as S.Schema<GetCredentialReportRequest>,
+  output: __S(465, __c29, 1) as any as S.Schema<GetCredentialReportResponse>,
   errors: [
     CredentialReportExpiredException,
     CredentialReportNotPresentException,
     CredentialReportNotReadyException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetCredentialReport",
+  telemetry: TELEMETRY,
+  span: "GetCredentialReport",
 }));
 
 export type GetDelegationRequestError =
@@ -8255,17 +6719,20 @@ export type GetDelegationRequestError =
  * Managing Permissions for Delegation Requests.
  */
 export const getDelegationRequest: API.OperationMethod<
-  GetDelegationRequestRequest,
+  GetDelegationRequestRequest & RegionInput,
   GetDelegationRequestResponse,
   GetDelegationRequestError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetDelegationRequestRequest,
-  output: GetDelegationRequestResponse,
+  input: __S(480, __c30, 0) as any as S.Schema<GetDelegationRequestRequest>,
+  output: __S(481, __c30, 1) as any as S.Schema<GetDelegationRequestResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetDelegationRequest",
+  telemetry: TELEMETRY,
+  span: "GetDelegationRequest",
 }));
 
 export type GetGroupError = NoSuchEntityException | ServiceFailureException | CommonErrors;
@@ -8274,15 +6741,16 @@ export type GetGroupError = NoSuchEntityException | ServiceFailureException | Co
  * the results using the `MaxItems` and `Marker` parameters.
  */
 export const getGroup: API.PaginatedOperationMethod<
-  GetGroupRequest,
+  GetGroupRequest & RegionInput,
   GetGroupResponse,
   GetGroupError,
   Credentials | HttpClient.HttpClient,
   User
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: GetGroupRequest,
-  output: GetGroupResponse,
+  input: __S(512, __c32, 0) as any as S.Schema<GetGroupRequest>,
+  output: __S(513, __c32, 1) as any as S.Schema<GetGroupResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetGroup",
@@ -8292,6 +6760,8 @@ export const getGroup: API.PaginatedOperationMethod<
     items: "Users",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "GetGroup",
 })) as any;
 
 export type GetGroupPolicyError = NoSuchEntityException | ServiceFailureException | CommonErrors;
@@ -8315,17 +6785,20 @@ export type GetGroupPolicyError = NoSuchEntityException | ServiceFailureExceptio
  * policies in the *IAM User Guide*.
  */
 export const getGroupPolicy: API.OperationMethod<
-  GetGroupPolicyRequest,
+  GetGroupPolicyRequest & RegionInput,
   GetGroupPolicyResponse,
   GetGroupPolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetGroupPolicyRequest,
-  output: GetGroupPolicyResponse,
+  input: __S(544, __c34, 0) as any as S.Schema<GetGroupPolicyRequest>,
+  output: __S(545, __c34, 1) as any as S.Schema<GetGroupPolicyResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetGroupPolicy",
+  telemetry: TELEMETRY,
+  span: "GetGroupPolicy",
 }));
 
 export type GetHumanReadableSummaryError =
@@ -8352,17 +6825,20 @@ export type GetHumanReadableSummaryError =
  * for a given delegation request will always be able to retrieve the human readable summary for that request.
  */
 export const getHumanReadableSummary: API.OperationMethod<
-  GetHumanReadableSummaryRequest,
+  GetHumanReadableSummaryRequest & RegionInput,
   GetHumanReadableSummaryResponse,
   GetHumanReadableSummaryError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetHumanReadableSummaryRequest,
-  output: GetHumanReadableSummaryResponse,
+  input: __S(560, __c35, 0) as any as S.Schema<GetHumanReadableSummaryRequest>,
+  output: __S(561, __c35, 1) as any as S.Schema<GetHumanReadableSummaryResponse>,
   errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetHumanReadableSummary",
+  telemetry: TELEMETRY,
+  span: "GetHumanReadableSummary",
 }));
 
 export type GetInstanceProfileError =
@@ -8376,17 +6852,20 @@ export type GetInstanceProfileError =
  * instance profiles in the *IAM User Guide*.
  */
 export const getInstanceProfile: API.OperationMethod<
-  GetInstanceProfileRequest,
+  GetInstanceProfileRequest & RegionInput,
   GetInstanceProfileResponse,
   GetInstanceProfileError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetInstanceProfileRequest,
-  output: GetInstanceProfileResponse,
+  input: __S(576, __c36, 0) as any as S.Schema<GetInstanceProfileRequest>,
+  output: __S(577, __c36, 1) as any as S.Schema<GetInstanceProfileResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetInstanceProfile",
+  telemetry: TELEMETRY,
+  span: "GetInstanceProfile",
 }));
 
 export type GetLoginProfileError = NoSuchEntityException | ServiceFailureException | CommonErrors;
@@ -8405,17 +6884,20 @@ export type GetLoginProfileError = NoSuchEntityException | ServiceFailureExcepti
  * unless you create a password for the user to access the Amazon Web Services Management Console.
  */
 export const getLoginProfile: API.OperationMethod<
-  GetLoginProfileRequest,
+  GetLoginProfileRequest & RegionInput,
   GetLoginProfileResponse,
   GetLoginProfileError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetLoginProfileRequest,
-  output: GetLoginProfileResponse,
+  input: __S(592, __c37, 0) as any as S.Schema<GetLoginProfileRequest>,
+  output: __S(593, __c37, 1) as any as S.Schema<GetLoginProfileResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetLoginProfile",
+  telemetry: TELEMETRY,
+  span: "GetLoginProfile",
 }));
 
 export type GetMFADeviceError = NoSuchEntityException | ServiceFailureException | CommonErrors;
@@ -8423,17 +6905,20 @@ export type GetMFADeviceError = NoSuchEntityException | ServiceFailureException 
  * Retrieves information about an MFA device for a specified user.
  */
 export const getMFADevice: API.OperationMethod<
-  GetMFADeviceRequest,
+  GetMFADeviceRequest & RegionInput,
   GetMFADeviceResponse,
   GetMFADeviceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetMFADeviceRequest,
-  output: GetMFADeviceResponse,
+  input: __S(608, __c38, 0) as any as S.Schema<GetMFADeviceRequest>,
+  output: __S(610, __c38, 2) as any as S.Schema<GetMFADeviceResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetMFADevice",
+  telemetry: TELEMETRY,
+  span: "GetMFADevice",
 }));
 
 export type GetOpenIDConnectProviderError =
@@ -8446,17 +6931,20 @@ export type GetOpenIDConnectProviderError =
  * in IAM.
  */
 export const getOpenIDConnectProvider: API.OperationMethod<
-  GetOpenIDConnectProviderRequest,
+  GetOpenIDConnectProviderRequest & RegionInput,
   GetOpenIDConnectProviderResponse,
   GetOpenIDConnectProviderError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetOpenIDConnectProviderRequest,
-  output: GetOpenIDConnectProviderResponse,
+  input: __S(624, __c39, 0) as any as S.Schema<GetOpenIDConnectProviderRequest>,
+  output: __S(625, __c39, 1) as any as S.Schema<GetOpenIDConnectProviderResponse>,
   errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetOpenIDConnectProvider",
+  telemetry: TELEMETRY,
+  span: "GetOpenIDConnectProvider",
 }));
 
 export type GetOrganizationsAccessReportError = NoSuchEntityException | CommonErrors;
@@ -8485,17 +6973,20 @@ export type GetOrganizationsAccessReportError = NoSuchEntityException | CommonEr
  * By default, the list is sorted by service namespace.
  */
 export const getOrganizationsAccessReport: API.OperationMethod<
-  GetOrganizationsAccessReportRequest,
+  GetOrganizationsAccessReportRequest & RegionInput,
   GetOrganizationsAccessReportResponse,
   GetOrganizationsAccessReportError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetOrganizationsAccessReportRequest,
-  output: GetOrganizationsAccessReportResponse,
+  input: __S(640, __c40, 0) as any as S.Schema<GetOrganizationsAccessReportRequest>,
+  output: __S(643, __c40, 3) as any as S.Schema<GetOrganizationsAccessReportResponse>,
   errors: [NoSuchEntityException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetOrganizationsAccessReport",
+  telemetry: TELEMETRY,
+  span: "GetOrganizationsAccessReport",
 }));
 
 export type GetOutboundWebIdentityFederationInfoError = FeatureDisabledException | CommonErrors;
@@ -8504,17 +6995,20 @@ export type GetOutboundWebIdentityFederationInfoError = FeatureDisabledException
  * Amazon Web Services account and the current enabled/disabled status of the feature. Use this operation to obtain the issuer URL that you need to configure trust relationships with external services.
  */
 export const getOutboundWebIdentityFederationInfo: API.OperationMethod<
-  GetOutboundWebIdentityFederationInfoRequest,
+  GetOutboundWebIdentityFederationInfoRequest & RegionInput,
   GetOutboundWebIdentityFederationInfoResponse,
   GetOutboundWebIdentityFederationInfoError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetOutboundWebIdentityFederationInfoRequest,
-  output: GetOutboundWebIdentityFederationInfoResponse,
+  input: __S(672, __c42, 0) as any as S.Schema<GetOutboundWebIdentityFederationInfoRequest>,
+  output: __S(673, __c42, 1) as any as S.Schema<GetOutboundWebIdentityFederationInfoResponse>,
   errors: [FeatureDisabledException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetOutboundWebIdentityFederationInfo",
+  telemetry: TELEMETRY,
+  span: "GetOutboundWebIdentityFederationInfo",
 }));
 
 export type GetPolicyError =
@@ -8537,17 +7031,20 @@ export type GetPolicyError =
  * policies in the *IAM User Guide*.
  */
 export const getPolicy: API.OperationMethod<
-  GetPolicyRequest,
+  GetPolicyRequest & RegionInput,
   GetPolicyResponse,
   GetPolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetPolicyRequest,
-  output: GetPolicyResponse,
+  input: __S(688, __c43, 0) as any as S.Schema<GetPolicyRequest>,
+  output: __S(689, __c43, 1) as any as S.Schema<GetPolicyResponse>,
   errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetPolicy",
+  telemetry: TELEMETRY,
+  span: "GetPolicy",
 }));
 
 export type GetPolicyVersionError =
@@ -8579,17 +7076,20 @@ export type GetPolicyVersionError =
  * policies in the *IAM User Guide*.
  */
 export const getPolicyVersion: API.OperationMethod<
-  GetPolicyVersionRequest,
+  GetPolicyVersionRequest & RegionInput,
   GetPolicyVersionResponse,
   GetPolicyVersionError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetPolicyVersionRequest,
-  output: GetPolicyVersionResponse,
+  input: __S(704, __c44, 0) as any as S.Schema<GetPolicyVersionRequest>,
+  output: __S(705, __c44, 1) as any as S.Schema<GetPolicyVersionResponse>,
   errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetPolicyVersion",
+  telemetry: TELEMETRY,
+  span: "GetPolicyVersion",
 }));
 
 export type GetRoleError = NoSuchEntityException | ServiceFailureException | CommonErrors;
@@ -8607,17 +7107,20 @@ export type GetRoleError = NoSuchEntityException | ServiceFailureException | Com
  * automatically.
  */
 export const getRole: API.OperationMethod<
-  GetRoleRequest,
+  GetRoleRequest & RegionInput,
   GetRoleResponse,
   GetRoleError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetRoleRequest,
-  output: GetRoleResponse,
+  input: __S(720, __c45, 0) as any as S.Schema<GetRoleRequest>,
+  output: __S(721, __c45, 1) as any as S.Schema<GetRoleResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetRole",
+  telemetry: TELEMETRY,
+  span: "GetRole",
 }));
 
 export type GetRolePolicyError = NoSuchEntityException | ServiceFailureException | CommonErrors;
@@ -8644,17 +7147,20 @@ export type GetRolePolicyError = NoSuchEntityException | ServiceFailureException
  * *IAM User Guide*.
  */
 export const getRolePolicy: API.OperationMethod<
-  GetRolePolicyRequest,
+  GetRolePolicyRequest & RegionInput,
   GetRolePolicyResponse,
   GetRolePolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetRolePolicyRequest,
-  output: GetRolePolicyResponse,
+  input: __S(736, __c46, 0) as any as S.Schema<GetRolePolicyRequest>,
+  output: __S(737, __c46, 1) as any as S.Schema<GetRolePolicyResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetRolePolicy",
+  telemetry: TELEMETRY,
+  span: "GetRolePolicy",
 }));
 
 export type GetRoleTemplateVersionError =
@@ -8664,25 +7170,28 @@ export type GetRoleTemplateVersionError =
   | CommonErrors;
 /**
  * Retrieves information about a version of the specified role template. Role templates
- * define a reusable configuration—including role name and path patterns, trust
+ * define a reusable configuration--including role name and path patterns, trust
  * policy, inline and managed policies, permissions boundary, tags, and maximum session
- * duration—that you use to create IAM roles with AcquireRole.
+ * duration--that you use to create IAM roles with AcquireRole.
  *
  * If you do not specify a minor version, the service returns the template's default
  * minor version.
  */
 export const getRoleTemplateVersion: API.OperationMethod<
-  GetRoleTemplateVersionRequest,
+  GetRoleTemplateVersionRequest & RegionInput,
   GetRoleTemplateVersionResponse,
   GetRoleTemplateVersionError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetRoleTemplateVersionRequest,
-  output: GetRoleTemplateVersionResponse,
+  input: __S(752, __c47, 0) as any as S.Schema<GetRoleTemplateVersionRequest>,
+  output: __S(761, __c47, 9) as any as S.Schema<GetRoleTemplateVersionResponse>,
   errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetRoleTemplateVersion",
+  telemetry: TELEMETRY,
+  span: "GetRoleTemplateVersion",
 }));
 
 export type GetSAMLProviderError =
@@ -8697,17 +7206,20 @@ export type GetSAMLProviderError =
  * This operation requires Signature Version 4.
  */
 export const getSAMLProvider: API.OperationMethod<
-  GetSAMLProviderRequest,
+  GetSAMLProviderRequest & RegionInput,
   GetSAMLProviderResponse,
   GetSAMLProviderError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetSAMLProviderRequest,
-  output: GetSAMLProviderResponse,
+  input: __S(768, __c48, 0) as any as S.Schema<GetSAMLProviderRequest>,
+  output: __S(774, __c48, 6) as any as S.Schema<GetSAMLProviderResponse>,
   errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetSAMLProvider",
+  telemetry: TELEMETRY,
+  span: "GetSAMLProvider",
 }));
 
 export type GetServerCertificateError =
@@ -8723,17 +7235,20 @@ export type GetServerCertificateError =
  * manage with IAM.
  */
 export const getServerCertificate: API.OperationMethod<
-  GetServerCertificateRequest,
+  GetServerCertificateRequest & RegionInput,
   GetServerCertificateResponse,
   GetServerCertificateError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetServerCertificateRequest,
-  output: GetServerCertificateResponse,
+  input: __S(784, __c49, 0) as any as S.Schema<GetServerCertificateRequest>,
+  output: __S(786, __c49, 2) as any as S.Schema<GetServerCertificateResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetServerCertificate",
+  telemetry: TELEMETRY,
+  span: "GetServerCertificate",
 }));
 
 export type GetServiceLastAccessedDetailsError =
@@ -8766,16 +7281,16 @@ export type GetServiceLastAccessedDetailsError =
  * the date and time of the last attempt. It also returns the ARN of the following entity,
  * depending on the resource ARN that you used to generate the report:
  *
- * - **User** – Returns the user ARN that you
+ * - **User** - Returns the user ARN that you
  * used to generate the report
  *
- * - **Group** – Returns the ARN of the group
+ * - **Group** - Returns the ARN of the group
  * member (user) that last attempted to access the service
  *
- * - **Role** – Returns the role ARN that you
+ * - **Role** - Returns the role ARN that you
  * used to generate the report
  *
- * - **Policy** – Returns the ARN of the user
+ * - **Policy** - Returns the ARN of the user
  * or role that last used the policy to attempt to access the service
  *
  * By default, the list is sorted by service namespace.
@@ -8789,17 +7304,20 @@ export type GetServiceLastAccessedDetailsError =
  * *IAM User Guide*.
  */
 export const getServiceLastAccessedDetails: API.OperationMethod<
-  GetServiceLastAccessedDetailsRequest,
+  GetServiceLastAccessedDetailsRequest & RegionInput,
   GetServiceLastAccessedDetailsResponse,
   GetServiceLastAccessedDetailsError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetServiceLastAccessedDetailsRequest,
-  output: GetServiceLastAccessedDetailsResponse,
+  input: __S(816, __c51, 0) as any as S.Schema<GetServiceLastAccessedDetailsRequest>,
+  output: __S(821, __c51, 5) as any as S.Schema<GetServiceLastAccessedDetailsResponse>,
   errors: [InvalidInputException, NoSuchEntityException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetServiceLastAccessedDetails",
+  telemetry: TELEMETRY,
+  span: "GetServiceLastAccessedDetails",
 }));
 
 export type GetServiceLastAccessedDetailsWithEntitiesError =
@@ -8814,11 +7332,11 @@ export type GetServiceLastAccessedDetailsWithEntitiesError =
  * status of your report job and a list of entities that could have used group or policy
  * permissions to access the specified service.
  *
- * - **Group** – For a group report, this
- * operation returns a list of users in the group that could have used the group’s
+ * - **Group** - For a group report, this
+ * operation returns a list of users in the group that could have used the group's
  * policies in an attempt to access the service.
  *
- * - **Policy** – For a policy report, this
+ * - **Policy** - For a policy report, this
  * operation returns a list of entities (users or roles) that could have used the
  * policy in an attempt to access the service.
  *
@@ -8832,17 +7350,20 @@ export type GetServiceLastAccessedDetailsWithEntitiesError =
  * access listed first.
  */
 export const getServiceLastAccessedDetailsWithEntities: API.OperationMethod<
-  GetServiceLastAccessedDetailsWithEntitiesRequest,
+  GetServiceLastAccessedDetailsWithEntitiesRequest & RegionInput,
   GetServiceLastAccessedDetailsWithEntitiesResponse,
   GetServiceLastAccessedDetailsWithEntitiesError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetServiceLastAccessedDetailsWithEntitiesRequest,
-  output: GetServiceLastAccessedDetailsWithEntitiesResponse,
+  input: __S(832, __c52, 0) as any as S.Schema<GetServiceLastAccessedDetailsWithEntitiesRequest>,
+  output: __S(836, __c52, 4) as any as S.Schema<GetServiceLastAccessedDetailsWithEntitiesResponse>,
   errors: [InvalidInputException, NoSuchEntityException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetServiceLastAccessedDetailsWithEntities",
+  telemetry: TELEMETRY,
+  span: "GetServiceLastAccessedDetailsWithEntities",
 }));
 
 export type GetServiceLinkedRoleDeletionStatusError =
@@ -8858,17 +7379,20 @@ export type GetServiceLinkedRoleDeletionStatusError =
  * information is returned by the service.
  */
 export const getServiceLinkedRoleDeletionStatus: API.OperationMethod<
-  GetServiceLinkedRoleDeletionStatusRequest,
+  GetServiceLinkedRoleDeletionStatusRequest & RegionInput,
   GetServiceLinkedRoleDeletionStatusResponse,
   GetServiceLinkedRoleDeletionStatusError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetServiceLinkedRoleDeletionStatusRequest,
-  output: GetServiceLinkedRoleDeletionStatusResponse,
+  input: __S(848, __c53, 0) as any as S.Schema<GetServiceLinkedRoleDeletionStatusRequest>,
+  output: __S(853, __c53, 5) as any as S.Schema<GetServiceLinkedRoleDeletionStatusResponse>,
   errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetServiceLinkedRoleDeletionStatus",
+  telemetry: TELEMETRY,
+  span: "GetServiceLinkedRoleDeletionStatus",
 }));
 
 export type GetSSHPublicKeyError =
@@ -8884,17 +7408,20 @@ export type GetSSHPublicKeyError =
  * connections in the *CodeCommit User Guide*.
  */
 export const getSSHPublicKey: API.OperationMethod<
-  GetSSHPublicKeyRequest,
+  GetSSHPublicKeyRequest & RegionInput,
   GetSSHPublicKeyResponse,
   GetSSHPublicKeyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetSSHPublicKeyRequest,
-  output: GetSSHPublicKeyResponse,
+  input: __S(864, __c54, 0) as any as S.Schema<GetSSHPublicKeyRequest>,
+  output: __S(865, __c54, 1) as any as S.Schema<GetSSHPublicKeyResponse>,
   errors: [NoSuchEntityException, UnrecognizedPublicKeyEncodingException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetSSHPublicKey",
+  telemetry: TELEMETRY,
+  span: "GetSSHPublicKey",
 }));
 
 export type GetUserError = NoSuchEntityException | ServiceFailureException | CommonErrors;
@@ -8906,17 +7433,20 @@ export type GetUserError = NoSuchEntityException | ServiceFailureException | Com
  * the Amazon Web Services access key ID used to sign the request to this operation.
  */
 export const getUser: API.OperationMethod<
-  GetUserRequest,
+  GetUserRequest & RegionInput,
   GetUserResponse,
   GetUserError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetUserRequest,
-  output: GetUserResponse,
+  input: __S(896, __c56, 0) as any as S.Schema<GetUserRequest>,
+  output: __S(897, __c56, 1) as any as S.Schema<GetUserResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetUser",
+  telemetry: TELEMETRY,
+  span: "GetUser",
 }));
 
 export type GetUserPolicyError = NoSuchEntityException | ServiceFailureException | CommonErrors;
@@ -8940,17 +7470,161 @@ export type GetUserPolicyError = NoSuchEntityException | ServiceFailureException
  * policies in the *IAM User Guide*.
  */
 export const getUserPolicy: API.OperationMethod<
-  GetUserPolicyRequest,
+  GetUserPolicyRequest & RegionInput,
   GetUserPolicyResponse,
   GetUserPolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetUserPolicyRequest,
-  output: GetUserPolicyResponse,
+  input: __S(912, __c57, 0) as any as S.Schema<GetUserPolicyRequest>,
+  output: __S(913, __c57, 1) as any as S.Schema<GetUserPolicyResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetUserPolicy",
+  telemetry: TELEMETRY,
+  span: "GetUserPolicy",
+}));
+
+export type GetWorkloadIdentityProviderError =
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Retrieves a workload identity provider by ARN, including its tags and its outbound
+ * signers.
+ */
+export const getWorkloadIdentityProvider: API.OperationMethod<
+  GetWorkloadIdentityProviderRequest & RegionInput,
+  GetWorkloadIdentityProviderResponse,
+  GetWorkloadIdentityProviderError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(928, __c58, 0) as any as S.Schema<GetWorkloadIdentityProviderRequest>,
+  output: __S(929, __c58, 1) as any as S.Schema<GetWorkloadIdentityProviderResponse>,
+  errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "GetWorkloadIdentityProvider",
+  telemetry: TELEMETRY,
+  span: "GetWorkloadIdentityProvider",
+}));
+
+export type GetWorkloadIdentityProviderDeletionStatusError =
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Reads the status of the deletion whose identifier DeleteWorkloadIdentityProvider returned. Only the account that sent the
+ * delete can read it, and only until the identifier expires.
+ */
+export const getWorkloadIdentityProviderDeletionStatus: API.OperationMethod<
+  GetWorkloadIdentityProviderDeletionStatusRequest & RegionInput,
+  GetWorkloadIdentityProviderDeletionStatusResponse,
+  GetWorkloadIdentityProviderDeletionStatusError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(944, __c59, 0) as any as S.Schema<GetWorkloadIdentityProviderDeletionStatusRequest>,
+  output: __S(945, __c59, 1) as any as S.Schema<GetWorkloadIdentityProviderDeletionStatusResponse>,
+  errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "GetWorkloadIdentityProviderDeletionStatus",
+  telemetry: TELEMETRY,
+  span: "GetWorkloadIdentityProviderDeletionStatus",
+}));
+
+export type GetWorkloadIdentityProviderResourcePolicyError =
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Reads the resource policy on a workload identity provider.
+ *
+ * `NoSuchEntityException` covers both a provider that does not exist and a
+ * provider that has no resource policy.
+ */
+export const getWorkloadIdentityProviderResourcePolicy: API.OperationMethod<
+  GetWorkloadIdentityProviderResourcePolicyRequest & RegionInput,
+  GetWorkloadIdentityProviderResourcePolicyResponse,
+  GetWorkloadIdentityProviderResourcePolicyError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(960, __c60, 0) as any as S.Schema<GetWorkloadIdentityProviderResourcePolicyRequest>,
+  output: __S(961, __c60, 1) as any as S.Schema<GetWorkloadIdentityProviderResourcePolicyResponse>,
+  errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "GetWorkloadIdentityProviderResourcePolicy",
+  telemetry: TELEMETRY,
+  span: "GetWorkloadIdentityProviderResourcePolicy",
+}));
+
+export type GetWorkloadIdentityTemplateError =
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Retrieves a workload identity template, including its tags, addressed by its own ARN
+ * rather than by any name.
+ *
+ * The attestation policy is deliberately not returned here. It is read through GetWorkloadIdentityTemplateAttestationPolicy, so a principal that is
+ * granted the template read does not thereby learn what the template will attest.
+ */
+export const getWorkloadIdentityTemplate: API.OperationMethod<
+  GetWorkloadIdentityTemplateRequest & RegionInput,
+  GetWorkloadIdentityTemplateResponse,
+  GetWorkloadIdentityTemplateError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(976, __c61, 0) as any as S.Schema<GetWorkloadIdentityTemplateRequest>,
+  output: __S(977, __c61, 1) as any as S.Schema<GetWorkloadIdentityTemplateResponse>,
+  errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "GetWorkloadIdentityTemplate",
+  telemetry: TELEMETRY,
+  span: "GetWorkloadIdentityTemplate",
+}));
+
+export type GetWorkloadIdentityTemplateAttestationPolicyError =
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Retrieves a workload identity template's attestation policy.
+ *
+ * `NoSuchEntityException` covers both a template that does not exist and a
+ * template that holds no policy.
+ */
+export const getWorkloadIdentityTemplateAttestationPolicy: API.OperationMethod<
+  GetWorkloadIdentityTemplateAttestationPolicyRequest & RegionInput,
+  GetWorkloadIdentityTemplateAttestationPolicyResponse,
+  GetWorkloadIdentityTemplateAttestationPolicyError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(992, __c62, 0) as any as S.Schema<GetWorkloadIdentityTemplateAttestationPolicyRequest>,
+  output: __S(
+    993,
+    __c62,
+    1,
+  ) as any as S.Schema<GetWorkloadIdentityTemplateAttestationPolicyResponse>,
+  errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "GetWorkloadIdentityTemplateAttestationPolicy",
+  telemetry: TELEMETRY,
+  span: "GetWorkloadIdentityTemplateAttestationPolicy",
 }));
 
 export type ListAccessKeysError = NoSuchEntityException | ServiceFailureException | CommonErrors;
@@ -8974,15 +7648,16 @@ export type ListAccessKeysError = NoSuchEntityException | ServiceFailureExceptio
  * only during key and user creation.
  */
 export const listAccessKeys: API.PaginatedOperationMethod<
-  ListAccessKeysRequest,
+  ListAccessKeysRequest & RegionInput,
   ListAccessKeysResponse,
   ListAccessKeysError,
   Credentials | HttpClient.HttpClient,
   AccessKeyMetadata
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListAccessKeysRequest,
-  output: ListAccessKeysResponse,
+  input: __S(1008, __c63, 0) as any as S.Schema<ListAccessKeysRequest>,
+  output: __S(1011, __c63, 3) as any as S.Schema<ListAccessKeysResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListAccessKeys",
@@ -8992,6 +7667,8 @@ export const listAccessKeys: API.PaginatedOperationMethod<
     items: "AccessKeyMetadata",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListAccessKeys",
 })) as any;
 
 export type ListAccountAliasesError = ServiceFailureException | CommonErrors;
@@ -9002,15 +7679,16 @@ export type ListAccountAliasesError = ServiceFailureException | CommonErrors;
  * *IAM User Guide*.
  */
 export const listAccountAliases: API.PaginatedOperationMethod<
-  ListAccountAliasesRequest,
+  ListAccountAliasesRequest & RegionInput,
   ListAccountAliasesResponse,
   ListAccountAliasesError,
   Credentials | HttpClient.HttpClient,
   AccountAliasType
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListAccountAliasesRequest,
-  output: ListAccountAliasesResponse,
+  input: __S(1024, __c64, 0) as any as S.Schema<ListAccountAliasesRequest>,
+  output: __S(1026, __c64, 2) as any as S.Schema<ListAccountAliasesResponse>,
   errors: [ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListAccountAliases",
@@ -9020,6 +7698,8 @@ export const listAccountAliases: API.PaginatedOperationMethod<
     items: "AccountAliases",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListAccountAliases",
 })) as any;
 
 export type ListAttachedGroupPoliciesError =
@@ -9042,15 +7722,16 @@ export type ListAttachedGroupPoliciesError =
  * operation returns an empty list.
  */
 export const listAttachedGroupPolicies: API.PaginatedOperationMethod<
-  ListAttachedGroupPoliciesRequest,
+  ListAttachedGroupPoliciesRequest & RegionInput,
   ListAttachedGroupPoliciesResponse,
   ListAttachedGroupPoliciesError,
   Credentials | HttpClient.HttpClient,
   AttachedPolicy
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListAttachedGroupPoliciesRequest,
-  output: ListAttachedGroupPoliciesResponse,
+  input: __S(1040, __c65, 0) as any as S.Schema<ListAttachedGroupPoliciesRequest>,
+  output: __S(1041, __c65, 1) as any as S.Schema<ListAttachedGroupPoliciesResponse>,
   errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListAttachedGroupPolicies",
@@ -9060,6 +7741,8 @@ export const listAttachedGroupPolicies: API.PaginatedOperationMethod<
     items: "AttachedPolicies",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListAttachedGroupPolicies",
 })) as any;
 
 export type ListAttachedRolePoliciesError =
@@ -9082,15 +7765,16 @@ export type ListAttachedRolePoliciesError =
  * operation returns an empty list.
  */
 export const listAttachedRolePolicies: API.PaginatedOperationMethod<
-  ListAttachedRolePoliciesRequest,
+  ListAttachedRolePoliciesRequest & RegionInput,
   ListAttachedRolePoliciesResponse,
   ListAttachedRolePoliciesError,
   Credentials | HttpClient.HttpClient,
   AttachedPolicy
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListAttachedRolePoliciesRequest,
-  output: ListAttachedRolePoliciesResponse,
+  input: __S(1056, __c66, 0) as any as S.Schema<ListAttachedRolePoliciesRequest>,
+  output: __S(1057, __c66, 1) as any as S.Schema<ListAttachedRolePoliciesResponse>,
   errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListAttachedRolePolicies",
@@ -9100,6 +7784,8 @@ export const listAttachedRolePolicies: API.PaginatedOperationMethod<
     items: "AttachedPolicies",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListAttachedRolePolicies",
 })) as any;
 
 export type ListAttachedUserPoliciesError =
@@ -9122,15 +7808,16 @@ export type ListAttachedUserPoliciesError =
  * operation returns an empty list.
  */
 export const listAttachedUserPolicies: API.PaginatedOperationMethod<
-  ListAttachedUserPoliciesRequest,
+  ListAttachedUserPoliciesRequest & RegionInput,
   ListAttachedUserPoliciesResponse,
   ListAttachedUserPoliciesError,
   Credentials | HttpClient.HttpClient,
   AttachedPolicy
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListAttachedUserPoliciesRequest,
-  output: ListAttachedUserPoliciesResponse,
+  input: __S(1072, __c67, 0) as any as S.Schema<ListAttachedUserPoliciesRequest>,
+  output: __S(1073, __c67, 1) as any as S.Schema<ListAttachedUserPoliciesResponse>,
   errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListAttachedUserPolicies",
@@ -9140,6 +7827,8 @@ export const listAttachedUserPolicies: API.PaginatedOperationMethod<
     items: "AttachedPolicies",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListAttachedUserPolicies",
 })) as any;
 
 export type ListDelegationRequestsError =
@@ -9158,17 +7847,20 @@ export type ListDelegationRequestsError =
  * Managing Permissions for Delegation Requests.
  */
 export const listDelegationRequests: API.OperationMethod<
-  ListDelegationRequestsRequest,
+  ListDelegationRequestsRequest & RegionInput,
   ListDelegationRequestsResponse,
   ListDelegationRequestsError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: ListDelegationRequestsRequest,
-  output: ListDelegationRequestsResponse,
+  input: __S(1088, __c68, 0) as any as S.Schema<ListDelegationRequestsRequest>,
+  output: __S(1090, __c68, 2) as any as S.Schema<ListDelegationRequestsResponse>,
   errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListDelegationRequests",
+  telemetry: TELEMETRY,
+  span: "ListDelegationRequests",
 }));
 
 export type ListEntitiesForPolicyError =
@@ -9189,19 +7881,22 @@ export type ListEntitiesForPolicyError =
  * parameters.
  */
 export const listEntitiesForPolicy: API.PaginatedOperationMethod<
-  ListEntitiesForPolicyRequest,
+  ListEntitiesForPolicyRequest & RegionInput,
   ListEntitiesForPolicyResponse,
   ListEntitiesForPolicyError,
   Credentials | HttpClient.HttpClient,
   unknown
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListEntitiesForPolicyRequest,
-  output: ListEntitiesForPolicyResponse,
+  input: __S(1104, __c69, 0) as any as S.Schema<ListEntitiesForPolicyRequest>,
+  output: __S(1111, __c69, 7) as any as S.Schema<ListEntitiesForPolicyResponse>,
   errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListEntitiesForPolicy",
   pagination: { inputToken: "Marker", outputToken: "Marker", pageSize: "MaxItems" } as const,
+  telemetry: TELEMETRY,
+  span: "ListEntitiesForPolicy",
 })) as any;
 
 export type ListGroupPoliciesError = NoSuchEntityException | ServiceFailureException | CommonErrors;
@@ -9219,15 +7914,16 @@ export type ListGroupPoliciesError = NoSuchEntityException | ServiceFailureExcep
  * operation returns an empty list.
  */
 export const listGroupPolicies: API.PaginatedOperationMethod<
-  ListGroupPoliciesRequest,
+  ListGroupPoliciesRequest & RegionInput,
   ListGroupPoliciesResponse,
   ListGroupPoliciesError,
   Credentials | HttpClient.HttpClient,
   PolicyNameType
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListGroupPoliciesRequest,
-  output: ListGroupPoliciesResponse,
+  input: __S(1120, __c70, 0) as any as S.Schema<ListGroupPoliciesRequest>,
+  output: __S(1121, __c70, 1) as any as S.Schema<ListGroupPoliciesResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListGroupPolicies",
@@ -9237,6 +7933,8 @@ export const listGroupPolicies: API.PaginatedOperationMethod<
     items: "PolicyNames",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListGroupPolicies",
 })) as any;
 
 export type ListGroupsError = ServiceFailureException | CommonErrors;
@@ -9247,15 +7945,16 @@ export type ListGroupsError = ServiceFailureException | CommonErrors;
  * parameters.
  */
 export const listGroups: API.PaginatedOperationMethod<
-  ListGroupsRequest,
+  ListGroupsRequest & RegionInput,
   ListGroupsResponse,
   ListGroupsError,
   Credentials | HttpClient.HttpClient,
   Group
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListGroupsRequest,
-  output: ListGroupsResponse,
+  input: __S(1152, __c72, 0) as any as S.Schema<ListGroupsRequest>,
+  output: __S(1153, __c72, 1) as any as S.Schema<ListGroupsResponse>,
   errors: [ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListGroups",
@@ -9265,6 +7964,8 @@ export const listGroups: API.PaginatedOperationMethod<
     items: "Groups",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListGroups",
 })) as any;
 
 export type ListGroupsForUserError = NoSuchEntityException | ServiceFailureException | CommonErrors;
@@ -9275,15 +7976,16 @@ export type ListGroupsForUserError = NoSuchEntityException | ServiceFailureExcep
  * parameters.
  */
 export const listGroupsForUser: API.PaginatedOperationMethod<
-  ListGroupsForUserRequest,
+  ListGroupsForUserRequest & RegionInput,
   ListGroupsForUserResponse,
   ListGroupsForUserError,
   Credentials | HttpClient.HttpClient,
   Group
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListGroupsForUserRequest,
-  output: ListGroupsForUserResponse,
+  input: __S(1184, __c74, 0) as any as S.Schema<ListGroupsForUserRequest>,
+  output: __S(1185, __c74, 1) as any as S.Schema<ListGroupsForUserResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListGroupsForUser",
@@ -9293,6 +7995,8 @@ export const listGroupsForUser: API.PaginatedOperationMethod<
     items: "Groups",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListGroupsForUser",
 })) as any;
 
 export type ListInstanceProfilesError = ServiceFailureException | CommonErrors;
@@ -9310,15 +8014,16 @@ export type ListInstanceProfilesError = ServiceFailureException | CommonErrors;
  * parameters.
  */
 export const listInstanceProfiles: API.PaginatedOperationMethod<
-  ListInstanceProfilesRequest,
+  ListInstanceProfilesRequest & RegionInput,
   ListInstanceProfilesResponse,
   ListInstanceProfilesError,
   Credentials | HttpClient.HttpClient,
   InstanceProfile
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListInstanceProfilesRequest,
-  output: ListInstanceProfilesResponse,
+  input: __S(1200, __c75, 0) as any as S.Schema<ListInstanceProfilesRequest>,
+  output: __S(1201, __c75, 1) as any as S.Schema<ListInstanceProfilesResponse>,
   errors: [ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListInstanceProfiles",
@@ -9328,6 +8033,8 @@ export const listInstanceProfiles: API.PaginatedOperationMethod<
     items: "InstanceProfiles",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListInstanceProfiles",
 })) as any;
 
 export type ListInstanceProfilesForRoleError =
@@ -9344,15 +8051,16 @@ export type ListInstanceProfilesForRoleError =
  * parameters.
  */
 export const listInstanceProfilesForRole: API.PaginatedOperationMethod<
-  ListInstanceProfilesForRoleRequest,
+  ListInstanceProfilesForRoleRequest & RegionInput,
   ListInstanceProfilesForRoleResponse,
   ListInstanceProfilesForRoleError,
   Credentials | HttpClient.HttpClient,
   InstanceProfile
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListInstanceProfilesForRoleRequest,
-  output: ListInstanceProfilesForRoleResponse,
+  input: __S(1216, __c76, 0) as any as S.Schema<ListInstanceProfilesForRoleRequest>,
+  output: __S(1217, __c76, 1) as any as S.Schema<ListInstanceProfilesForRoleResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListInstanceProfilesForRole",
@@ -9362,6 +8070,8 @@ export const listInstanceProfilesForRole: API.PaginatedOperationMethod<
     items: "InstanceProfiles",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListInstanceProfilesForRole",
 })) as any;
 
 export type ListInstanceProfileTagsError =
@@ -9374,15 +8084,16 @@ export type ListInstanceProfileTagsError =
  * *IAM User Guide*.
  */
 export const listInstanceProfileTags: API.PaginatedOperationMethod<
-  ListInstanceProfileTagsRequest,
+  ListInstanceProfileTagsRequest & RegionInput,
   ListInstanceProfileTagsResponse,
   ListInstanceProfileTagsError,
   Credentials | HttpClient.HttpClient,
   Tag
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListInstanceProfileTagsRequest,
-  output: ListInstanceProfileTagsResponse,
+  input: __S(1232, __c77, 0) as any as S.Schema<ListInstanceProfileTagsRequest>,
+  output: __S(1233, __c77, 1) as any as S.Schema<ListInstanceProfileTagsResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListInstanceProfileTags",
@@ -9392,6 +8103,8 @@ export const listInstanceProfileTags: API.PaginatedOperationMethod<
     items: "Tags",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListInstanceProfileTags",
 })) as any;
 
 export type ListMFADevicesError = NoSuchEntityException | ServiceFailureException | CommonErrors;
@@ -9405,15 +8118,16 @@ export type ListMFADevicesError = NoSuchEntityException | ServiceFailureExceptio
  * parameters.
  */
 export const listMFADevices: API.PaginatedOperationMethod<
-  ListMFADevicesRequest,
+  ListMFADevicesRequest & RegionInput,
   ListMFADevicesResponse,
   ListMFADevicesError,
   Credentials | HttpClient.HttpClient,
   MFADevice
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListMFADevicesRequest,
-  output: ListMFADevicesResponse,
+  input: __S(1248, __c78, 0) as any as S.Schema<ListMFADevicesRequest>,
+  output: __S(1251, __c78, 3) as any as S.Schema<ListMFADevicesResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListMFADevices",
@@ -9423,6 +8137,8 @@ export const listMFADevices: API.PaginatedOperationMethod<
     items: "MFADevices",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListMFADevices",
 })) as any;
 
 export type ListMFADeviceTagsError =
@@ -9436,15 +8152,16 @@ export type ListMFADeviceTagsError =
  * *IAM User Guide*.
  */
 export const listMFADeviceTags: API.PaginatedOperationMethod<
-  ListMFADeviceTagsRequest,
+  ListMFADeviceTagsRequest & RegionInput,
   ListMFADeviceTagsResponse,
   ListMFADeviceTagsError,
   Credentials | HttpClient.HttpClient,
   Tag
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListMFADeviceTagsRequest,
-  output: ListMFADeviceTagsResponse,
+  input: __S(1264, __c79, 0) as any as S.Schema<ListMFADeviceTagsRequest>,
+  output: __S(1265, __c79, 1) as any as S.Schema<ListMFADeviceTagsResponse>,
   errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListMFADeviceTags",
@@ -9454,6 +8171,8 @@ export const listMFADeviceTags: API.PaginatedOperationMethod<
     items: "Tags",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListMFADeviceTags",
 })) as any;
 
 export type ListOpenIDConnectProvidersError = ServiceFailureException | CommonErrors;
@@ -9465,17 +8184,20 @@ export type ListOpenIDConnectProvidersError = ServiceFailureException | CommonEr
  * attributes for the resource. For example, this operation does not return tags, even though they are an attribute of the returned object. To view all of the information for an OIDC provider, see GetOpenIDConnectProvider.
  */
 export const listOpenIDConnectProviders: API.OperationMethod<
-  ListOpenIDConnectProvidersRequest,
+  ListOpenIDConnectProvidersRequest & RegionInput,
   ListOpenIDConnectProvidersResponse,
   ListOpenIDConnectProvidersError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: ListOpenIDConnectProvidersRequest,
-  output: ListOpenIDConnectProvidersResponse,
+  input: __S(1280, __c80, 0) as any as S.Schema<ListOpenIDConnectProvidersRequest>,
+  output: __S(1283, __c80, 3) as any as S.Schema<ListOpenIDConnectProvidersResponse>,
   errors: [ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListOpenIDConnectProviders",
+  telemetry: TELEMETRY,
+  span: "ListOpenIDConnectProviders",
 }));
 
 export type ListOpenIDConnectProviderTagsError =
@@ -9492,15 +8214,16 @@ export type ListOpenIDConnectProviderTagsError =
  * *IAM User Guide*.
  */
 export const listOpenIDConnectProviderTags: API.PaginatedOperationMethod<
-  ListOpenIDConnectProviderTagsRequest,
+  ListOpenIDConnectProviderTagsRequest & RegionInput,
   ListOpenIDConnectProviderTagsResponse,
   ListOpenIDConnectProviderTagsError,
   Credentials | HttpClient.HttpClient,
   Tag
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListOpenIDConnectProviderTagsRequest,
-  output: ListOpenIDConnectProviderTagsResponse,
+  input: __S(1296, __c81, 0) as any as S.Schema<ListOpenIDConnectProviderTagsRequest>,
+  output: __S(1297, __c81, 1) as any as S.Schema<ListOpenIDConnectProviderTagsResponse>,
   errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListOpenIDConnectProviderTags",
@@ -9510,6 +8233,8 @@ export const listOpenIDConnectProviderTags: API.PaginatedOperationMethod<
     items: "Tags",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListOpenIDConnectProviderTags",
 })) as any;
 
 export type ListOrganizationsFeaturesError =
@@ -9523,22 +8248,25 @@ export type ListOrganizationsFeaturesError =
  * information, see Centrally manage root access for member accounts.
  */
 export const listOrganizationsFeatures: API.OperationMethod<
-  ListOrganizationsFeaturesRequest,
+  ListOrganizationsFeaturesRequest & RegionInput,
   ListOrganizationsFeaturesResponse,
   ListOrganizationsFeaturesError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: ListOrganizationsFeaturesRequest,
-  output: ListOrganizationsFeaturesResponse,
+  input: __S(1312, __c82, 0) as any as S.Schema<ListOrganizationsFeaturesRequest>,
+  output: __S(1313, __c82, 1) as any as S.Schema<ListOrganizationsFeaturesResponse>,
   errors: [
     AccountNotManagementOrDelegatedAdministratorException,
     OrganizationNotFoundException,
     OrganizationNotInAllFeaturesModeException,
     ServiceAccessNotEnabledException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListOrganizationsFeatures",
+  telemetry: TELEMETRY,
+  span: "ListOrganizationsFeatures",
 }));
 
 export type ListPoliciesError = ServiceFailureException | CommonErrors;
@@ -9563,15 +8291,16 @@ export type ListPoliciesError = ServiceFailureException | CommonErrors;
  * GetPolicy.
  */
 export const listPolicies: API.PaginatedOperationMethod<
-  ListPoliciesRequest,
+  ListPoliciesRequest & RegionInput,
   ListPoliciesResponse,
   ListPoliciesError,
   Credentials | HttpClient.HttpClient,
   Policy
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListPoliciesRequest,
-  output: ListPoliciesResponse,
+  input: __S(1328, __c83, 0) as any as S.Schema<ListPoliciesRequest>,
+  output: __S(1330, __c83, 2) as any as S.Schema<ListPoliciesResponse>,
   errors: [ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListPolicies",
@@ -9581,6 +8310,8 @@ export const listPolicies: API.PaginatedOperationMethod<
     items: "Policies",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListPolicies",
 })) as any;
 
 export type ListPoliciesGrantingServiceAccessError =
@@ -9601,16 +8332,16 @@ export type ListPoliciesGrantingServiceAccessError =
  * The list of policies returned by the operation depends on the ARN of the identity that
  * you provide.
  *
- * - **User** – The list of policies includes
+ * - **User** - The list of policies includes
  * the managed and inline policies that are attached to the user directly. The list
  * also includes any additional managed and inline policies that are attached to
  * the group to which the user belongs.
  *
- * - **Group** – The list of policies includes
+ * - **Group** - The list of policies includes
  * only the managed and inline policies that are attached to the group directly.
- * Policies that are attached to the group’s user are not included.
+ * Policies that are attached to the group's user are not included.
  *
- * - **Role** – The list of policies includes
+ * - **Role** - The list of policies includes
  * only the managed and inline policies that are attached to the role.
  *
  * For each managed policy, this operation returns the ARN and policy name. For each
@@ -9624,17 +8355,20 @@ export type ListPoliciesGrantingServiceAccessError =
  * operations.
  */
 export const listPoliciesGrantingServiceAccess: API.OperationMethod<
-  ListPoliciesGrantingServiceAccessRequest,
+  ListPoliciesGrantingServiceAccessRequest & RegionInput,
   ListPoliciesGrantingServiceAccessResponse,
   ListPoliciesGrantingServiceAccessError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: ListPoliciesGrantingServiceAccessRequest,
-  output: ListPoliciesGrantingServiceAccessResponse,
+  input: __S(1345, __c84, 1) as any as S.Schema<ListPoliciesGrantingServiceAccessRequest>,
+  output: __S(1350, __c84, 6) as any as S.Schema<ListPoliciesGrantingServiceAccessResponse>,
   errors: [InvalidInputException, NoSuchEntityException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListPoliciesGrantingServiceAccess",
+  telemetry: TELEMETRY,
+  span: "ListPoliciesGrantingServiceAccess",
 }));
 
 export type ListPolicyTagsError =
@@ -9648,15 +8382,16 @@ export type ListPolicyTagsError =
  * *IAM User Guide*.
  */
 export const listPolicyTags: API.PaginatedOperationMethod<
-  ListPolicyTagsRequest,
+  ListPolicyTagsRequest & RegionInput,
   ListPolicyTagsResponse,
   ListPolicyTagsError,
   Credentials | HttpClient.HttpClient,
   Tag
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListPolicyTagsRequest,
-  output: ListPolicyTagsResponse,
+  input: __S(1360, __c85, 0) as any as S.Schema<ListPolicyTagsRequest>,
+  output: __S(1361, __c85, 1) as any as S.Schema<ListPolicyTagsResponse>,
   errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListPolicyTags",
@@ -9666,6 +8401,8 @@ export const listPolicyTags: API.PaginatedOperationMethod<
     items: "Tags",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListPolicyTags",
 })) as any;
 
 export type ListPolicyVersionsError =
@@ -9681,15 +8418,16 @@ export type ListPolicyVersionsError =
  * policies in the *IAM User Guide*.
  */
 export const listPolicyVersions: API.PaginatedOperationMethod<
-  ListPolicyVersionsRequest,
+  ListPolicyVersionsRequest & RegionInput,
   ListPolicyVersionsResponse,
   ListPolicyVersionsError,
   Credentials | HttpClient.HttpClient,
   PolicyVersion
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListPolicyVersionsRequest,
-  output: ListPolicyVersionsResponse,
+  input: __S(1376, __c86, 0) as any as S.Schema<ListPolicyVersionsRequest>,
+  output: __S(1377, __c86, 1) as any as S.Schema<ListPolicyVersionsResponse>,
   errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListPolicyVersions",
@@ -9699,6 +8437,8 @@ export const listPolicyVersions: API.PaginatedOperationMethod<
     items: "Versions",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListPolicyVersions",
 })) as any;
 
 export type ListRolePoliciesError = NoSuchEntityException | ServiceFailureException | CommonErrors;
@@ -9716,15 +8456,16 @@ export type ListRolePoliciesError = NoSuchEntityException | ServiceFailureExcept
  * operation returns an empty list.
  */
 export const listRolePolicies: API.PaginatedOperationMethod<
-  ListRolePoliciesRequest,
+  ListRolePoliciesRequest & RegionInput,
   ListRolePoliciesResponse,
   ListRolePoliciesError,
   Credentials | HttpClient.HttpClient,
   PolicyNameType
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListRolePoliciesRequest,
-  output: ListRolePoliciesResponse,
+  input: __S(1392, __c87, 0) as any as S.Schema<ListRolePoliciesRequest>,
+  output: __S(1393, __c87, 1) as any as S.Schema<ListRolePoliciesResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListRolePolicies",
@@ -9734,6 +8475,8 @@ export const listRolePolicies: API.PaginatedOperationMethod<
     items: "PolicyNames",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListRolePolicies",
 })) as any;
 
 export type ListRolesError = ServiceFailureException | CommonErrors;
@@ -9757,15 +8500,16 @@ export type ListRolesError = ServiceFailureException | CommonErrors;
  * parameters.
  */
 export const listRoles: API.PaginatedOperationMethod<
-  ListRolesRequest,
+  ListRolesRequest & RegionInput,
   ListRolesResponse,
   ListRolesError,
   Credentials | HttpClient.HttpClient,
   Role
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListRolesRequest,
-  output: ListRolesResponse,
+  input: __S(1408, __c88, 0) as any as S.Schema<ListRolesRequest>,
+  output: __S(1409, __c88, 1) as any as S.Schema<ListRolesResponse>,
   errors: [ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListRoles",
@@ -9775,6 +8519,8 @@ export const listRoles: API.PaginatedOperationMethod<
     items: "Roles",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListRoles",
 })) as any;
 
 export type ListRoleTagsError = NoSuchEntityException | ServiceFailureException | CommonErrors;
@@ -9784,15 +8530,16 @@ export type ListRoleTagsError = NoSuchEntityException | ServiceFailureException 
  * *IAM User Guide*.
  */
 export const listRoleTags: API.PaginatedOperationMethod<
-  ListRoleTagsRequest,
+  ListRoleTagsRequest & RegionInput,
   ListRoleTagsResponse,
   ListRoleTagsError,
   Credentials | HttpClient.HttpClient,
   Tag
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListRoleTagsRequest,
-  output: ListRoleTagsResponse,
+  input: __S(1424, __c89, 0) as any as S.Schema<ListRoleTagsRequest>,
+  output: __S(1425, __c89, 1) as any as S.Schema<ListRoleTagsResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListRoleTags",
@@ -9802,6 +8549,8 @@ export const listRoleTags: API.PaginatedOperationMethod<
     items: "Tags",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListRoleTags",
 })) as any;
 
 export type ListSAMLProvidersError = ServiceFailureException | CommonErrors;
@@ -9813,17 +8562,20 @@ export type ListSAMLProvidersError = ServiceFailureException | CommonErrors;
  * This operation requires Signature Version 4.
  */
 export const listSAMLProviders: API.OperationMethod<
-  ListSAMLProvidersRequest,
+  ListSAMLProvidersRequest & RegionInput,
   ListSAMLProvidersResponse,
   ListSAMLProvidersError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: ListSAMLProvidersRequest,
-  output: ListSAMLProvidersResponse,
+  input: __S(1440, __c90, 0) as any as S.Schema<ListSAMLProvidersRequest>,
+  output: __S(1443, __c90, 3) as any as S.Schema<ListSAMLProvidersResponse>,
   errors: [ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListSAMLProviders",
+  telemetry: TELEMETRY,
+  span: "ListSAMLProviders",
 }));
 
 export type ListSAMLProviderTagsError =
@@ -9840,15 +8592,16 @@ export type ListSAMLProviderTagsError =
  * *IAM User Guide*.
  */
 export const listSAMLProviderTags: API.PaginatedOperationMethod<
-  ListSAMLProviderTagsRequest,
+  ListSAMLProviderTagsRequest & RegionInput,
   ListSAMLProviderTagsResponse,
   ListSAMLProviderTagsError,
   Credentials | HttpClient.HttpClient,
   Tag
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListSAMLProviderTagsRequest,
-  output: ListSAMLProviderTagsResponse,
+  input: __S(1456, __c91, 0) as any as S.Schema<ListSAMLProviderTagsRequest>,
+  output: __S(1457, __c91, 1) as any as S.Schema<ListSAMLProviderTagsResponse>,
   errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListSAMLProviderTags",
@@ -9858,6 +8611,8 @@ export const listSAMLProviderTags: API.PaginatedOperationMethod<
     items: "Tags",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListSAMLProviderTags",
 })) as any;
 
 export type ListServerCertificatesError = ServiceFailureException | CommonErrors;
@@ -9878,15 +8633,16 @@ export type ListServerCertificatesError = ServiceFailureException | CommonErrors
  * GetServerCertificate.
  */
 export const listServerCertificates: API.PaginatedOperationMethod<
-  ListServerCertificatesRequest,
+  ListServerCertificatesRequest & RegionInput,
   ListServerCertificatesResponse,
   ListServerCertificatesError,
   Credentials | HttpClient.HttpClient,
   ServerCertificateMetadata
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListServerCertificatesRequest,
-  output: ListServerCertificatesResponse,
+  input: __S(1472, __c92, 0) as any as S.Schema<ListServerCertificatesRequest>,
+  output: __S(1474, __c92, 2) as any as S.Schema<ListServerCertificatesResponse>,
   errors: [ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListServerCertificates",
@@ -9896,6 +8652,8 @@ export const listServerCertificates: API.PaginatedOperationMethod<
     items: "ServerCertificateMetadataList",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListServerCertificates",
 })) as any;
 
 export type ListServerCertificateTagsError =
@@ -9914,15 +8672,16 @@ export type ListServerCertificateTagsError =
  * certificates in the *IAM User Guide*.
  */
 export const listServerCertificateTags: API.PaginatedOperationMethod<
-  ListServerCertificateTagsRequest,
+  ListServerCertificateTagsRequest & RegionInput,
   ListServerCertificateTagsResponse,
   ListServerCertificateTagsError,
   Credentials | HttpClient.HttpClient,
   Tag
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListServerCertificateTagsRequest,
-  output: ListServerCertificateTagsResponse,
+  input: __S(1488, __c93, 0) as any as S.Schema<ListServerCertificateTagsRequest>,
+  output: __S(1489, __c93, 1) as any as S.Schema<ListServerCertificateTagsResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListServerCertificateTags",
@@ -9932,6 +8691,8 @@ export const listServerCertificateTags: API.PaginatedOperationMethod<
     items: "Tags",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListServerCertificateTags",
 })) as any;
 
 export type ListServiceSpecificCredentialsError =
@@ -9959,17 +8720,20 @@ export type ListServiceSpecificCredentialsError =
  * *IAM User Guide*.
  */
 export const listServiceSpecificCredentials: API.OperationMethod<
-  ListServiceSpecificCredentialsRequest,
+  ListServiceSpecificCredentialsRequest & RegionInput,
   ListServiceSpecificCredentialsResponse,
   ListServiceSpecificCredentialsError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: ListServiceSpecificCredentialsRequest,
-  output: ListServiceSpecificCredentialsResponse,
+  input: __S(1504, __c94, 0) as any as S.Schema<ListServiceSpecificCredentialsRequest>,
+  output: __S(1507, __c94, 3) as any as S.Schema<ListServiceSpecificCredentialsResponse>,
   errors: [NoSuchEntityException, ServiceNotSupportedException, RequestLimitExceeded, InvalidInput],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListServiceSpecificCredentials",
+  telemetry: TELEMETRY,
+  span: "ListServiceSpecificCredentials",
 }));
 
 export type ListSigningCertificatesError =
@@ -9991,15 +8755,16 @@ export type ListSigningCertificatesError =
  * associated users.
  */
 export const listSigningCertificates: API.PaginatedOperationMethod<
-  ListSigningCertificatesRequest,
+  ListSigningCertificatesRequest & RegionInput,
   ListSigningCertificatesResponse,
   ListSigningCertificatesError,
   Credentials | HttpClient.HttpClient,
   SigningCertificate
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListSigningCertificatesRequest,
-  output: ListSigningCertificatesResponse,
+  input: __S(1520, __c95, 0) as any as S.Schema<ListSigningCertificatesRequest>,
+  output: __S(1522, __c95, 2) as any as S.Schema<ListSigningCertificatesResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListSigningCertificates",
@@ -10009,6 +8774,8 @@ export const listSigningCertificates: API.PaginatedOperationMethod<
     items: "Certificates",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListSigningCertificates",
 })) as any;
 
 export type ListSSHPublicKeysError = NoSuchEntityException | CommonErrors;
@@ -10025,15 +8792,16 @@ export type ListSSHPublicKeysError = NoSuchEntityException | CommonErrors;
  * results using the `MaxItems` and `Marker` parameters.
  */
 export const listSSHPublicKeys: API.PaginatedOperationMethod<
-  ListSSHPublicKeysRequest,
+  ListSSHPublicKeysRequest & RegionInput,
   ListSSHPublicKeysResponse,
   ListSSHPublicKeysError,
   Credentials | HttpClient.HttpClient,
   SSHPublicKeyMetadata
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListSSHPublicKeysRequest,
-  output: ListSSHPublicKeysResponse,
+  input: __S(1552, __c97, 0) as any as S.Schema<ListSSHPublicKeysRequest>,
+  output: __S(1555, __c97, 3) as any as S.Schema<ListSSHPublicKeysResponse>,
   errors: [NoSuchEntityException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListSSHPublicKeys",
@@ -10043,6 +8811,8 @@ export const listSSHPublicKeys: API.PaginatedOperationMethod<
     items: "SSHPublicKeys",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListSSHPublicKeys",
 })) as any;
 
 export type ListUserPoliciesError = NoSuchEntityException | ServiceFailureException | CommonErrors;
@@ -10059,15 +8829,16 @@ export type ListUserPoliciesError = NoSuchEntityException | ServiceFailureExcept
  * operation returns an empty list.
  */
 export const listUserPolicies: API.PaginatedOperationMethod<
-  ListUserPoliciesRequest,
+  ListUserPoliciesRequest & RegionInput,
   ListUserPoliciesResponse,
   ListUserPoliciesError,
   Credentials | HttpClient.HttpClient,
   PolicyNameType
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListUserPoliciesRequest,
-  output: ListUserPoliciesResponse,
+  input: __S(1568, __c98, 0) as any as S.Schema<ListUserPoliciesRequest>,
+  output: __S(1569, __c98, 1) as any as S.Schema<ListUserPoliciesResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListUserPolicies",
@@ -10077,6 +8848,8 @@ export const listUserPolicies: API.PaginatedOperationMethod<
     items: "PolicyNames",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListUserPolicies",
 })) as any;
 
 export type ListUsersError = ServiceFailureException | CommonErrors;
@@ -10098,15 +8871,16 @@ export type ListUsersError = ServiceFailureException | CommonErrors;
  * parameters.
  */
 export const listUsers: API.PaginatedOperationMethod<
-  ListUsersRequest,
+  ListUsersRequest & RegionInput,
   ListUsersResponse,
   ListUsersError,
   Credentials | HttpClient.HttpClient,
   User
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListUsersRequest,
-  output: ListUsersResponse,
+  input: __S(1584, __c99, 0) as any as S.Schema<ListUsersRequest>,
+  output: __S(1585, __c99, 1) as any as S.Schema<ListUsersResponse>,
   errors: [ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListUsers",
@@ -10116,6 +8890,8 @@ export const listUsers: API.PaginatedOperationMethod<
     items: "Users",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListUsers",
 })) as any;
 
 export type ListUserTagsError = NoSuchEntityException | ServiceFailureException | CommonErrors;
@@ -10124,15 +8900,16 @@ export type ListUserTagsError = NoSuchEntityException | ServiceFailureException 
  * *IAM User Guide*.
  */
 export const listUserTags: API.PaginatedOperationMethod<
-  ListUserTagsRequest,
+  ListUserTagsRequest & RegionInput,
   ListUserTagsResponse,
   ListUserTagsError,
   Credentials | HttpClient.HttpClient,
   Tag
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListUserTagsRequest,
-  output: ListUserTagsResponse,
+  input: __S(1600, __c100, 0) as any as S.Schema<ListUserTagsRequest>,
+  output: __S(1601, __c100, 1) as any as S.Schema<ListUserTagsResponse>,
   errors: [NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListUserTags",
@@ -10142,6 +8919,8 @@ export const listUserTags: API.PaginatedOperationMethod<
     items: "Tags",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListUserTags",
 })) as any;
 
 export type ListVirtualMFADevicesError = CommonErrors;
@@ -10158,15 +8937,16 @@ export type ListVirtualMFADevicesError = CommonErrors;
  * parameters.
  */
 export const listVirtualMFADevices: API.PaginatedOperationMethod<
-  ListVirtualMFADevicesRequest,
+  ListVirtualMFADevicesRequest & RegionInput,
   ListVirtualMFADevicesResponse,
   ListVirtualMFADevicesError,
   Credentials | HttpClient.HttpClient,
   VirtualMFADevice
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListVirtualMFADevicesRequest,
-  output: ListVirtualMFADevicesResponse,
+  input: __S(1616, __c101, 0) as any as S.Schema<ListVirtualMFADevicesRequest>,
+  output: __S(1618, __c101, 2) as any as S.Schema<ListVirtualMFADevicesResponse>,
   errors: [],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListVirtualMFADevices",
@@ -10176,6 +8956,231 @@ export const listVirtualMFADevices: API.PaginatedOperationMethod<
     items: "VirtualMFADevices",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListVirtualMFADevices",
+})) as any;
+
+export type ListWorkloadIdentityProviderOutboundSignersError =
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Lists every outbound signer of a workload identity provider: X.509 and JWT, in every
+ * status, including retired (`INACTIVE`) entries.
+ *
+ * For an organization-scoped provider, any account in the organization can call this
+ * operation.
+ *
+ * GetWorkloadIdentityProvider also returns the provider's signers, but at
+ * most ten per credential format and without retired entries. Use this operation to see
+ * every entry, for example to find retired entries to delete.
+ *
+ * - **One flat list** -
+ * `SignerType` on each entry tells you its format and which member of
+ * `Configuration` is set.
+ *
+ * - **Consistent order, not chronological** -
+ * Signers are returned in the same order on every call, but that order is not by
+ * signing time, so a signer recorded later can appear before one recorded
+ * earlier. Sort on
+ * `StartSigningTime` if you need time order.
+ *
+ * - **Consistent paging** - Signers created or
+ * deleted between calls do not shift the page boundary, so each entry appears at
+ * most once.
+ *
+ * - **Markers are tied to the request** - A
+ * marker only works with the same provider ARN, spelled exactly as in the request
+ * that returned it.
+ *
+ * A provider with no signers returns an empty list with `IsTruncated` set to
+ * `false`. You can paginate the results using the `MaxItems` and
+ * `Marker` parameters. If `IsTruncated` is `true`, pass
+ * the returned `Marker` in the next request to retrieve the next page, and
+ * repeat until `IsTruncated` is `false`.
+ */
+export const listWorkloadIdentityProviderOutboundSigners: API.PaginatedOperationMethod<
+  ListWorkloadIdentityProviderOutboundSignersRequest & RegionInput,
+  ListWorkloadIdentityProviderOutboundSignersResponse,
+  ListWorkloadIdentityProviderOutboundSignersError,
+  Credentials | HttpClient.HttpClient,
+  WorkloadIdentityOutboundSignerSummary
+> = /*@__PURE__*/ API.makePaginated(() => ({
+  input: __S(
+    1632,
+    __c102,
+    0,
+  ) as any as S.Schema<ListWorkloadIdentityProviderOutboundSignersRequest>,
+  output: __S(
+    1636,
+    __c102,
+    4,
+  ) as any as S.Schema<ListWorkloadIdentityProviderOutboundSignersResponse>,
+  errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "ListWorkloadIdentityProviderOutboundSigners",
+  pagination: {
+    inputToken: "Marker",
+    outputToken: "Marker",
+    items: "OutboundSigners",
+    pageSize: "MaxItems",
+  } as const,
+  telemetry: TELEMETRY,
+  span: "ListWorkloadIdentityProviderOutboundSigners",
+})) as any;
+
+export type ListWorkloadIdentityProvidersError =
+  | InvalidInputException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Lists the workload identity providers in one collection. If there are none, the
+ * operation returns an empty list.
+ *
+ * `ResourceScope` selects the collection and defaults to
+ * `ACCOUNT`, matching the create default, so you list an organization's
+ * providers by passing `ORGANIZATION`.
+ *
+ * You can paginate the results using the `MaxItems` and `Marker`
+ * parameters.
+ */
+export const listWorkloadIdentityProviders: API.PaginatedOperationMethod<
+  ListWorkloadIdentityProvidersRequest & RegionInput,
+  ListWorkloadIdentityProvidersResponse,
+  ListWorkloadIdentityProvidersError,
+  Credentials | HttpClient.HttpClient,
+  WorkloadIdentityProviderListEntry
+> = /*@__PURE__*/ API.makePaginated(() => ({
+  input: __S(1648, __c103, 0) as any as S.Schema<ListWorkloadIdentityProvidersRequest>,
+  output: __S(1651, __c103, 3) as any as S.Schema<ListWorkloadIdentityProvidersResponse>,
+  errors: [InvalidInputException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "ListWorkloadIdentityProviders",
+  pagination: {
+    inputToken: "Marker",
+    outputToken: "Marker",
+    items: "WorkloadIdentityProviders",
+    pageSize: "MaxItems",
+  } as const,
+  telemetry: TELEMETRY,
+  span: "ListWorkloadIdentityProviders",
+})) as any;
+
+export type ListWorkloadIdentityProviderTagsError =
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Lists the tags that are attached to the specified workload identity provider.
+ * If no tags are attached to the specified resource, the response contains an empty list. For more information about tagging, see Tagging IAM resources in the
+ * *IAM User Guide*.
+ *
+ * You can paginate the results using the `MaxItems` and `Marker`
+ * parameters. If `IsTruncated` is `true`, pass the returned
+ * `Marker` in the next request to retrieve the next page.
+ */
+export const listWorkloadIdentityProviderTags: API.PaginatedOperationMethod<
+  ListWorkloadIdentityProviderTagsRequest & RegionInput,
+  ListWorkloadIdentityProviderTagsResponse,
+  ListWorkloadIdentityProviderTagsError,
+  Credentials | HttpClient.HttpClient,
+  Tag
+> = /*@__PURE__*/ API.makePaginated(() => ({
+  input: __S(1664, __c104, 0) as any as S.Schema<ListWorkloadIdentityProviderTagsRequest>,
+  output: __S(1665, __c104, 1) as any as S.Schema<ListWorkloadIdentityProviderTagsResponse>,
+  errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "ListWorkloadIdentityProviderTags",
+  pagination: {
+    inputToken: "Marker",
+    outputToken: "Marker",
+    items: "Tags",
+    pageSize: "MaxItems",
+  } as const,
+  telemetry: TELEMETRY,
+  span: "ListWorkloadIdentityProviderTags",
+})) as any;
+
+export type ListWorkloadIdentityTemplatesError =
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Lists the workload identity templates under a workload identity provider. If there are
+ * none, the operation returns an empty list.
+ *
+ * You can paginate the results using the `MaxItems` and `Marker`
+ * parameters.
+ */
+export const listWorkloadIdentityTemplates: API.PaginatedOperationMethod<
+  ListWorkloadIdentityTemplatesRequest & RegionInput,
+  ListWorkloadIdentityTemplatesResponse,
+  ListWorkloadIdentityTemplatesError,
+  Credentials | HttpClient.HttpClient,
+  WorkloadIdentityTemplateSummary
+> = /*@__PURE__*/ API.makePaginated(() => ({
+  input: __S(1680, __c105, 0) as any as S.Schema<ListWorkloadIdentityTemplatesRequest>,
+  output: __S(1683, __c105, 3) as any as S.Schema<ListWorkloadIdentityTemplatesResponse>,
+  errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "ListWorkloadIdentityTemplates",
+  pagination: {
+    inputToken: "Marker",
+    outputToken: "Marker",
+    items: "WorkloadIdentityTemplates",
+    pageSize: "MaxItems",
+  } as const,
+  telemetry: TELEMETRY,
+  span: "ListWorkloadIdentityTemplates",
+})) as any;
+
+export type ListWorkloadIdentityTemplateTagsError =
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Lists the tags that are attached to the specified workload identity template.
+ * If no tags are attached to the specified resource, the response contains an empty list. For more information about tagging, see Tagging IAM resources in the
+ * *IAM User Guide*.
+ *
+ * You can paginate the results using the `MaxItems` and `Marker`
+ * parameters. If `IsTruncated` is `true`, pass the returned
+ * `Marker` in the next request to retrieve the next page.
+ */
+export const listWorkloadIdentityTemplateTags: API.PaginatedOperationMethod<
+  ListWorkloadIdentityTemplateTagsRequest & RegionInput,
+  ListWorkloadIdentityTemplateTagsResponse,
+  ListWorkloadIdentityTemplateTagsError,
+  Credentials | HttpClient.HttpClient,
+  Tag
+> = /*@__PURE__*/ API.makePaginated(() => ({
+  input: __S(1696, __c106, 0) as any as S.Schema<ListWorkloadIdentityTemplateTagsRequest>,
+  output: __S(1697, __c106, 1) as any as S.Schema<ListWorkloadIdentityTemplateTagsResponse>,
+  errors: [InvalidInputException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "ListWorkloadIdentityTemplateTags",
+  pagination: {
+    inputToken: "Marker",
+    outputToken: "Marker",
+    items: "Tags",
+    pageSize: "MaxItems",
+  } as const,
+  telemetry: TELEMETRY,
+  span: "ListWorkloadIdentityTemplateTags",
 })) as any;
 
 export type PutAccountPropertiesError =
@@ -10193,17 +9198,20 @@ export type PutAccountPropertiesError =
  * belong to the same namespace. Use GetAccountProperties to view the current properties.
  */
 export const putAccountProperties: API.OperationMethod<
-  PutAccountPropertiesRequest,
+  PutAccountPropertiesRequest & RegionInput,
   PutAccountPropertiesResponse,
   PutAccountPropertiesError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: PutAccountPropertiesRequest,
-  output: PutAccountPropertiesResponse,
+  input: __S(1712, __c107, 0) as any as S.Schema<PutAccountPropertiesRequest>,
+  output: __S(1713, __c107, 1) as any as S.Schema<PutAccountPropertiesResponse>,
   errors: [ConcurrentModificationException, InvalidInputException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "PutAccountProperties",
+  telemetry: TELEMETRY,
+  span: "PutAccountProperties",
 }));
 
 export type PutGroupPolicyError =
@@ -10235,22 +9243,25 @@ export type PutGroupPolicyError =
  * *IAM User Guide*.
  */
 export const putGroupPolicy: API.OperationMethod<
-  PutGroupPolicyRequest,
+  PutGroupPolicyRequest & RegionInput,
   PutGroupPolicyResponse,
   PutGroupPolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: PutGroupPolicyRequest,
-  output: PutGroupPolicyResponse,
+  input: __S(1728, __c108, 0) as any as S.Schema<PutGroupPolicyRequest>,
+  output: __S(1729, __c108, 1) as any as S.Schema<PutGroupPolicyResponse>,
   errors: [
     LimitExceededException,
     MalformedPolicyDocumentException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "PutGroupPolicy",
+  telemetry: TELEMETRY,
+  span: "PutGroupPolicy",
 }));
 
 export type PutRolePermissionsBoundaryError =
@@ -10275,13 +9286,13 @@ export type PutRolePermissionsBoundaryError =
  * evaluation logic in the IAM User Guide.
  */
 export const putRolePermissionsBoundary: API.OperationMethod<
-  PutRolePermissionsBoundaryRequest,
+  PutRolePermissionsBoundaryRequest & RegionInput,
   PutRolePermissionsBoundaryResponse,
   PutRolePermissionsBoundaryError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: PutRolePermissionsBoundaryRequest,
-  output: PutRolePermissionsBoundaryResponse,
+  input: __S(1744, __c109, 0) as any as S.Schema<PutRolePermissionsBoundaryRequest>,
+  output: __S(1745, __c109, 1) as any as S.Schema<PutRolePermissionsBoundaryResponse>,
   errors: [
     InvalidInputException,
     NoSuchEntityException,
@@ -10289,9 +9300,12 @@ export const putRolePermissionsBoundary: API.OperationMethod<
     ServiceFailureException,
     UnmodifiableEntityException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "PutRolePermissionsBoundary",
+  telemetry: TELEMETRY,
+  span: "PutRolePermissionsBoundary",
 }));
 
 export type PutRolePolicyError =
@@ -10335,13 +9349,13 @@ export type PutRolePolicyError =
  * *IAM User Guide*.
  */
 export const putRolePolicy: API.OperationMethod<
-  PutRolePolicyRequest,
+  PutRolePolicyRequest & RegionInput,
   PutRolePolicyResponse,
   PutRolePolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: PutRolePolicyRequest,
-  output: PutRolePolicyResponse,
+  input: __S(1760, __c110, 0) as any as S.Schema<PutRolePolicyRequest>,
+  output: __S(1761, __c110, 1) as any as S.Schema<PutRolePolicyResponse>,
   errors: [
     LimitExceededException,
     MalformedPolicyDocumentException,
@@ -10349,9 +9363,12 @@ export const putRolePolicy: API.OperationMethod<
     ServiceFailureException,
     UnmodifiableEntityException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "PutRolePolicy",
+  telemetry: TELEMETRY,
+  span: "PutRolePolicy",
 }));
 
 export type PutUserPermissionsBoundaryError =
@@ -10373,22 +9390,25 @@ export type PutUserPermissionsBoundaryError =
  * evaluation logic in the IAM User Guide.
  */
 export const putUserPermissionsBoundary: API.OperationMethod<
-  PutUserPermissionsBoundaryRequest,
+  PutUserPermissionsBoundaryRequest & RegionInput,
   PutUserPermissionsBoundaryResponse,
   PutUserPermissionsBoundaryError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: PutUserPermissionsBoundaryRequest,
-  output: PutUserPermissionsBoundaryResponse,
+  input: __S(1776, __c111, 0) as any as S.Schema<PutUserPermissionsBoundaryRequest>,
+  output: __S(1777, __c111, 1) as any as S.Schema<PutUserPermissionsBoundaryResponse>,
   errors: [
     InvalidInputException,
     NoSuchEntityException,
     PolicyNotAttachableException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "PutUserPermissionsBoundary",
+  telemetry: TELEMETRY,
+  span: "PutUserPermissionsBoundary",
 }));
 
 export type PutUserPolicyError =
@@ -10420,22 +9440,115 @@ export type PutUserPolicyError =
  * *IAM User Guide*.
  */
 export const putUserPolicy: API.OperationMethod<
-  PutUserPolicyRequest,
+  PutUserPolicyRequest & RegionInput,
   PutUserPolicyResponse,
   PutUserPolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: PutUserPolicyRequest,
-  output: PutUserPolicyResponse,
+  input: __S(1792, __c112, 0) as any as S.Schema<PutUserPolicyRequest>,
+  output: __S(1793, __c112, 1) as any as S.Schema<PutUserPolicyResponse>,
   errors: [
     LimitExceededException,
     MalformedPolicyDocumentException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "PutUserPolicy",
+  telemetry: TELEMETRY,
+  span: "PutUserPolicy",
+}));
+
+export type PutWorkloadIdentityProviderResourcePolicyError =
+  | ConcurrentModificationException
+  | InvalidInputException
+  | LimitExceededException
+  | MalformedPolicyDocumentException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Attaches a resource policy to a workload identity provider, or replaces the one
+ * attached. A provider carries at most one resource policy, and the policy is a property
+ * of the provider rather than a resource of its own.
+ *
+ * A member account binding to an organization-scoped provider needs a matching
+ * `Allow` here for `iam:AssociateWorkloadIdentityTemplate` or
+ * `iam:DisassociateWorkloadIdentityTemplate`, in addition to its own identity
+ * policy.
+ */
+export const putWorkloadIdentityProviderResourcePolicy: API.OperationMethod<
+  PutWorkloadIdentityProviderResourcePolicyRequest & RegionInput,
+  PutWorkloadIdentityProviderResourcePolicyResponse,
+  PutWorkloadIdentityProviderResourcePolicyError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(1808, __c113, 0) as any as S.Schema<PutWorkloadIdentityProviderResourcePolicyRequest>,
+  output: __S(
+    1809,
+    __c113,
+    1,
+  ) as any as S.Schema<PutWorkloadIdentityProviderResourcePolicyResponse>,
+  errors: [
+    ConcurrentModificationException,
+    InvalidInputException,
+    LimitExceededException,
+    MalformedPolicyDocumentException,
+    NoSuchEntityException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "PutWorkloadIdentityProviderResourcePolicy",
+  telemetry: TELEMETRY,
+  span: "PutWorkloadIdentityProviderResourcePolicy",
+}));
+
+export type PutWorkloadIdentityTemplateAttestationPolicyError =
+  | ConcurrentModificationException
+  | InvalidInputException
+  | LimitExceededException
+  | MalformedPolicyDocumentException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Sets a workload identity template's attestation policy. The operation is an upsert, so
+ * any previous policy is superseded.
+ */
+export const putWorkloadIdentityTemplateAttestationPolicy: API.OperationMethod<
+  PutWorkloadIdentityTemplateAttestationPolicyRequest & RegionInput,
+  PutWorkloadIdentityTemplateAttestationPolicyResponse,
+  PutWorkloadIdentityTemplateAttestationPolicyError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(
+    1824,
+    __c114,
+    0,
+  ) as any as S.Schema<PutWorkloadIdentityTemplateAttestationPolicyRequest>,
+  output: __S(
+    1825,
+    __c114,
+    1,
+  ) as any as S.Schema<PutWorkloadIdentityTemplateAttestationPolicyResponse>,
+  errors: [
+    ConcurrentModificationException,
+    InvalidInputException,
+    LimitExceededException,
+    MalformedPolicyDocumentException,
+    NoSuchEntityException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "PutWorkloadIdentityTemplateAttestationPolicy",
+  telemetry: TELEMETRY,
+  span: "PutWorkloadIdentityTemplateAttestationPolicy",
 }));
 
 export type RejectDelegationRequestError =
@@ -10456,22 +9569,25 @@ export type RejectDelegationRequestError =
  * Managing Permissions for Delegation Requests.
  */
 export const rejectDelegationRequest: API.OperationMethod<
-  RejectDelegationRequestRequest,
+  RejectDelegationRequestRequest & RegionInput,
   RejectDelegationRequestResponse,
   RejectDelegationRequestError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: RejectDelegationRequestRequest,
-  output: RejectDelegationRequestResponse,
+  input: __S(1840, __c115, 0) as any as S.Schema<RejectDelegationRequestRequest>,
+  output: __S(1841, __c115, 1) as any as S.Schema<RejectDelegationRequestResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "RejectDelegationRequest",
+  telemetry: TELEMETRY,
+  span: "RejectDelegationRequest",
 }));
 
 export type RemoveClientIDFromOpenIDConnectProviderError =
@@ -10489,22 +9605,25 @@ export type RemoveClientIDFromOpenIDConnectProviderError =
  * a client ID that does not exist.
  */
 export const removeClientIDFromOpenIDConnectProvider: API.OperationMethod<
-  RemoveClientIDFromOpenIDConnectProviderRequest,
+  RemoveClientIDFromOpenIDConnectProviderRequest & RegionInput,
   RemoveClientIDFromOpenIDConnectProviderResponse,
   RemoveClientIDFromOpenIDConnectProviderError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: RemoveClientIDFromOpenIDConnectProviderRequest,
-  output: RemoveClientIDFromOpenIDConnectProviderResponse,
+  input: __S(1856, __c116, 0) as any as S.Schema<RemoveClientIDFromOpenIDConnectProviderRequest>,
+  output: __S(1857, __c116, 1) as any as S.Schema<RemoveClientIDFromOpenIDConnectProviderResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "RemoveClientIDFromOpenIDConnectProvider",
+  telemetry: TELEMETRY,
+  span: "RemoveClientIDFromOpenIDConnectProvider",
 }));
 
 export type RemoveRoleFromInstanceProfileError =
@@ -10527,22 +9646,25 @@ export type RemoveRoleFromInstanceProfileError =
  * instance profiles in the *IAM User Guide*.
  */
 export const removeRoleFromInstanceProfile: API.OperationMethod<
-  RemoveRoleFromInstanceProfileRequest,
+  RemoveRoleFromInstanceProfileRequest & RegionInput,
   RemoveRoleFromInstanceProfileResponse,
   RemoveRoleFromInstanceProfileError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: RemoveRoleFromInstanceProfileRequest,
-  output: RemoveRoleFromInstanceProfileResponse,
+  input: __S(1872, __c117, 0) as any as S.Schema<RemoveRoleFromInstanceProfileRequest>,
+  output: __S(1873, __c117, 1) as any as S.Schema<RemoveRoleFromInstanceProfileResponse>,
   errors: [
     LimitExceededException,
     NoSuchEntityException,
     ServiceFailureException,
     UnmodifiableEntityException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "RemoveRoleFromInstanceProfile",
+  telemetry: TELEMETRY,
+  span: "RemoveRoleFromInstanceProfile",
 }));
 
 export type RemoveUserFromGroupError =
@@ -10554,17 +9676,20 @@ export type RemoveUserFromGroupError =
  * Removes the specified user from the specified group.
  */
 export const removeUserFromGroup: API.OperationMethod<
-  RemoveUserFromGroupRequest,
+  RemoveUserFromGroupRequest & RegionInput,
   RemoveUserFromGroupResponse,
   RemoveUserFromGroupError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: RemoveUserFromGroupRequest,
-  output: RemoveUserFromGroupResponse,
+  input: __S(1888, __c118, 0) as any as S.Schema<RemoveUserFromGroupRequest>,
+  output: __S(1889, __c118, 1) as any as S.Schema<RemoveUserFromGroupResponse>,
   errors: [LimitExceededException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "RemoveUserFromGroup",
+  telemetry: TELEMETRY,
+  span: "RemoveUserFromGroup",
 }));
 
 export type ResetServiceSpecificCredentialError = NoSuchEntityException | CommonErrors;
@@ -10575,17 +9700,20 @@ export type ResetServiceSpecificCredentialError = NoSuchEntityException | Common
  * user.
  */
 export const resetServiceSpecificCredential: API.OperationMethod<
-  ResetServiceSpecificCredentialRequest,
+  ResetServiceSpecificCredentialRequest & RegionInput,
   ResetServiceSpecificCredentialResponse,
   ResetServiceSpecificCredentialError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: ResetServiceSpecificCredentialRequest,
-  output: ResetServiceSpecificCredentialResponse,
+  input: __S(1904, __c119, 0) as any as S.Schema<ResetServiceSpecificCredentialRequest>,
+  output: __S(1905, __c119, 1) as any as S.Schema<ResetServiceSpecificCredentialResponse>,
   errors: [NoSuchEntityException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ResetServiceSpecificCredential",
+  telemetry: TELEMETRY,
+  span: "ResetServiceSpecificCredential",
 }));
 
 export type ResyncMFADeviceError =
@@ -10603,13 +9731,13 @@ export type ResyncMFADeviceError =
  * device in the *IAM User Guide*.
  */
 export const resyncMFADevice: API.OperationMethod<
-  ResyncMFADeviceRequest,
+  ResyncMFADeviceRequest & RegionInput,
   ResyncMFADeviceResponse,
   ResyncMFADeviceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: ResyncMFADeviceRequest,
-  output: ResyncMFADeviceResponse,
+  input: __S(1920, __c120, 0) as any as S.Schema<ResyncMFADeviceRequest>,
+  output: __S(1921, __c120, 1) as any as S.Schema<ResyncMFADeviceResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidAuthenticationCodeException,
@@ -10617,9 +9745,12 @@ export const resyncMFADevice: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ResyncMFADevice",
+  telemetry: TELEMETRY,
+  span: "ResyncMFADevice",
 }));
 
 export type SendDelegationTokenError =
@@ -10643,22 +9774,25 @@ export type SendDelegationTokenError =
  * Managing Permissions for Delegation Requests.
  */
 export const sendDelegationToken: API.OperationMethod<
-  SendDelegationTokenRequest,
+  SendDelegationTokenRequest & RegionInput,
   SendDelegationTokenResponse,
   SendDelegationTokenError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: SendDelegationTokenRequest,
-  output: SendDelegationTokenResponse,
+  input: __S(1936, __c121, 0) as any as S.Schema<SendDelegationTokenRequest>,
+  output: __S(1937, __c121, 1) as any as S.Schema<SendDelegationTokenResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "SendDelegationToken",
+  telemetry: TELEMETRY,
+  span: "SendDelegationToken",
 }));
 
 export type SetDefaultPolicyVersionError =
@@ -10678,22 +9812,25 @@ export type SetDefaultPolicyVersionError =
  * policies in the *IAM User Guide*.
  */
 export const setDefaultPolicyVersion: API.OperationMethod<
-  SetDefaultPolicyVersionRequest,
+  SetDefaultPolicyVersionRequest & RegionInput,
   SetDefaultPolicyVersionResponse,
   SetDefaultPolicyVersionError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: SetDefaultPolicyVersionRequest,
-  output: SetDefaultPolicyVersionResponse,
+  input: __S(1952, __c122, 0) as any as S.Schema<SetDefaultPolicyVersionRequest>,
+  output: __S(1953, __c122, 1) as any as S.Schema<SetDefaultPolicyVersionResponse>,
   errors: [
     InvalidInputException,
     LimitExceededException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "SetDefaultPolicyVersion",
+  telemetry: TELEMETRY,
+  span: "SetDefaultPolicyVersion",
 }));
 
 export type SetSecurityTokenServicePreferencesError = ServiceFailureException | CommonErrors;
@@ -10722,17 +9859,20 @@ export type SetSecurityTokenServicePreferencesError = ServiceFailureException | 
  * `GlobalEndpointTokenVersion` entry in the response of the GetAccountSummary operation.
  */
 export const setSecurityTokenServicePreferences: API.OperationMethod<
-  SetSecurityTokenServicePreferencesRequest,
+  SetSecurityTokenServicePreferencesRequest & RegionInput,
   SetSecurityTokenServicePreferencesResponse,
   SetSecurityTokenServicePreferencesError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: SetSecurityTokenServicePreferencesRequest,
-  output: SetSecurityTokenServicePreferencesResponse,
+  input: __S(1968, __c123, 0) as any as S.Schema<SetSecurityTokenServicePreferencesRequest>,
+  output: __S(1969, __c123, 1) as any as S.Schema<SetSecurityTokenServicePreferencesResponse>,
   errors: [ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "SetSecurityTokenServicePreferences",
+  telemetry: TELEMETRY,
+  span: "SetSecurityTokenServicePreferences",
 }));
 
 export type SimulateCustomPolicyError =
@@ -10770,15 +9910,16 @@ export type SimulateCustomPolicyError =
  * *IAM User Guide*.
  */
 export const simulateCustomPolicy: API.PaginatedOperationMethod<
-  SimulateCustomPolicyRequest,
+  SimulateCustomPolicyRequest & RegionInput,
   SimulatePolicyResponse,
   SimulateCustomPolicyError,
   Credentials | HttpClient.HttpClient,
   EvaluationResult
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: SimulateCustomPolicyRequest,
-  output: SimulatePolicyResponse,
+  input: __S(1986, __c124, 2) as any as S.Schema<SimulateCustomPolicyRequest>,
+  output: __S(2015, __c125, 15) as any as S.Schema<SimulatePolicyResponse>,
   errors: [InvalidInputException, PolicyEvaluationException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "SimulateCustomPolicy",
@@ -10788,6 +9929,8 @@ export const simulateCustomPolicy: API.PaginatedOperationMethod<
     items: "EvaluationResults",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "SimulateCustomPolicy",
 })) as any;
 
 export type SimulatePrincipalPolicyError =
@@ -10840,15 +9983,16 @@ export type SimulatePrincipalPolicyError =
  * *IAM User Guide*.
  */
 export const simulatePrincipalPolicy: API.PaginatedOperationMethod<
-  SimulatePrincipalPolicyRequest,
+  SimulatePrincipalPolicyRequest & RegionInput,
   SimulatePolicyResponse,
   SimulatePrincipalPolicyError,
   Credentials | HttpClient.HttpClient,
   EvaluationResult
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: SimulatePrincipalPolicyRequest,
-  output: SimulatePolicyResponse,
+  input: __S(2019, __c126, 3) as any as S.Schema<SimulatePrincipalPolicyRequest>,
+  output: __S(2015, __c125, 15) as any as S.Schema<SimulatePolicyResponse>,
   errors: [InvalidInputException, NoSuchEntityException, PolicyEvaluationException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "SimulatePrincipalPolicy",
@@ -10858,6 +10002,8 @@ export const simulatePrincipalPolicy: API.PaginatedOperationMethod<
     items: "EvaluationResults",
     pageSize: "MaxItems",
   } as const,
+  telemetry: TELEMETRY,
+  span: "SimulatePrincipalPolicy",
 })) as any;
 
 export type TagInstanceProfileError =
@@ -10895,13 +10041,13 @@ export type TagInstanceProfileError =
  * must interpret the value in your code.
  */
 export const tagInstanceProfile: API.OperationMethod<
-  TagInstanceProfileRequest,
+  TagInstanceProfileRequest & RegionInput,
   TagInstanceProfileResponse,
   TagInstanceProfileError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: TagInstanceProfileRequest,
-  output: TagInstanceProfileResponse,
+  input: __S(2032, __c127, 0) as any as S.Schema<TagInstanceProfileRequest>,
+  output: __S(2033, __c127, 1) as any as S.Schema<TagInstanceProfileResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
@@ -10909,9 +10055,12 @@ export const tagInstanceProfile: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "TagInstanceProfile",
+  telemetry: TELEMETRY,
+  span: "TagInstanceProfile",
 }));
 
 export type TagMFADeviceError =
@@ -10950,13 +10099,13 @@ export type TagMFADeviceError =
  * must interpret the value in your code.
  */
 export const tagMFADevice: API.OperationMethod<
-  TagMFADeviceRequest,
+  TagMFADeviceRequest & RegionInput,
   TagMFADeviceResponse,
   TagMFADeviceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: TagMFADeviceRequest,
-  output: TagMFADeviceResponse,
+  input: __S(2048, __c128, 0) as any as S.Schema<TagMFADeviceRequest>,
+  output: __S(2049, __c128, 1) as any as S.Schema<TagMFADeviceResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
@@ -10964,9 +10113,12 @@ export const tagMFADevice: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "TagMFADevice",
+  telemetry: TELEMETRY,
+  span: "TagMFADevice",
 }));
 
 export type TagOpenIDConnectProviderError =
@@ -11006,13 +10158,13 @@ export type TagOpenIDConnectProviderError =
  * must interpret the value in your code.
  */
 export const tagOpenIDConnectProvider: API.OperationMethod<
-  TagOpenIDConnectProviderRequest,
+  TagOpenIDConnectProviderRequest & RegionInput,
   TagOpenIDConnectProviderResponse,
   TagOpenIDConnectProviderError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: TagOpenIDConnectProviderRequest,
-  output: TagOpenIDConnectProviderResponse,
+  input: __S(2064, __c129, 0) as any as S.Schema<TagOpenIDConnectProviderRequest>,
+  output: __S(2065, __c129, 1) as any as S.Schema<TagOpenIDConnectProviderResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
@@ -11020,9 +10172,12 @@ export const tagOpenIDConnectProvider: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "TagOpenIDConnectProvider",
+  telemetry: TELEMETRY,
+  span: "TagOpenIDConnectProvider",
 }));
 
 export type TagPolicyError =
@@ -11060,13 +10215,13 @@ export type TagPolicyError =
  * must interpret the value in your code.
  */
 export const tagPolicy: API.OperationMethod<
-  TagPolicyRequest,
+  TagPolicyRequest & RegionInput,
   TagPolicyResponse,
   TagPolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: TagPolicyRequest,
-  output: TagPolicyResponse,
+  input: __S(2080, __c130, 0) as any as S.Schema<TagPolicyRequest>,
+  output: __S(2081, __c130, 1) as any as S.Schema<TagPolicyResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
@@ -11074,9 +10229,12 @@ export const tagPolicy: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "TagPolicy",
+  telemetry: TELEMETRY,
+  span: "TagPolicy",
 }));
 
 export type TagRoleError =
@@ -11122,13 +10280,13 @@ export type TagRoleError =
  * *IAM User Guide*.
  */
 export const tagRole: API.OperationMethod<
-  TagRoleRequest,
+  TagRoleRequest & RegionInput,
   TagRoleResponse,
   TagRoleError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: TagRoleRequest,
-  output: TagRoleResponse,
+  input: __S(2096, __c131, 0) as any as S.Schema<TagRoleRequest>,
+  output: __S(2097, __c131, 1) as any as S.Schema<TagRoleResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
@@ -11136,9 +10294,12 @@ export const tagRole: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "TagRole",
+  telemetry: TELEMETRY,
+  span: "TagRole",
 }));
 
 export type TagSAMLProviderError =
@@ -11178,13 +10339,13 @@ export type TagSAMLProviderError =
  * must interpret the value in your code.
  */
 export const tagSAMLProvider: API.OperationMethod<
-  TagSAMLProviderRequest,
+  TagSAMLProviderRequest & RegionInput,
   TagSAMLProviderResponse,
   TagSAMLProviderError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: TagSAMLProviderRequest,
-  output: TagSAMLProviderResponse,
+  input: __S(2112, __c132, 0) as any as S.Schema<TagSAMLProviderRequest>,
+  output: __S(2113, __c132, 1) as any as S.Schema<TagSAMLProviderResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
@@ -11192,9 +10353,12 @@ export const tagSAMLProvider: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "TagSAMLProvider",
+  telemetry: TELEMETRY,
+  span: "TagSAMLProvider",
 }));
 
 export type TagServerCertificateError =
@@ -11241,13 +10405,13 @@ export type TagServerCertificateError =
  * must interpret the value in your code.
  */
 export const tagServerCertificate: API.OperationMethod<
-  TagServerCertificateRequest,
+  TagServerCertificateRequest & RegionInput,
   TagServerCertificateResponse,
   TagServerCertificateError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: TagServerCertificateRequest,
-  output: TagServerCertificateResponse,
+  input: __S(2128, __c133, 0) as any as S.Schema<TagServerCertificateRequest>,
+  output: __S(2129, __c133, 1) as any as S.Schema<TagServerCertificateResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
@@ -11255,9 +10419,12 @@ export const tagServerCertificate: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "TagServerCertificate",
+  telemetry: TELEMETRY,
+  span: "TagServerCertificate",
 }));
 
 export type TagUserError =
@@ -11302,13 +10469,13 @@ export type TagUserError =
  * *IAM User Guide*.
  */
 export const tagUser: API.OperationMethod<
-  TagUserRequest,
+  TagUserRequest & RegionInput,
   TagUserResponse,
   TagUserError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: TagUserRequest,
-  output: TagUserResponse,
+  input: __S(2144, __c134, 0) as any as S.Schema<TagUserRequest>,
+  output: __S(2145, __c134, 1) as any as S.Schema<TagUserResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
@@ -11316,9 +10483,88 @@ export const tagUser: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "TagUser",
+  telemetry: TELEMETRY,
+  span: "TagUser",
+}));
+
+export type TagWorkloadIdentityProviderError =
+  | ConcurrentModificationException
+  | InvalidInputException
+  | LimitExceededException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Adds tags to the specified workload identity provider. A supplied key replaces the
+ * value of an existing tag with that key, and tags with other keys are unchanged. Tag keys
+ * are case sensitive. A request that would leave the provider with two tag keys that
+ * differ only in case is rejected with `InvalidInputException`, whether both
+ * keys are in the request or one is already attached. For more information about tagging, see Tagging IAM resources in the
+ * *IAM User Guide*.
+ */
+export const tagWorkloadIdentityProvider: API.OperationMethod<
+  TagWorkloadIdentityProviderRequest & RegionInput,
+  TagWorkloadIdentityProviderResponse,
+  TagWorkloadIdentityProviderError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(2160, __c135, 0) as any as S.Schema<TagWorkloadIdentityProviderRequest>,
+  output: __S(2161, __c135, 1) as any as S.Schema<TagWorkloadIdentityProviderResponse>,
+  errors: [
+    ConcurrentModificationException,
+    InvalidInputException,
+    LimitExceededException,
+    NoSuchEntityException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "TagWorkloadIdentityProvider",
+  telemetry: TELEMETRY,
+  span: "TagWorkloadIdentityProvider",
+}));
+
+export type TagWorkloadIdentityTemplateError =
+  | ConcurrentModificationException
+  | InvalidInputException
+  | LimitExceededException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Adds tags to the specified workload identity template. A supplied key replaces the
+ * value of an existing tag with that key, and tags with other keys are unchanged. Tag keys
+ * are case sensitive. A request that would leave the template with two tag keys that
+ * differ only in case is rejected with `InvalidInputException`, whether both
+ * keys are in the request or one is already attached. For more information about tagging, see Tagging IAM resources in the
+ * *IAM User Guide*.
+ */
+export const tagWorkloadIdentityTemplate: API.OperationMethod<
+  TagWorkloadIdentityTemplateRequest & RegionInput,
+  TagWorkloadIdentityTemplateResponse,
+  TagWorkloadIdentityTemplateError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(2176, __c136, 0) as any as S.Schema<TagWorkloadIdentityTemplateRequest>,
+  output: __S(2177, __c136, 1) as any as S.Schema<TagWorkloadIdentityTemplateResponse>,
+  errors: [
+    ConcurrentModificationException,
+    InvalidInputException,
+    LimitExceededException,
+    NoSuchEntityException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "TagWorkloadIdentityTemplate",
+  telemetry: TELEMETRY,
+  span: "TagWorkloadIdentityTemplate",
 }));
 
 export type UntagInstanceProfileError =
@@ -11332,22 +10578,25 @@ export type UntagInstanceProfileError =
  * *IAM User Guide*.
  */
 export const untagInstanceProfile: API.OperationMethod<
-  UntagInstanceProfileRequest,
+  UntagInstanceProfileRequest & RegionInput,
   UntagInstanceProfileResponse,
   UntagInstanceProfileError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UntagInstanceProfileRequest,
-  output: UntagInstanceProfileResponse,
+  input: __S(2192, __c137, 0) as any as S.Schema<UntagInstanceProfileRequest>,
+  output: __S(2193, __c137, 1) as any as S.Schema<UntagInstanceProfileResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UntagInstanceProfile",
+  telemetry: TELEMETRY,
+  span: "UntagInstanceProfile",
 }));
 
 export type UntagMFADeviceError =
@@ -11362,22 +10611,25 @@ export type UntagMFADeviceError =
  * *IAM User Guide*.
  */
 export const untagMFADevice: API.OperationMethod<
-  UntagMFADeviceRequest,
+  UntagMFADeviceRequest & RegionInput,
   UntagMFADeviceResponse,
   UntagMFADeviceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UntagMFADeviceRequest,
-  output: UntagMFADeviceResponse,
+  input: __S(2224, __c139, 0) as any as S.Schema<UntagMFADeviceRequest>,
+  output: __S(2225, __c139, 1) as any as S.Schema<UntagMFADeviceResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UntagMFADevice",
+  telemetry: TELEMETRY,
+  span: "UntagMFADevice",
 }));
 
 export type UntagOpenIDConnectProviderError =
@@ -11393,22 +10645,25 @@ export type UntagOpenIDConnectProviderError =
  * *IAM User Guide*.
  */
 export const untagOpenIDConnectProvider: API.OperationMethod<
-  UntagOpenIDConnectProviderRequest,
+  UntagOpenIDConnectProviderRequest & RegionInput,
   UntagOpenIDConnectProviderResponse,
   UntagOpenIDConnectProviderError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UntagOpenIDConnectProviderRequest,
-  output: UntagOpenIDConnectProviderResponse,
+  input: __S(2240, __c140, 0) as any as S.Schema<UntagOpenIDConnectProviderRequest>,
+  output: __S(2241, __c140, 1) as any as S.Schema<UntagOpenIDConnectProviderResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UntagOpenIDConnectProvider",
+  telemetry: TELEMETRY,
+  span: "UntagOpenIDConnectProvider",
 }));
 
 export type UntagPolicyError =
@@ -11422,22 +10677,25 @@ export type UntagPolicyError =
  * *IAM User Guide*.
  */
 export const untagPolicy: API.OperationMethod<
-  UntagPolicyRequest,
+  UntagPolicyRequest & RegionInput,
   UntagPolicyResponse,
   UntagPolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UntagPolicyRequest,
-  output: UntagPolicyResponse,
+  input: __S(2256, __c141, 0) as any as S.Schema<UntagPolicyRequest>,
+  output: __S(2257, __c141, 1) as any as S.Schema<UntagPolicyResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UntagPolicy",
+  telemetry: TELEMETRY,
+  span: "UntagPolicy",
 }));
 
 export type UntagRoleError =
@@ -11450,17 +10708,20 @@ export type UntagRoleError =
  * *IAM User Guide*.
  */
 export const untagRole: API.OperationMethod<
-  UntagRoleRequest,
+  UntagRoleRequest & RegionInput,
   UntagRoleResponse,
   UntagRoleError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UntagRoleRequest,
-  output: UntagRoleResponse,
+  input: __S(2272, __c142, 0) as any as S.Schema<UntagRoleRequest>,
+  output: __S(2273, __c142, 1) as any as S.Schema<UntagRoleResponse>,
   errors: [ConcurrentModificationException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UntagRole",
+  telemetry: TELEMETRY,
+  span: "UntagRole",
 }));
 
 export type UntagSAMLProviderError =
@@ -11476,22 +10737,25 @@ export type UntagSAMLProviderError =
  * *IAM User Guide*.
  */
 export const untagSAMLProvider: API.OperationMethod<
-  UntagSAMLProviderRequest,
+  UntagSAMLProviderRequest & RegionInput,
   UntagSAMLProviderResponse,
   UntagSAMLProviderError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UntagSAMLProviderRequest,
-  output: UntagSAMLProviderResponse,
+  input: __S(2288, __c143, 0) as any as S.Schema<UntagSAMLProviderRequest>,
+  output: __S(2289, __c143, 1) as any as S.Schema<UntagSAMLProviderResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UntagSAMLProvider",
+  telemetry: TELEMETRY,
+  span: "UntagSAMLProvider",
 }));
 
 export type UntagServerCertificateError =
@@ -11512,22 +10776,25 @@ export type UntagServerCertificateError =
  * certificates in the *IAM User Guide*.
  */
 export const untagServerCertificate: API.OperationMethod<
-  UntagServerCertificateRequest,
+  UntagServerCertificateRequest & RegionInput,
   UntagServerCertificateResponse,
   UntagServerCertificateError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UntagServerCertificateRequest,
-  output: UntagServerCertificateResponse,
+  input: __S(2304, __c144, 0) as any as S.Schema<UntagServerCertificateRequest>,
+  output: __S(2305, __c144, 1) as any as S.Schema<UntagServerCertificateResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UntagServerCertificate",
+  telemetry: TELEMETRY,
+  span: "UntagServerCertificate",
 }));
 
 export type UntagUserError =
@@ -11540,17 +10807,88 @@ export type UntagUserError =
  * *IAM User Guide*.
  */
 export const untagUser: API.OperationMethod<
-  UntagUserRequest,
+  UntagUserRequest & RegionInput,
   UntagUserResponse,
   UntagUserError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UntagUserRequest,
-  output: UntagUserResponse,
+  input: __S(2320, __c145, 0) as any as S.Schema<UntagUserRequest>,
+  output: __S(2321, __c145, 1) as any as S.Schema<UntagUserResponse>,
   errors: [ConcurrentModificationException, NoSuchEntityException, ServiceFailureException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UntagUser",
+  telemetry: TELEMETRY,
+  span: "UntagUser",
+}));
+
+export type UntagWorkloadIdentityProviderError =
+  | ConcurrentModificationException
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Removes the specified tag keys from the workload identity provider. In a valid
+ * request, IAM ignores keys that are not attached to the resource.
+ * For more information about tagging, see Tagging IAM resources in the
+ * *IAM User Guide*.
+ */
+export const untagWorkloadIdentityProvider: API.OperationMethod<
+  UntagWorkloadIdentityProviderRequest & RegionInput,
+  UntagWorkloadIdentityProviderResponse,
+  UntagWorkloadIdentityProviderError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(2336, __c146, 0) as any as S.Schema<UntagWorkloadIdentityProviderRequest>,
+  output: __S(2337, __c146, 1) as any as S.Schema<UntagWorkloadIdentityProviderResponse>,
+  errors: [
+    ConcurrentModificationException,
+    InvalidInputException,
+    NoSuchEntityException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "UntagWorkloadIdentityProvider",
+  telemetry: TELEMETRY,
+  span: "UntagWorkloadIdentityProvider",
+}));
+
+export type UntagWorkloadIdentityTemplateError =
+  | ConcurrentModificationException
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Removes the specified tag keys from the workload identity template. In a valid
+ * request, IAM ignores keys that are not attached to the resource.
+ * For more information about tagging, see Tagging IAM resources in the
+ * *IAM User Guide*.
+ */
+export const untagWorkloadIdentityTemplate: API.OperationMethod<
+  UntagWorkloadIdentityTemplateRequest & RegionInput,
+  UntagWorkloadIdentityTemplateResponse,
+  UntagWorkloadIdentityTemplateError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(2352, __c147, 0) as any as S.Schema<UntagWorkloadIdentityTemplateRequest>,
+  output: __S(2353, __c147, 1) as any as S.Schema<UntagWorkloadIdentityTemplateResponse>,
+  errors: [
+    ConcurrentModificationException,
+    InvalidInputException,
+    NoSuchEntityException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "UntagWorkloadIdentityTemplate",
+  telemetry: TELEMETRY,
+  span: "UntagWorkloadIdentityTemplate",
 }));
 
 export type UpdateAccessKeyError =
@@ -11575,22 +10913,25 @@ export type UpdateAccessKeyError =
  * in the *IAM User Guide*.
  */
 export const updateAccessKey: API.OperationMethod<
-  UpdateAccessKeyRequest,
+  UpdateAccessKeyRequest & RegionInput,
   UpdateAccessKeyResponse,
   UpdateAccessKeyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateAccessKeyRequest,
-  output: UpdateAccessKeyResponse,
+  input: __S(2368, __c148, 0) as any as S.Schema<UpdateAccessKeyRequest>,
+  output: __S(2369, __c148, 1) as any as S.Schema<UpdateAccessKeyResponse>,
   errors: [
     InvalidInputException,
     LimitExceededException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateAccessKey",
+  telemetry: TELEMETRY,
+  span: "UpdateAccessKey",
 }));
 
 export type UpdateAccountPasswordPolicyError =
@@ -11613,22 +10954,25 @@ export type UpdateAccountPasswordPolicyError =
  * policy in the *IAM User Guide*.
  */
 export const updateAccountPasswordPolicy: API.OperationMethod<
-  UpdateAccountPasswordPolicyRequest,
+  UpdateAccountPasswordPolicyRequest & RegionInput,
   UpdateAccountPasswordPolicyResponse,
   UpdateAccountPasswordPolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateAccountPasswordPolicyRequest,
-  output: UpdateAccountPasswordPolicyResponse,
+  input: __S(2384, __c149, 0) as any as S.Schema<UpdateAccountPasswordPolicyRequest>,
+  output: __S(2385, __c149, 1) as any as S.Schema<UpdateAccountPasswordPolicyResponse>,
   errors: [
     LimitExceededException,
     MalformedPolicyDocumentException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateAccountPasswordPolicy",
+  telemetry: TELEMETRY,
+  span: "UpdateAccountPasswordPolicy",
 }));
 
 export type UpdateAssumeRolePolicyError =
@@ -11645,13 +10989,13 @@ export type UpdateAssumeRolePolicyError =
  * delegate permissions and federate identities.
  */
 export const updateAssumeRolePolicy: API.OperationMethod<
-  UpdateAssumeRolePolicyRequest,
+  UpdateAssumeRolePolicyRequest & RegionInput,
   UpdateAssumeRolePolicyResponse,
   UpdateAssumeRolePolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateAssumeRolePolicyRequest,
-  output: UpdateAssumeRolePolicyResponse,
+  input: __S(2400, __c150, 0) as any as S.Schema<UpdateAssumeRolePolicyRequest>,
+  output: __S(2401, __c150, 1) as any as S.Schema<UpdateAssumeRolePolicyResponse>,
   errors: [
     LimitExceededException,
     MalformedPolicyDocumentException,
@@ -11659,9 +11003,12 @@ export const updateAssumeRolePolicy: API.OperationMethod<
     ServiceFailureException,
     UnmodifiableEntityException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateAssumeRolePolicy",
+  telemetry: TELEMETRY,
+  span: "UpdateAssumeRolePolicy",
 }));
 
 export type UpdateDelegationRequestError =
@@ -11680,22 +11027,25 @@ export type UpdateDelegationRequestError =
  * Managing Permissions for Delegation Requests.
  */
 export const updateDelegationRequest: API.OperationMethod<
-  UpdateDelegationRequestRequest,
+  UpdateDelegationRequestRequest & RegionInput,
   UpdateDelegationRequestResponse,
   UpdateDelegationRequestError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateDelegationRequestRequest,
-  output: UpdateDelegationRequestResponse,
+  input: __S(2416, __c151, 0) as any as S.Schema<UpdateDelegationRequestRequest>,
+  output: __S(2417, __c151, 1) as any as S.Schema<UpdateDelegationRequestResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateDelegationRequest",
+  telemetry: TELEMETRY,
+  span: "UpdateDelegationRequest",
 }));
 
 export type UpdateGroupError =
@@ -11719,33 +11069,38 @@ export type UpdateGroupError =
  * update fails. For more information about permissions, see Access management.
  */
 export const updateGroup: API.OperationMethod<
-  UpdateGroupRequest,
+  UpdateGroupRequest & RegionInput,
   UpdateGroupResponse,
   UpdateGroupError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateGroupRequest,
-  output: UpdateGroupResponse,
+  input: __S(2432, __c152, 0) as any as S.Schema<UpdateGroupRequest>,
+  output: __S(2433, __c152, 1) as any as S.Schema<UpdateGroupResponse>,
   errors: [
     EntityAlreadyExistsException,
     LimitExceededException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateGroup",
+  telemetry: TELEMETRY,
+  span: "UpdateGroup",
 }));
 
 export type UpdateLoginProfileError =
   | EntityTemporarilyUnmodifiableException
+  | InvalidInputException
   | LimitExceededException
   | NoSuchEntityException
   | PasswordPolicyViolationException
   | ServiceFailureException
   | CommonErrors;
 /**
- * Changes the password for the specified IAM user. You can use the CLI, the Amazon Web Services
+ * Changes the password or the maximum sign-in session duration for the specified
+ * IAM user. You can use the CLI, the Amazon Web Services
  * API, or the **Users** page in the IAM console to change
  * the password for any IAM user. Use ChangePassword to
  * change your own password in the **My Security Credentials**
@@ -11755,23 +11110,82 @@ export type UpdateLoginProfileError =
  * *IAM User Guide*.
  */
 export const updateLoginProfile: API.OperationMethod<
-  UpdateLoginProfileRequest,
+  UpdateLoginProfileRequest & RegionInput,
   UpdateLoginProfileResponse,
   UpdateLoginProfileError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateLoginProfileRequest,
-  output: UpdateLoginProfileResponse,
+  input: __S(2448, __c153, 0) as any as S.Schema<UpdateLoginProfileRequest>,
+  output: __S(2449, __c153, 1) as any as S.Schema<UpdateLoginProfileResponse>,
   errors: [
     EntityTemporarilyUnmodifiableException,
+    InvalidInputException,
     LimitExceededException,
     NoSuchEntityException,
     PasswordPolicyViolationException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateLoginProfile",
+  telemetry: TELEMETRY,
+  span: "UpdateLoginProfile",
+}));
+
+export type UpdateOpenIDConnectProviderError =
+  | ConcurrentModificationException
+  | InvalidInputException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Updates the configuration of an existing IAM OpenID Connect (OIDC) identity provider
+ * resource object. Use this operation to set, change, or remove the trusted identity
+ * propagation context provider, and to associate or disassociate an IAM Identity Center
+ * instance with the provider.
+ *
+ * This operation does not update the OIDC provider's server certificate thumbprints.
+ * Thumbprints are managed only by the UpdateOpenIDConnectProviderThumbprint operation. To change a provider's
+ * thumbprints, call that operation instead.
+ *
+ * To remove a configuration rather than replace it, use the
+ * `RemoveContextProvider` and `RemoveIdentityCenterInstance`
+ * parameters. For each configuration, provide either the new value or the corresponding
+ * `Remove` flag in a single request, but not both. For example, specifying
+ * both `ContextProvider` and `RemoveContextProvider` in the same
+ * request is not allowed.
+ *
+ * A single request can change either the context provider or the IAM Identity Center
+ * association, but not both. To change both, make separate
+ * `UpdateOpenIDConnectProvider` requests. To remove the context provider,
+ * first remove the IAM Identity Center association in a separate request.
+ *
+ * To control who can configure trusted identity propagation on an OIDC provider, use the
+ * iam:EnableIdentityPropagation, iam:EnableIdentityCenterAssociation, iam:ResourceIdentityProviderIssuers, iam:RequestIdentityCenterInstanceArn, and iam:ResourceIdentityCenterInstanceArn condition keys in IAM
+ * policies. The `Request` keys contain the values in the request. The
+ * `Resource` keys contain the values stored on the provider.
+ */
+export const updateOpenIDConnectProvider: API.OperationMethod<
+  UpdateOpenIDConnectProviderRequest & RegionInput,
+  UpdateOpenIDConnectProviderResponse,
+  UpdateOpenIDConnectProviderError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(2464, __c154, 0) as any as S.Schema<UpdateOpenIDConnectProviderRequest>,
+  output: __S(2465, __c154, 1) as any as S.Schema<UpdateOpenIDConnectProviderResponse>,
+  errors: [
+    ConcurrentModificationException,
+    InvalidInputException,
+    NoSuchEntityException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "UpdateOpenIDConnectProvider",
+  telemetry: TELEMETRY,
+  span: "UpdateOpenIDConnectProvider",
 }));
 
 export type UpdateOpenIDConnectProviderThumbprintError =
@@ -11805,44 +11219,58 @@ export type UpdateOpenIDConnectProviderThumbprintError =
  * privileged users.
  */
 export const updateOpenIDConnectProviderThumbprint: API.OperationMethod<
-  UpdateOpenIDConnectProviderThumbprintRequest,
+  UpdateOpenIDConnectProviderThumbprintRequest & RegionInput,
   UpdateOpenIDConnectProviderThumbprintResponse,
   UpdateOpenIDConnectProviderThumbprintError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateOpenIDConnectProviderThumbprintRequest,
-  output: UpdateOpenIDConnectProviderThumbprintResponse,
+  input: __S(2480, __c155, 0) as any as S.Schema<UpdateOpenIDConnectProviderThumbprintRequest>,
+  output: __S(2481, __c155, 1) as any as S.Schema<UpdateOpenIDConnectProviderThumbprintResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateOpenIDConnectProviderThumbprint",
+  telemetry: TELEMETRY,
+  span: "UpdateOpenIDConnectProviderThumbprint",
 }));
 
 export type UpdateRoleError =
+  | InvalidInputException
   | NoSuchEntityException
   | ServiceFailureException
   | UnmodifiableEntityException
   | CommonErrors;
 /**
- * Updates the description or maximum session duration setting of a role.
+ * Updates the description, maximum session duration, or maximum sign-in session duration
+ * of a role. You cannot change the maximum sign-in session duration of a service-linked
+ * role.
  */
 export const updateRole: API.OperationMethod<
-  UpdateRoleRequest,
+  UpdateRoleRequest & RegionInput,
   UpdateRoleResponse,
   UpdateRoleError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateRoleRequest,
-  output: UpdateRoleResponse,
-  errors: [NoSuchEntityException, ServiceFailureException, UnmodifiableEntityException],
+  input: __S(2496, __c156, 0) as any as S.Schema<UpdateRoleRequest>,
+  output: __S(2497, __c156, 1) as any as S.Schema<UpdateRoleResponse>,
+  errors: [
+    InvalidInputException,
+    NoSuchEntityException,
+    ServiceFailureException,
+    UnmodifiableEntityException,
+  ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateRole",
+  telemetry: TELEMETRY,
+  span: "UpdateRole",
 }));
 
 export type UpdateRoleDescriptionError =
@@ -11857,17 +11285,20 @@ export type UpdateRoleDescriptionError =
  * the `Description` parameter in the `UpdateRole` operation.
  */
 export const updateRoleDescription: API.OperationMethod<
-  UpdateRoleDescriptionRequest,
+  UpdateRoleDescriptionRequest & RegionInput,
   UpdateRoleDescriptionResponse,
   UpdateRoleDescriptionError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateRoleDescriptionRequest,
-  output: UpdateRoleDescriptionResponse,
+  input: __S(2512, __c157, 0) as any as S.Schema<UpdateRoleDescriptionRequest>,
+  output: __S(2513, __c157, 1) as any as S.Schema<UpdateRoleDescriptionResponse>,
   errors: [NoSuchEntityException, ServiceFailureException, UnmodifiableEntityException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateRoleDescription",
+  telemetry: TELEMETRY,
+  span: "UpdateRoleDescription",
 }));
 
 export type UpdateSAMLProviderError =
@@ -11881,15 +11312,33 @@ export type UpdateSAMLProviderError =
  * Updates the metadata document, SAML encryption settings, and private keys for an
  * existing SAML provider. To rotate private keys, add your new private key and then remove
  * the old key in a separate request.
+ *
+ * You can also use this operation to set, change, or remove the trusted identity
+ * propagation context provider, and to associate or disassociate an IAM Identity Center
+ * instance with the provider. To remove a configuration rather than replace it, use the
+ * `RemoveContextProvider` and `RemoveIdentityCenterInstance`
+ * parameters. For each configuration, provide either the new value or the corresponding
+ * `Remove` flag in a single request, but not both.
+ *
+ * A single request can change either the context provider or the provider metadata, but
+ * not both. Provider metadata includes the SAML metadata document, assertion encryption
+ * mode, private keys, and IAM Identity Center association. To change both, make separate
+ * `UpdateSAMLProvider` requests. To remove the context provider, first
+ * remove the IAM Identity Center association in a separate request.
+ *
+ * To control who can configure trusted identity propagation on a SAML provider, use the
+ * iam:EnableIdentityPropagation, iam:EnableIdentityCenterAssociation, iam:RequestIdentityProviderIssuers, iam:ResourceIdentityProviderIssuers, iam:RequestIdentityCenterInstanceArn, and iam:ResourceIdentityCenterInstanceArn condition keys in IAM
+ * policies. The `Request` keys contain the values in the request. The
+ * `Resource` keys contain the values stored on the provider.
  */
 export const updateSAMLProvider: API.OperationMethod<
-  UpdateSAMLProviderRequest,
+  UpdateSAMLProviderRequest & RegionInput,
   UpdateSAMLProviderResponse,
   UpdateSAMLProviderError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateSAMLProviderRequest,
-  output: UpdateSAMLProviderResponse,
+  input: __S(2528, __c158, 0) as any as S.Schema<UpdateSAMLProviderRequest>,
+  output: __S(2529, __c158, 1) as any as S.Schema<UpdateSAMLProviderResponse>,
   errors: [
     ConcurrentModificationException,
     InvalidInputException,
@@ -11897,9 +11346,12 @@ export const updateSAMLProvider: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateSAMLProvider",
+  telemetry: TELEMETRY,
+  span: "UpdateSAMLProvider",
 }));
 
 export type UpdateServerCertificateError =
@@ -11930,22 +11382,25 @@ export type UpdateServerCertificateError =
  * about permissions, see Access management in the *IAM User Guide*.
  */
 export const updateServerCertificate: API.OperationMethod<
-  UpdateServerCertificateRequest,
+  UpdateServerCertificateRequest & RegionInput,
   UpdateServerCertificateResponse,
   UpdateServerCertificateError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateServerCertificateRequest,
-  output: UpdateServerCertificateResponse,
+  input: __S(2544, __c159, 0) as any as S.Schema<UpdateServerCertificateRequest>,
+  output: __S(2545, __c159, 1) as any as S.Schema<UpdateServerCertificateResponse>,
   errors: [
     EntityAlreadyExistsException,
     LimitExceededException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateServerCertificate",
+  telemetry: TELEMETRY,
+  span: "UpdateServerCertificate",
 }));
 
 export type UpdateServiceSpecificCredentialError = NoSuchEntityException | CommonErrors;
@@ -11956,17 +11411,20 @@ export type UpdateServiceSpecificCredentialError = NoSuchEntityException | Commo
  * service-specific credential as part of a credential rotation work flow.
  */
 export const updateServiceSpecificCredential: API.OperationMethod<
-  UpdateServiceSpecificCredentialRequest,
+  UpdateServiceSpecificCredentialRequest & RegionInput,
   UpdateServiceSpecificCredentialResponse,
   UpdateServiceSpecificCredentialError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateServiceSpecificCredentialRequest,
-  output: UpdateServiceSpecificCredentialResponse,
+  input: __S(2560, __c160, 0) as any as S.Schema<UpdateServiceSpecificCredentialRequest>,
+  output: __S(2561, __c160, 1) as any as S.Schema<UpdateServiceSpecificCredentialResponse>,
   errors: [NoSuchEntityException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateServiceSpecificCredential",
+  telemetry: TELEMETRY,
+  span: "UpdateServiceSpecificCredential",
 }));
 
 export type UpdateSigningCertificateError =
@@ -11987,22 +11445,25 @@ export type UpdateSigningCertificateError =
  * users.
  */
 export const updateSigningCertificate: API.OperationMethod<
-  UpdateSigningCertificateRequest,
+  UpdateSigningCertificateRequest & RegionInput,
   UpdateSigningCertificateResponse,
   UpdateSigningCertificateError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateSigningCertificateRequest,
-  output: UpdateSigningCertificateResponse,
+  input: __S(2576, __c161, 0) as any as S.Schema<UpdateSigningCertificateRequest>,
+  output: __S(2577, __c161, 1) as any as S.Schema<UpdateSigningCertificateResponse>,
   errors: [
     InvalidInputException,
     LimitExceededException,
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateSigningCertificate",
+  telemetry: TELEMETRY,
+  span: "UpdateSigningCertificate",
 }));
 
 export type UpdateSSHPublicKeyError = InvalidInputException | NoSuchEntityException | CommonErrors;
@@ -12017,17 +11478,20 @@ export type UpdateSSHPublicKeyError = InvalidInputException | NoSuchEntityExcept
  * SSH connections in the *CodeCommit User Guide*.
  */
 export const updateSSHPublicKey: API.OperationMethod<
-  UpdateSSHPublicKeyRequest,
+  UpdateSSHPublicKeyRequest & RegionInput,
   UpdateSSHPublicKeyResponse,
   UpdateSSHPublicKeyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateSSHPublicKeyRequest,
-  output: UpdateSSHPublicKeyResponse,
+  input: __S(2592, __c162, 0) as any as S.Schema<UpdateSSHPublicKeyRequest>,
+  output: __S(2593, __c162, 1) as any as S.Schema<UpdateSSHPublicKeyResponse>,
   errors: [InvalidInputException, NoSuchEntityException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateSSHPublicKey",
+  telemetry: TELEMETRY,
+  span: "UpdateSSHPublicKey",
 }));
 
 export type UpdateUserError =
@@ -12052,13 +11516,13 @@ export type UpdateUserError =
  * permission on all (*). For more information about permissions, see Permissions and policies.
  */
 export const updateUser: API.OperationMethod<
-  UpdateUserRequest,
+  UpdateUserRequest & RegionInput,
   UpdateUserResponse,
   UpdateUserError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateUserRequest,
-  output: UpdateUserResponse,
+  input: __S(2608, __c163, 0) as any as S.Schema<UpdateUserRequest>,
+  output: __S(2609, __c163, 1) as any as S.Schema<UpdateUserResponse>,
   errors: [
     ConcurrentModificationException,
     EntityAlreadyExistsException,
@@ -12067,9 +11531,95 @@ export const updateUser: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateUser",
+  telemetry: TELEMETRY,
+  span: "UpdateUser",
+}));
+
+export type UpdateWorkloadIdentityProviderOutboundSignerError =
+  | ConcurrentModificationException
+  | InvalidInputException
+  | LimitExceededException
+  | NoSuchEntityException
+  | ServiceFailureException
+  | CommonErrors;
+/**
+ * Rotates the X.509 outbound signer in a slot to a different Amazon Web Services Private CA
+ * certificate authority with the same key algorithm. You can also use it to cancel or
+ * re-time a rotation that is already in progress.
+ *
+ * For an organization-scoped provider, only the organization's management account or a
+ * delegated administrator can call this operation.
+ *
+ * The certificate authority you specify determines what happens:
+ *
+ * - **A new authority** - IAM adds a new
+ * entry that starts signing after `SigningDelayInHours`. The current
+ * signer keeps signing until that moment and then stops, so there is no gap and no
+ * overlap in signing. The current signer stays `VALIDATING` for 12
+ * hours after it stops, then becomes `INACTIVE`.
+ *
+ * - **The authority that is currently signing**
+ * - If a rotation is pending, IAM cancels it and signing continues
+ * without interruption. If no rotation is pending, the request makes no
+ * change.
+ *
+ * - **The authority that is being rotated in**
+ * - This changes the rotation's timing. Its start time moves to now plus
+ * `SigningDelayInHours`, and the current signer stops at that same
+ * moment. IAM adds no entry. You can shorten the delay, and IAM does not
+ * check that the delay leaves verifiers enough time to obtain the new trust
+ * material.
+ *
+ * - An authority whose entry in the slot has stopped
+ * signing - An entry that is disabled,
+ * `VALIDATING` or `INACTIVE` attaches again as the incoming
+ * signer, following the rotation process above.
+ *
+ * A slot holds at most five entries. When a rotation would exceed that, IAM first
+ * deletes the oldest `INACTIVE` entries in the slot, calling DeleteWorkloadIdentityProviderOutboundSigner on your behalf. Those
+ * deletions are permanent even if the rotation then fails. If there are not enough
+ * `INACTIVE` entries, the request fails with
+ * `LimitExceededException`.
+ *
+ * This operation only rotates within a slot. The certificate authority must therefore
+ * use the same key algorithm as the slot's signer, and it must meet the certificate
+ * authority requirements listed under CreateWorkloadIdentityProviderOutboundSigner. To start using a different
+ * key algorithm, use `CreateWorkloadIdentityProviderOutboundSigner` to fill
+ * that slot.
+ */
+export const updateWorkloadIdentityProviderOutboundSigner: API.OperationMethod<
+  UpdateWorkloadIdentityProviderOutboundSignerRequest & RegionInput,
+  UpdateWorkloadIdentityProviderOutboundSignerResponse,
+  UpdateWorkloadIdentityProviderOutboundSignerError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(
+    2624,
+    __c164,
+    0,
+  ) as any as S.Schema<UpdateWorkloadIdentityProviderOutboundSignerRequest>,
+  output: __S(
+    2625,
+    __c164,
+    1,
+  ) as any as S.Schema<UpdateWorkloadIdentityProviderOutboundSignerResponse>,
+  errors: [
+    ConcurrentModificationException,
+    InvalidInputException,
+    LimitExceededException,
+    NoSuchEntityException,
+    ServiceFailureException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "UpdateWorkloadIdentityProviderOutboundSigner",
+  telemetry: TELEMETRY,
+  span: "UpdateWorkloadIdentityProviderOutboundSigner",
 }));
 
 export type UploadServerCertificateError =
@@ -12110,13 +11660,13 @@ export type UploadServerCertificateError =
  * requests in the *IAM User Guide*.
  */
 export const uploadServerCertificate: API.OperationMethod<
-  UploadServerCertificateRequest,
+  UploadServerCertificateRequest & RegionInput,
   UploadServerCertificateResponse,
   UploadServerCertificateError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UploadServerCertificateRequest,
-  output: UploadServerCertificateResponse,
+  input: __S(2640, __c165, 0) as any as S.Schema<UploadServerCertificateRequest>,
+  output: __S(2641, __c165, 1) as any as S.Schema<UploadServerCertificateResponse>,
   errors: [
     ConcurrentModificationException,
     EntityAlreadyExistsException,
@@ -12126,9 +11676,12 @@ export const uploadServerCertificate: API.OperationMethod<
     MalformedCertificateException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UploadServerCertificate",
+  telemetry: TELEMETRY,
+  span: "UploadServerCertificate",
 }));
 
 export type UploadSigningCertificateError =
@@ -12165,13 +11718,13 @@ export type UploadSigningCertificateError =
  * requests in the *IAM User Guide*.
  */
 export const uploadSigningCertificate: API.OperationMethod<
-  UploadSigningCertificateRequest,
+  UploadSigningCertificateRequest & RegionInput,
   UploadSigningCertificateResponse,
   UploadSigningCertificateError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UploadSigningCertificateRequest,
-  output: UploadSigningCertificateResponse,
+  input: __S(2656, __c166, 0) as any as S.Schema<UploadSigningCertificateRequest>,
+  output: __S(2657, __c166, 1) as any as S.Schema<UploadSigningCertificateResponse>,
   errors: [
     ConcurrentModificationException,
     DuplicateCertificateException,
@@ -12182,9 +11735,12 @@ export const uploadSigningCertificate: API.OperationMethod<
     NoSuchEntityException,
     ServiceFailureException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UploadSigningCertificate",
+  telemetry: TELEMETRY,
+  span: "UploadSigningCertificate",
 }));
 
 export type UploadSSHPublicKeyError =
@@ -12203,13 +11759,13 @@ export type UploadSSHPublicKeyError =
  * SSH connections in the *CodeCommit User Guide*.
  */
 export const uploadSSHPublicKey: API.OperationMethod<
-  UploadSSHPublicKeyRequest,
+  UploadSSHPublicKeyRequest & RegionInput,
   UploadSSHPublicKeyResponse,
   UploadSSHPublicKeyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UploadSSHPublicKeyRequest,
-  output: UploadSSHPublicKeyResponse,
+  input: __S(2672, __c167, 0) as any as S.Schema<UploadSSHPublicKeyRequest>,
+  output: __S(2673, __c167, 1) as any as S.Schema<UploadSSHPublicKeyResponse>,
   errors: [
     DuplicateSSHPublicKeyException,
     InvalidPublicKeyException,
@@ -12217,7 +11773,4495 @@ export const uploadSSHPublicKey: API.OperationMethod<
     NoSuchEntityException,
     UnrecognizedPublicKeyEncodingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UploadSSHPublicKey",
+  telemetry: TELEMETRY,
+  span: "UploadSSHPublicKey",
 }));
+
+// Schema builders: each runs one schema initializer, on that schema's first use.
+function __c0(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.String, PolicyArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DetachUserPolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DetachUserPolicyResponse",
+      });
+  }
+}
+function __c1(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DisableOrganizationLevelResourcesRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          OrganizationId: S.optional(S.String),
+          EnabledFeatures: S.optional(__S(32, __c2, 0)),
+        }).pipe(ns),
+      ).annotate({ identifier: "DisableOrganizationLevelResourcesResponse" });
+  }
+}
+function __c2(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+  }
+}
+function __c3(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DisableOrganizationsRootCredentialsManagementRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          OrganizationId: S.optional(S.String),
+          EnabledFeatures: S.optional(__S(32, __c2, 0)),
+        }).pipe(ns),
+      ).annotate({ identifier: "DisableOrganizationsRootCredentialsManagementResponse" });
+  }
+}
+function __c4(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DisableOrganizationsRootSessionsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          OrganizationId: S.optional(S.String),
+          EnabledFeatures: S.optional(__S(32, __c2, 0)),
+        }).pipe(ns),
+      ).annotate({ identifier: "DisableOrganizationsRootSessionsResponse" });
+  }
+}
+function __c5(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DisableOutboundWebIdentityFederationRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DisableOutboundWebIdentityFederationResponse",
+      });
+  }
+}
+function __c6(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ WorkloadIdentityProviderArn: S.String, SignerType: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DisableWorkloadIdentityProviderOutboundSignerRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DisableWorkloadIdentityProviderOutboundSignerResponse",
+      });
+  }
+}
+function __c7(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.String,
+          SerialNumber: S.String,
+          AuthenticationCode1: S.String,
+          AuthenticationCode2: S.String,
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "EnableMFADeviceRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "EnableMFADeviceResponse",
+      });
+  }
+}
+function __c8(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "EnableOrganizationLevelResourcesRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          OrganizationId: S.optional(S.String),
+          EnabledFeatures: S.optional(__S(32, __c2, 0)),
+        }).pipe(ns),
+      ).annotate({ identifier: "EnableOrganizationLevelResourcesResponse" });
+  }
+}
+function __c9(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "EnableOrganizationsRootCredentialsManagementRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          OrganizationId: S.optional(S.String),
+          EnabledFeatures: S.optional(__S(32, __c2, 0)),
+        }).pipe(ns),
+      ).annotate({ identifier: "EnableOrganizationsRootCredentialsManagementResponse" });
+  }
+}
+function __c10(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "EnableOrganizationsRootSessionsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          OrganizationId: S.optional(S.String),
+          EnabledFeatures: S.optional(__S(32, __c2, 0)),
+        }).pipe(ns),
+      ).annotate({ identifier: "EnableOrganizationsRootSessionsResponse" });
+  }
+}
+function __c11(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "EnableOutboundWebIdentityFederationRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ IssuerIdentifier: S.optional(S.String) }).pipe(ns),
+      ).annotate({ identifier: "EnableOutboundWebIdentityFederationResponse" });
+  }
+}
+function __c12(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          WorkloadIdentityProviderArn: S.String,
+          SignerType: S.String,
+          SigningDelayInHours: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "EnableWorkloadIdentityProviderOutboundSignerRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "EnableWorkloadIdentityProviderOutboundSignerResponse",
+      });
+  }
+}
+function __c13(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GenerateCredentialReportRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ State: S.optional(S.String), Description: S.optional(S.String) }).pipe(ns),
+      ).annotate({ identifier: "GenerateCredentialReportResponse" });
+  }
+}
+function __c14(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ EntityPath: S.String, OrganizationsPolicyId: S.optional(S.String) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GenerateOrganizationsAccessReportRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ JobId: S.optional(S.String) }).pipe(ns)).annotate({
+        identifier: "GenerateOrganizationsAccessReportResponse",
+      });
+  }
+}
+function __c15(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ Arn: S.String, Granularity: S.optional(S.String) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GenerateServiceLastAccessedDetailsRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ JobId: S.optional(S.String) }).pipe(ns)).annotate({
+        identifier: "GenerateServiceLastAccessedDetailsResponse",
+      });
+  }
+}
+function __c16(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ AccessKeyId: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetAccessKeyLastUsedRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          LastUsedDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          ServiceName: S.String,
+          Region: S.String,
+        }),
+      ).annotate({ identifier: "AccessKeyLastUsed" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.optional(S.String),
+          AccessKeyLastUsed: S.optional(__S(257, __c16, 1)),
+        }).pipe(ns),
+      ).annotate({ identifier: "GetAccessKeyLastUsedResponse" });
+  }
+}
+function __c17(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Filter: S.optional(__S(272, __c17, 0)),
+          MaxItems: S.optional(S.Number),
+          Marker: S.optional(S.String),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "GetAccountAuthorizationDetailsRequest" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({ PolicyName: S.optional(S.String), PolicyDocument: S.optional(S.String) }),
+      ).annotate({ identifier: "PolicyDetail" });
+    case 3:
+      return S.Array(__S(274, __c17, 2));
+    case 4:
+      return S.Array(S.String);
+    case 5:
+      return S.suspend(() =>
+        S.Struct({
+          Path: S.optional(S.String),
+          UserName: S.optional(S.String),
+          UserId: S.optional(S.String),
+          Arn: S.optional(S.String),
+          CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          UserPolicyList: S.optional(__S(275, __c17, 3)),
+          GroupList: S.optional(__S(276, __c17, 4)),
+          AttachedManagedPolicies: S.optional(__S(289, __c18, 1)),
+          PermissionsBoundary: S.optional(__S(2752, __c172, 0)),
+          Tags: S.optional(__S(2721, __c170, 1)),
+        }),
+      ).annotate({ identifier: "UserDetail" });
+    case 6:
+      return S.Array(__S(277, __c17, 5));
+    case 7:
+      return S.suspend(() =>
+        S.Struct({
+          Path: S.optional(S.String),
+          GroupName: S.optional(S.String),
+          GroupId: S.optional(S.String),
+          Arn: S.optional(S.String),
+          CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          GroupPolicyList: S.optional(__S(275, __c17, 3)),
+          AttachedManagedPolicies: S.optional(__S(289, __c18, 1)),
+        }),
+      ).annotate({ identifier: "GroupDetail" });
+    case 8:
+      return S.Array(__S(279, __c17, 7));
+    case 9:
+      return S.suspend(() =>
+        S.Struct({
+          Path: S.optional(S.String),
+          RoleName: S.optional(S.String),
+          RoleId: S.optional(S.String),
+          Arn: S.optional(S.String),
+          CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          AssumeRolePolicyDocument: S.optional(S.String),
+          InstanceProfileList: S.optional(__S(304, __c19, 0)),
+          RolePolicyList: S.optional(__S(275, __c17, 3)),
+          AttachedManagedPolicies: S.optional(__S(289, __c18, 1)),
+          PermissionsBoundary: S.optional(__S(2752, __c172, 0)),
+          Tags: S.optional(__S(2721, __c170, 1)),
+          RoleLastUsed: S.optional(__S(2736, __c171, 0)),
+        }),
+      ).annotate({ identifier: "RoleDetail" });
+    case 10:
+      return S.Array(__S(281, __c17, 9));
+    case 11:
+      return S.suspend(() =>
+        S.Struct({
+          PolicyName: S.optional(S.String),
+          PolicyId: S.optional(S.String),
+          Arn: S.optional(S.String),
+          Path: S.optional(S.String),
+          DefaultVersionId: S.optional(S.String),
+          AttachmentCount: S.optional(S.Number),
+          PermissionsBoundaryUsageCount: S.optional(S.Number),
+          IsAttachable: S.optional(S.Boolean),
+          Description: S.optional(S.String),
+          CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          UpdateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          PolicyVersionList: S.optional(__S(320, __c20, 0)),
+        }),
+      ).annotate({ identifier: "ManagedPolicyDetail" });
+    case 12:
+      return S.Array(__S(283, __c17, 11));
+    case 13:
+      return S.suspend(() =>
+        S.Struct({
+          UserDetailList: S.optional(__S(278, __c17, 6)),
+          GroupDetailList: S.optional(__S(280, __c17, 8)),
+          RoleDetailList: S.optional(__S(282, __c17, 10)),
+          Policies: S.optional(__S(284, __c17, 12)),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "GetAccountAuthorizationDetailsResponse" });
+  }
+}
+function __c18(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ PolicyName: S.optional(S.String), PolicyArn: S.optional(S.String) }),
+      ).annotate({ identifier: "AttachedPolicy" });
+    case 1:
+      return S.Array(__S(288, __c18, 0));
+  }
+}
+function __c19(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(__S(3008, __c188, 0));
+  }
+}
+function __c20(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(__S(3184, __c199, 0));
+  }
+}
+function __c21(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetAccountPasswordPolicyRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          MinimumPasswordLength: S.optional(S.Number),
+          RequireSymbols: S.optional(S.Boolean),
+          RequireNumbers: S.optional(S.Boolean),
+          RequireUppercaseCharacters: S.optional(S.Boolean),
+          RequireLowercaseCharacters: S.optional(S.Boolean),
+          AllowUsersToChangePassword: S.optional(S.Boolean),
+          ExpirePasswords: S.optional(S.Boolean),
+          MaxPasswordAge: S.optional(S.Number),
+          PasswordReusePrevention: S.optional(S.Number),
+          HardExpiry: S.optional(S.Boolean),
+        }),
+      ).annotate({ identifier: "PasswordPolicy" });
+    case 2:
+      return S.suspend(() => S.Struct({ PasswordPolicy: __S(337, __c21, 1) }).pipe(ns)).annotate({
+        identifier: "GetAccountPasswordPolicyResponse",
+      });
+  }
+}
+function __c22(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetAccountPropertiesRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ Properties: S.optional(__S(368, __c23, 0)) }).pipe(ns),
+      ).annotate({ identifier: "GetAccountPropertiesResponse" });
+  }
+}
+function __c23(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Record(S.String, /*@__PURE__*/ S.String.pipe(S.optional));
+  }
+}
+function __c24(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetAccountSummaryRequest" });
+    case 1:
+      return S.Record(S.String, /*@__PURE__*/ S.Number.pipe(S.optional));
+    case 2:
+      return S.suspend(() =>
+        S.Struct({ SummaryMap: S.optional(__S(385, __c24, 1)) }).pipe(ns),
+      ).annotate({ identifier: "GetAccountSummaryResponse" });
+  }
+}
+function __c25(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ PolicyInputList: __S(432, __c27, 0) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetContextKeysForCustomPolicyRequest" });
+  }
+}
+function __c26(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ContextKeyNames: S.optional(__S(433, __c27, 1)) }).pipe(ns),
+      ).annotate({ identifier: "GetContextKeysForPolicyResponse" });
+  }
+}
+function __c27(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+    case 1:
+      return S.Array(S.String);
+  }
+}
+function __c28(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          PolicySourceArn: S.String,
+          PolicyInputList: S.optional(__S(432, __c27, 0)),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "GetContextKeysForPrincipalPolicyRequest" });
+  }
+}
+function __c29(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetCredentialReportRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Content: S.optional(T.Blob),
+          ReportFormat: S.optional(S.String),
+          GeneratedTime: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+        }).pipe(ns),
+      ).annotate({ identifier: "GetCredentialReportResponse" });
+  }
+}
+function __c30(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          DelegationRequestId: S.String,
+          DelegationPermissionCheck: S.optional(S.Boolean),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "GetDelegationRequestRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          DelegationRequest: S.optional(__S(497, __c31, 1)),
+          PermissionCheckStatus: S.optional(S.String),
+          PermissionCheckResult: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "GetDelegationRequestResponse" });
+  }
+}
+function __c31(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          DelegationRequestId: S.optional(S.String),
+          OwnerAccountId: S.optional(S.String),
+          Description: S.optional(S.String),
+          RequestMessage: S.optional(S.String),
+          Permissions: S.optional(__S(2947, __c184, 3)),
+          PermissionPolicy: S.optional(S.String),
+          RolePermissionRestrictionArns: S.optional(__S(496, __c31, 0)),
+          OwnerId: S.optional(S.String),
+          ApproverId: S.optional(S.String),
+          State: S.optional(S.String),
+          ExpirationTime: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          RequestorId: S.optional(S.String),
+          RequestorName: S.optional(S.String),
+          CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          SessionDuration: S.optional(S.Number),
+          RedirectUrl: S.optional(S.String),
+          Notes: S.optional(S.String),
+          RejectionReason: S.optional(S.String),
+          OnlySendByOwner: S.optional(S.Boolean),
+          UpdatedTime: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+        }),
+      ).annotate({ identifier: "DelegationRequest" });
+  }
+}
+function __c32(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          GroupName: S.String,
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "GetGroupRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Group: __S(2976, __c186, 0),
+          Users: __S(528, __c33, 0),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "GetGroupResponse" });
+  }
+}
+function __c33(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(__S(3296, __c206, 0));
+  }
+}
+function __c34(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ GroupName: S.String, PolicyName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetGroupPolicyRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ GroupName: S.String, PolicyName: S.String, PolicyDocument: S.String }).pipe(ns),
+      ).annotate({ identifier: "GetGroupPolicyResponse" });
+  }
+}
+function __c35(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ EntityArn: S.String, Locale: S.optional(S.String) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetHumanReadableSummaryRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          SummaryContent: S.optional(S.String),
+          Locale: S.optional(S.String),
+          SummaryState: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "GetHumanReadableSummaryResponse" });
+  }
+}
+function __c36(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ InstanceProfileName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetInstanceProfileRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ InstanceProfile: __S(3008, __c188, 0) }).pipe(ns)).annotate(
+        { identifier: "GetInstanceProfileResponse" },
+      );
+  }
+}
+function __c37(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.optional(S.String) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetLoginProfileRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ LoginProfile: __S(3056, __c191, 0) }).pipe(ns)).annotate({
+        identifier: "GetLoginProfileResponse",
+      });
+  }
+}
+function __c38(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ SerialNumber: S.String, UserName: S.optional(S.String) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetMFADeviceRequest" });
+    case 1:
+      return S.Record(S.String, /*@__PURE__*/ S.String.pipe(S.optional));
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.optional(S.String),
+          SerialNumber: S.String,
+          EnableDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          Certifications: S.optional(__S(609, __c38, 1)),
+        }).pipe(ns),
+      ).annotate({ identifier: "GetMFADeviceResponse" });
+  }
+}
+function __c39(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ OpenIDConnectProviderArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetOpenIDConnectProviderRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Url: S.optional(S.String),
+          ClientIDList: S.optional(__S(3088, __c193, 0)),
+          ThumbprintList: S.optional(__S(3104, __c194, 0)),
+          CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          Tags: S.optional(__S(2721, __c170, 1)),
+          ContextProvider: S.optional(__S(3122, __c195, 2)),
+          IdentityCenterInstanceArn: S.optional(S.String),
+          IdentityStoreArn: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "GetOpenIDConnectProviderResponse" });
+  }
+}
+function __c40(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          JobId: S.String,
+          MaxItems: S.optional(S.Number),
+          Marker: S.optional(S.String),
+          SortKey: S.optional(S.String),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "GetOrganizationsAccessReportRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          ServiceName: S.String,
+          ServiceNamespace: S.String,
+          Region: S.optional(S.String),
+          EntityPath: S.optional(S.String),
+          LastAuthenticatedTime: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          TotalAuthenticatedEntities: S.optional(S.Number),
+        }),
+      ).annotate({ identifier: "AccessDetail" });
+    case 2:
+      return S.Array(__S(641, __c40, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          JobStatus: S.String,
+          JobCreationDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+          JobCompletionDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          NumberOfServicesAccessible: S.optional(S.Number),
+          NumberOfServicesNotAccessed: S.optional(S.Number),
+          AccessDetails: S.optional(__S(642, __c40, 2)),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+          ErrorDetails: S.optional(__S(656, __c41, 0)),
+        }).pipe(ns),
+      ).annotate({ identifier: "GetOrganizationsAccessReportResponse" });
+  }
+}
+function __c41(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ Message: S.String, Code: S.String })).annotate({
+        identifier: "ErrorDetails",
+      });
+  }
+}
+function __c42(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetOutboundWebIdentityFederationInfoRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          IssuerIdentifier: S.optional(S.String),
+          JwtVendingEnabled: S.optional(S.Boolean),
+        }).pipe(ns),
+      ).annotate({ identifier: "GetOutboundWebIdentityFederationInfoResponse" });
+  }
+}
+function __c43(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ PolicyArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetPolicyRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ Policy: S.optional(__S(3152, __c197, 0)) }).pipe(ns),
+      ).annotate({ identifier: "GetPolicyResponse" });
+  }
+}
+function __c44(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ PolicyArn: S.String, VersionId: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetPolicyVersionRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ PolicyVersion: S.optional(__S(3184, __c199, 0)) }).pipe(ns),
+      ).annotate({ identifier: "GetPolicyVersionResponse" });
+  }
+}
+function __c45(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ RoleName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetRoleRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ Role: __S(2738, __c171, 2) }).pipe(ns)).annotate({
+        identifier: "GetRoleResponse",
+      });
+  }
+}
+function __c46(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ RoleName: S.String, PolicyName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetRolePolicyRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ RoleName: S.String, PolicyName: S.String, PolicyDocument: S.String }).pipe(ns),
+      ).annotate({ identifier: "GetRolePolicyResponse" });
+  }
+}
+function __c47(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ TemplateArn: S.String, MinorVersion: S.optional(S.Number) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetRoleTemplateVersionRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ PolicyName: S.String, PolicyDocument: S.String })).annotate(
+        { identifier: "InlinePolicy" },
+      );
+    case 2:
+      return S.Array(__S(753, __c47, 1));
+    case 3:
+      return S.Array(S.String);
+    case 4:
+      return S.suspend(() =>
+        S.Struct({
+          Name: S.String,
+          Type: S.String,
+          SubType: S.optional(S.String),
+          Description: S.optional(S.String),
+          IsRequired: S.optional(S.Boolean),
+          DefaultValue: S.optional(S.String),
+          Immutable: S.optional(S.Boolean),
+        }),
+      ).annotate({ identifier: "ParameterDefinition" });
+    case 5:
+      return S.Array(__S(756, __c47, 4));
+    case 6:
+      return S.suspend(() => S.Struct({ Key: S.String, Value: S.String })).annotate({
+        identifier: "TagTemplate",
+      });
+    case 7:
+      return S.Array(__S(758, __c47, 6));
+    case 8:
+      return S.suspend(() =>
+        S.Struct({
+          TemplateArn: S.optional(S.String),
+          TemplateName: S.optional(S.String),
+          TemplateVersionId: S.optional(S.String),
+          Description: S.optional(S.String),
+          MajorVersion: S.optional(S.Number),
+          DefaultMinorVersion: S.optional(S.Number),
+          ManagedByType: S.optional(S.String),
+          ManagedByValue: S.optional(S.String),
+          Enabled: S.optional(S.Boolean),
+          MinorVersion: S.optional(S.Number),
+          RoleNamePattern: S.optional(S.String),
+          RolePathPattern: S.optional(S.String),
+          RoleDescriptionPattern: S.optional(S.String),
+          AssumeRolePolicyDocumentTemplate: S.optional(S.String),
+          InlinePolicyTemplates: S.optional(__S(754, __c47, 2)),
+          ManagedPolicyArns: S.optional(__S(755, __c47, 3)),
+          PermissionBoundaryArn: S.optional(S.String),
+          ParametersDefinition: S.optional(__S(757, __c47, 5)),
+          RoleTagsTemplate: S.optional(__S(759, __c47, 7)),
+          MaxSessionDuration: S.optional(S.Number),
+          VersionEnabled: S.optional(S.Boolean),
+          CreateTimestamp: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          UpdateTimestamp: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+        }),
+      ).annotate({ identifier: "RoleTemplateVersion" });
+    case 9:
+      return S.suspend(() =>
+        S.Struct({ RoleTemplateVersion: __S(760, __c47, 8) }).pipe(ns),
+      ).annotate({ identifier: "GetRoleTemplateVersionResponse" });
+  }
+}
+function __c48(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ SAMLProviderArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetSAMLProviderRequest" });
+    case 1:
+      return S.Array(S.String);
+    case 2:
+      return S.suspend(() =>
+        S.Struct({ IssuerURL: S.optional(S.String), KeyHashes: S.optional(__S(769, __c48, 1)) }),
+      ).annotate({ identifier: "SAMLKeyHashEntry" });
+    case 3:
+      return S.Array(__S(770, __c48, 2));
+    case 4:
+      return S.suspend(() =>
+        S.Struct({
+          KeyId: S.optional(S.String),
+          Timestamp: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+        }),
+      ).annotate({ identifier: "SAMLPrivateKey" });
+    case 5:
+      return S.Array(__S(772, __c48, 4));
+    case 6:
+      return S.suspend(() =>
+        S.Struct({
+          SAMLProviderUUID: S.optional(S.String),
+          SAMLMetadataDocument: S.optional(S.String),
+          ContextProvider: S.optional(__S(3122, __c195, 2)),
+          SAMLKeyHashes: S.optional(__S(771, __c48, 3)),
+          CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          ValidUntil: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          Tags: S.optional(__S(2721, __c170, 1)),
+          AssertionEncryptionMode: S.optional(S.String),
+          PrivateKeyList: S.optional(__S(773, __c48, 5)),
+          IdentityCenterInstanceArn: S.optional(S.String),
+          IdentityStoreArn: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "GetSAMLProviderResponse" });
+  }
+}
+function __c49(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ServerCertificateName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetServerCertificateRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          ServerCertificateMetadata: __S(800, __c50, 0),
+          CertificateBody: S.String,
+          CertificateChain: S.optional(S.String),
+          Tags: S.optional(__S(2721, __c170, 1)),
+        }),
+      ).annotate({ identifier: "ServerCertificate" });
+    case 2:
+      return S.suspend(() => S.Struct({ ServerCertificate: __S(785, __c49, 1) }).pipe(ns)).annotate(
+        { identifier: "GetServerCertificateResponse" },
+      );
+  }
+}
+function __c50(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Path: S.String,
+          ServerCertificateName: S.String,
+          ServerCertificateId: S.String,
+          Arn: S.String,
+          UploadDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          Expiration: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+        }),
+      ).annotate({ identifier: "ServerCertificateMetadata" });
+  }
+}
+function __c51(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          JobId: S.String,
+          MaxItems: S.optional(S.Number),
+          Marker: S.optional(S.String),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "GetServiceLastAccessedDetailsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          ActionName: S.optional(S.String),
+          LastAccessedEntity: S.optional(S.String),
+          LastAccessedTime: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          LastAccessedRegion: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "TrackedActionLastAccessed" });
+    case 2:
+      return S.Array(__S(817, __c51, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          ServiceName: S.String,
+          LastAuthenticated: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          ServiceNamespace: S.String,
+          LastAuthenticatedEntity: S.optional(S.String),
+          LastAuthenticatedRegion: S.optional(S.String),
+          TotalAuthenticatedEntities: S.optional(S.Number),
+          TrackedActionsLastAccessed: S.optional(__S(818, __c51, 2)),
+        }),
+      ).annotate({ identifier: "ServiceLastAccessed" });
+    case 4:
+      return S.Array(__S(819, __c51, 3));
+    case 5:
+      return S.suspend(() =>
+        S.Struct({
+          JobStatus: S.String,
+          JobType: S.optional(S.String),
+          JobCreationDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+          ServicesLastAccessed: __S(820, __c51, 4),
+          JobCompletionDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+          Error: S.optional(__S(656, __c41, 0)),
+        }).pipe(ns),
+      ).annotate({ identifier: "GetServiceLastAccessedDetailsResponse" });
+  }
+}
+function __c52(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          JobId: S.String,
+          ServiceNamespace: S.String,
+          MaxItems: S.optional(S.Number),
+          Marker: S.optional(S.String),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "GetServiceLastAccessedDetailsWithEntitiesRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Arn: S.String,
+          Name: S.String,
+          Type: S.String,
+          Id: S.String,
+          Path: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "EntityInfo" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          EntityInfo: __S(833, __c52, 1),
+          LastAuthenticated: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+        }),
+      ).annotate({ identifier: "EntityDetails" });
+    case 3:
+      return S.Array(__S(834, __c52, 2));
+    case 4:
+      return S.suspend(() =>
+        S.Struct({
+          JobStatus: S.String,
+          JobCreationDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+          JobCompletionDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+          EntityDetailsList: __S(835, __c52, 3),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+          Error: S.optional(__S(656, __c41, 0)),
+        }).pipe(ns),
+      ).annotate({ identifier: "GetServiceLastAccessedDetailsWithEntitiesResponse" });
+  }
+}
+function __c53(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ DeletionTaskId: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetServiceLinkedRoleDeletionStatusRequest" });
+    case 1:
+      return S.Array(S.String);
+    case 2:
+      return S.suspend(() =>
+        S.Struct({ Region: S.optional(S.String), Resources: S.optional(__S(849, __c53, 1)) }),
+      ).annotate({ identifier: "RoleUsageType" });
+    case 3:
+      return S.Array(__S(850, __c53, 2));
+    case 4:
+      return S.suspend(() =>
+        S.Struct({ Reason: S.optional(S.String), RoleUsageList: S.optional(__S(851, __c53, 3)) }),
+      ).annotate({ identifier: "DeletionTaskFailureReasonType" });
+    case 5:
+      return S.suspend(() =>
+        S.Struct({ Status: S.String, Reason: S.optional(__S(852, __c53, 4)) }).pipe(ns),
+      ).annotate({ identifier: "GetServiceLinkedRoleDeletionStatusResponse" });
+  }
+}
+function __c54(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.String, SSHPublicKeyId: S.String, Encoding: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetSSHPublicKeyRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ SSHPublicKey: S.optional(__S(880, __c55, 0)) }).pipe(ns),
+      ).annotate({ identifier: "GetSSHPublicKeyResponse" });
+  }
+}
+function __c55(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.String,
+          SSHPublicKeyId: S.String,
+          Fingerprint: S.String,
+          SSHPublicKeyBody: S.String,
+          Status: S.String,
+          UploadDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+        }),
+      ).annotate({ identifier: "SSHPublicKey" });
+  }
+}
+function __c56(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.optional(S.String) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetUserRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ User: __S(3296, __c206, 0) }).pipe(ns)).annotate({
+        identifier: "GetUserResponse",
+      });
+  }
+}
+function __c57(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.String, PolicyName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetUserPolicyRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.String, PolicyName: S.String, PolicyDocument: S.String }).pipe(ns),
+      ).annotate({ identifier: "GetUserPolicyResponse" });
+  }
+}
+function __c58(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ WorkloadIdentityProviderArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetWorkloadIdentityProviderRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Arn: S.String,
+          ResourceScope: S.String,
+          ProviderName: S.String,
+          ProviderId: S.String,
+          Description: S.optional(S.String),
+          Scheme: S.String,
+          WorkloadIdentityDomain: S.optional(S.String),
+          OutboundSigners: S.optional(__S(3364, __c210, 4)),
+          Tags: S.optional(__S(2721, __c170, 1)),
+          CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+        }).pipe(ns),
+      ).annotate({ identifier: "GetWorkloadIdentityProviderResponse" });
+  }
+}
+function __c59(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ DeletionTaskId: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetWorkloadIdentityProviderDeletionStatusRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ WorkloadIdentityProviderArn: S.String, Status: S.String }).pipe(ns),
+      ).annotate({ identifier: "GetWorkloadIdentityProviderDeletionStatusResponse" });
+  }
+}
+function __c60(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ WorkloadIdentityProviderArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetWorkloadIdentityProviderResourcePolicyRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ Arn: S.String, PolicyDocument: S.String }).pipe(ns),
+      ).annotate({ identifier: "GetWorkloadIdentityProviderResourcePolicyResponse" });
+  }
+}
+function __c61(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ WorkloadIdentityTemplateArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetWorkloadIdentityTemplateRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Name: S.String,
+          TemplateId: S.String,
+          Description: S.optional(S.String),
+          ResourceScope: S.String,
+          Arn: S.String,
+          WorkloadIdentityProviderArn: S.String,
+          PathPrefix: S.optional(S.String),
+          PathPattern: S.String,
+          Tags: S.optional(__S(2721, __c170, 1)),
+          CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+        }).pipe(ns),
+      ).annotate({ identifier: "GetWorkloadIdentityTemplateResponse" });
+  }
+}
+function __c62(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ WorkloadIdentityTemplateArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetWorkloadIdentityTemplateAttestationPolicyRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ WorkloadIdentityTemplateArn: S.String, AttestationPolicy: S.String }).pipe(ns),
+      ).annotate({ identifier: "GetWorkloadIdentityTemplateAttestationPolicyResponse" });
+  }
+}
+function __c63(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.optional(S.String),
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListAccessKeysRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.optional(S.String),
+          AccessKeyId: S.optional(S.String),
+          Status: S.optional(S.String),
+          CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+        }),
+      ).annotate({ identifier: "AccessKeyMetadata" });
+    case 2:
+      return S.Array(__S(1009, __c63, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          AccessKeyMetadata: __S(1010, __c63, 2),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListAccessKeysResponse" });
+  }
+}
+function __c64(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ Marker: S.optional(S.String), MaxItems: S.optional(S.Number) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "ListAccountAliasesRequest" });
+    case 1:
+      return S.Array(S.String);
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          AccountAliases: __S(1025, __c64, 1),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListAccountAliasesResponse" });
+  }
+}
+function __c65(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          GroupName: S.String,
+          PathPrefix: S.optional(S.String),
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListAttachedGroupPoliciesRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          AttachedPolicies: S.optional(__S(289, __c18, 1)),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListAttachedGroupPoliciesResponse" });
+  }
+}
+function __c66(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          RoleName: S.String,
+          PathPrefix: S.optional(S.String),
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListAttachedRolePoliciesRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          AttachedPolicies: S.optional(__S(289, __c18, 1)),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListAttachedRolePoliciesResponse" });
+  }
+}
+function __c67(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.String,
+          PathPrefix: S.optional(S.String),
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListAttachedUserPoliciesRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          AttachedPolicies: S.optional(__S(289, __c18, 1)),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListAttachedUserPoliciesResponse" });
+  }
+}
+function __c68(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          OwnerId: S.optional(S.String),
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListDelegationRequestsRequest" });
+    case 1:
+      return S.Array(__S(497, __c31, 1));
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          DelegationRequests: S.optional(__S(1089, __c68, 1)),
+          Marker: S.optional(S.String),
+          isTruncated: S.optional(S.Boolean),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListDelegationRequestsResponse" });
+  }
+}
+function __c69(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          PolicyArn: S.String,
+          EntityFilter: S.optional(S.String),
+          PathPrefix: S.optional(S.String),
+          PolicyUsageFilter: S.optional(S.String),
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListEntitiesForPolicyRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ GroupName: S.optional(S.String), GroupId: S.optional(S.String) }),
+      ).annotate({ identifier: "PolicyGroup" });
+    case 2:
+      return S.Array(__S(1105, __c69, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.optional(S.String), UserId: S.optional(S.String) }),
+      ).annotate({ identifier: "PolicyUser" });
+    case 4:
+      return S.Array(__S(1107, __c69, 3));
+    case 5:
+      return S.suspend(() =>
+        S.Struct({ RoleName: S.optional(S.String), RoleId: S.optional(S.String) }),
+      ).annotate({ identifier: "PolicyRole" });
+    case 6:
+      return S.Array(__S(1109, __c69, 5));
+    case 7:
+      return S.suspend(() =>
+        S.Struct({
+          PolicyGroups: S.optional(__S(1106, __c69, 2)),
+          PolicyUsers: S.optional(__S(1108, __c69, 4)),
+          PolicyRoles: S.optional(__S(1110, __c69, 6)),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListEntitiesForPolicyResponse" });
+  }
+}
+function __c70(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          GroupName: S.String,
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListGroupPoliciesRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          PolicyNames: __S(1136, __c71, 0),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListGroupPoliciesResponse" });
+  }
+}
+function __c71(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+  }
+}
+function __c72(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          PathPrefix: S.optional(S.String),
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListGroupsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Groups: __S(1168, __c73, 0),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListGroupsResponse" });
+  }
+}
+function __c73(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(__S(2976, __c186, 0));
+  }
+}
+function __c74(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.String,
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListGroupsForUserRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Groups: __S(1168, __c73, 0),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListGroupsForUserResponse" });
+  }
+}
+function __c75(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          PathPrefix: S.optional(S.String),
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListInstanceProfilesRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          InstanceProfiles: __S(304, __c19, 0),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListInstanceProfilesResponse" });
+  }
+}
+function __c76(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          RoleName: S.String,
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListInstanceProfilesForRoleRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          InstanceProfiles: __S(304, __c19, 0),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListInstanceProfilesForRoleResponse" });
+  }
+}
+function __c77(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          InstanceProfileName: S.String,
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListInstanceProfileTagsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Tags: __S(2721, __c170, 1),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListInstanceProfileTagsResponse" });
+  }
+}
+function __c78(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.optional(S.String),
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListMFADevicesRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.String,
+          SerialNumber: S.String,
+          EnableDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+        }),
+      ).annotate({ identifier: "MFADevice" });
+    case 2:
+      return S.Array(__S(1249, __c78, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          MFADevices: __S(1250, __c78, 2),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListMFADevicesResponse" });
+  }
+}
+function __c79(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          SerialNumber: S.String,
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListMFADeviceTagsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Tags: __S(2721, __c170, 1),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListMFADeviceTagsResponse" });
+  }
+}
+function __c80(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "ListOpenIDConnectProvidersRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Arn: S.optional(S.String),
+          IsTrustedIdentityPropagationEnabled: S.optional(S.Boolean),
+        }),
+      ).annotate({ identifier: "OpenIDConnectProviderListEntry" });
+    case 2:
+      return S.Array(__S(1281, __c80, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({ OpenIDConnectProviderList: S.optional(__S(1282, __c80, 2)) }).pipe(ns),
+      ).annotate({ identifier: "ListOpenIDConnectProvidersResponse" });
+  }
+}
+function __c81(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          OpenIDConnectProviderArn: S.String,
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListOpenIDConnectProviderTagsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Tags: __S(2721, __c170, 1),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListOpenIDConnectProviderTagsResponse" });
+  }
+}
+function __c82(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "ListOrganizationsFeaturesRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          OrganizationId: S.optional(S.String),
+          EnabledFeatures: S.optional(__S(32, __c2, 0)),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListOrganizationsFeaturesResponse" });
+  }
+}
+function __c83(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Scope: S.optional(S.String),
+          OnlyAttached: S.optional(S.Boolean),
+          PathPrefix: S.optional(S.String),
+          PolicyUsageFilter: S.optional(S.String),
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListPoliciesRequest" });
+    case 1:
+      return S.Array(__S(3152, __c197, 0));
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          Policies: S.optional(__S(1329, __c83, 1)),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListPoliciesResponse" });
+  }
+}
+function __c84(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Marker: S.optional(S.String),
+          Arn: S.String,
+          ServiceNamespaces: __S(1344, __c84, 0),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListPoliciesGrantingServiceAccessRequest" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          PolicyName: S.String,
+          PolicyType: S.String,
+          PolicyArn: S.optional(S.String),
+          EntityType: S.optional(S.String),
+          EntityName: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "PolicyGrantingServiceAccess" });
+    case 3:
+      return S.Array(__S(1346, __c84, 2));
+    case 4:
+      return S.suspend(() =>
+        S.Struct({
+          ServiceNamespace: S.optional(S.String),
+          Policies: S.optional(__S(1347, __c84, 3)),
+        }),
+      ).annotate({ identifier: "ListPoliciesGrantingServiceAccessEntry" });
+    case 5:
+      return S.Array(__S(1348, __c84, 4));
+    case 6:
+      return S.suspend(() =>
+        S.Struct({
+          PoliciesGrantingServiceAccess: __S(1349, __c84, 5),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListPoliciesGrantingServiceAccessResponse" });
+  }
+}
+function __c85(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          PolicyArn: S.String,
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListPolicyTagsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Tags: __S(2721, __c170, 1),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListPolicyTagsResponse" });
+  }
+}
+function __c86(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          PolicyArn: S.String,
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListPolicyVersionsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Versions: S.optional(__S(320, __c20, 0)),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListPolicyVersionsResponse" });
+  }
+}
+function __c87(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          RoleName: S.String,
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListRolePoliciesRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          PolicyNames: __S(1136, __c71, 0),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListRolePoliciesResponse" });
+  }
+}
+function __c88(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          PathPrefix: S.optional(S.String),
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListRolesRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Roles: __S(3024, __c189, 0),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListRolesResponse" });
+  }
+}
+function __c89(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          RoleName: S.String,
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListRoleTagsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Tags: __S(2721, __c170, 1),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListRoleTagsResponse" });
+  }
+}
+function __c90(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "ListSAMLProvidersRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Arn: S.optional(S.String),
+          ValidUntil: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          IsTrustedIdentityPropagationEnabled: S.optional(S.Boolean),
+        }),
+      ).annotate({ identifier: "SAMLProviderListEntry" });
+    case 2:
+      return S.Array(__S(1441, __c90, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({ SAMLProviderList: S.optional(__S(1442, __c90, 2)) }).pipe(ns),
+      ).annotate({ identifier: "ListSAMLProvidersResponse" });
+  }
+}
+function __c91(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          SAMLProviderArn: S.String,
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListSAMLProviderTagsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Tags: __S(2721, __c170, 1),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListSAMLProviderTagsResponse" });
+  }
+}
+function __c92(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          PathPrefix: S.optional(S.String),
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListServerCertificatesRequest" });
+    case 1:
+      return S.Array(__S(800, __c50, 0));
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          ServerCertificateMetadataList: __S(1473, __c92, 1),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListServerCertificatesResponse" });
+  }
+}
+function __c93(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ServerCertificateName: S.String,
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListServerCertificateTagsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Tags: __S(2721, __c170, 1),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListServerCertificateTagsResponse" });
+  }
+}
+function __c94(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.optional(S.String),
+          ServiceName: S.optional(S.String),
+          AllUsers: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListServiceSpecificCredentialsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.String,
+          Status: S.String,
+          ServiceUserName: S.optional(S.String),
+          ServiceCredentialAlias: S.optional(S.String),
+          CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+          ExpirationDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          ServiceSpecificCredentialId: S.String,
+          ServiceName: S.String,
+        }),
+      ).annotate({ identifier: "ServiceSpecificCredentialMetadata" });
+    case 2:
+      return S.Array(__S(1505, __c94, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          ServiceSpecificCredentials: S.optional(__S(1506, __c94, 2)),
+          Marker: S.optional(S.String),
+          IsTruncated: S.optional(S.Boolean),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListServiceSpecificCredentialsResponse" });
+  }
+}
+function __c95(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.optional(S.String),
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListSigningCertificatesRequest" });
+    case 1:
+      return S.Array(__S(1536, __c96, 0));
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          Certificates: __S(1521, __c95, 1),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListSigningCertificatesResponse" });
+  }
+}
+function __c96(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.String,
+          CertificateId: S.String,
+          CertificateBody: S.String,
+          Status: S.String,
+          UploadDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+        }),
+      ).annotate({ identifier: "SigningCertificate" });
+  }
+}
+function __c97(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.optional(S.String),
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListSSHPublicKeysRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.String,
+          SSHPublicKeyId: S.String,
+          Status: S.String,
+          UploadDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+        }),
+      ).annotate({ identifier: "SSHPublicKeyMetadata" });
+    case 2:
+      return S.Array(__S(1553, __c97, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          SSHPublicKeys: S.optional(__S(1554, __c97, 2)),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListSSHPublicKeysResponse" });
+  }
+}
+function __c98(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.String,
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListUserPoliciesRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          PolicyNames: __S(1136, __c71, 0),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListUserPoliciesResponse" });
+  }
+}
+function __c99(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          PathPrefix: S.optional(S.String),
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListUsersRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Users: __S(528, __c33, 0),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListUsersResponse" });
+  }
+}
+function __c100(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.String,
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListUserTagsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Tags: __S(2721, __c170, 1),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListUserTagsResponse" });
+  }
+}
+function __c101(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AssignmentStatus: S.optional(S.String),
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListVirtualMFADevicesRequest" });
+    case 1:
+      return S.Array(__S(3328, __c208, 0));
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          VirtualMFADevices: __S(1617, __c101, 1),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListVirtualMFADevicesResponse" });
+  }
+}
+function __c102(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          WorkloadIdentityProviderArn: S.String,
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListWorkloadIdentityProviderOutboundSignersRequest" });
+    case 1:
+      return S.Union([
+        /*@__PURE__*/ S.Struct({ X509: __S(3392, __c212, 0) }),
+        /*@__PURE__*/ S.Struct({ Jwt: __S(3376, __c211, 0) }),
+      ]);
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          SignerType: S.String,
+          Configuration: S.optional(__S(1633, __c102, 1)),
+          Status: S.optional(S.String),
+          SigningAlgorithm: S.optional(S.String),
+          StartSigningTime: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+          EndSigningTime: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          DiscoveryExpirationTime: S.optional(
+            T.DateFromString.pipe(T.TimestampFormat("date-time")),
+          ),
+        }),
+      ).annotate({ identifier: "WorkloadIdentityOutboundSignerSummary" });
+    case 3:
+      return S.Array(__S(1634, __c102, 2));
+    case 4:
+      return S.suspend(() =>
+        S.Struct({
+          OutboundSigners: __S(1635, __c102, 3),
+          IsTruncated: S.Boolean,
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListWorkloadIdentityProviderOutboundSignersResponse" });
+  }
+}
+function __c103(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ResourceScope: S.optional(S.String),
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListWorkloadIdentityProvidersRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Arn: S.String,
+          ProviderName: S.String,
+          ProviderId: S.String,
+          ResourceScope: S.String,
+          Scheme: S.String,
+          Description: S.optional(S.String),
+          WorkloadIdentityDomain: S.optional(S.String),
+          CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+        }),
+      ).annotate({ identifier: "WorkloadIdentityProviderListEntry" });
+    case 2:
+      return S.Array(__S(1649, __c103, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          WorkloadIdentityProviders: __S(1650, __c103, 2),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListWorkloadIdentityProvidersResponse" });
+  }
+}
+function __c104(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          WorkloadIdentityProviderArn: S.String,
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListWorkloadIdentityProviderTagsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Tags: __S(2721, __c170, 1),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListWorkloadIdentityProviderTagsResponse" });
+  }
+}
+function __c105(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          WorkloadIdentityProviderArn: S.String,
+          ResourceScope: S.optional(S.String),
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+          Filter: S.optional(S.String),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListWorkloadIdentityTemplatesRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Name: S.String,
+          Arn: S.String,
+          WorkloadIdentityProviderArn: S.String,
+          ResourceScope: S.String,
+          Description: S.optional(S.String),
+          PathPrefix: S.optional(S.String),
+          PathPattern: S.String,
+          CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+        }),
+      ).annotate({ identifier: "WorkloadIdentityTemplateSummary" });
+    case 2:
+      return S.Array(__S(1681, __c105, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          WorkloadIdentityTemplates: __S(1682, __c105, 2),
+          IsTruncated: S.Boolean,
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListWorkloadIdentityTemplatesResponse" });
+  }
+}
+function __c106(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          WorkloadIdentityTemplateArn: S.String,
+          Marker: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListWorkloadIdentityTemplateTagsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Tags: __S(2721, __c170, 1),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListWorkloadIdentityTemplateTagsResponse" });
+  }
+}
+function __c107(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ Properties: __S(368, __c23, 0) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "PutAccountPropertiesRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "PutAccountPropertiesResponse",
+      });
+  }
+}
+function __c108(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ GroupName: S.String, PolicyName: S.String, PolicyDocument: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "PutGroupPolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "PutGroupPolicyResponse",
+      });
+  }
+}
+function __c109(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ RoleName: S.String, PermissionsBoundary: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "PutRolePermissionsBoundaryRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "PutRolePermissionsBoundaryResponse",
+      });
+  }
+}
+function __c110(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ RoleName: S.String, PolicyName: S.String, PolicyDocument: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "PutRolePolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "PutRolePolicyResponse",
+      });
+  }
+}
+function __c111(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.String, PermissionsBoundary: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "PutUserPermissionsBoundaryRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "PutUserPermissionsBoundaryResponse",
+      });
+  }
+}
+function __c112(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.String, PolicyName: S.String, PolicyDocument: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "PutUserPolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "PutUserPolicyResponse",
+      });
+  }
+}
+function __c113(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ WorkloadIdentityProviderArn: S.String, PolicyDocument: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "PutWorkloadIdentityProviderResourcePolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "PutWorkloadIdentityProviderResourcePolicyResponse",
+      });
+  }
+}
+function __c114(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ WorkloadIdentityTemplateArn: S.String, AttestationPolicy: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "PutWorkloadIdentityTemplateAttestationPolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "PutWorkloadIdentityTemplateAttestationPolicyResponse",
+      });
+  }
+}
+function __c115(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ DelegationRequestId: S.String, Notes: S.optional(S.String) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "RejectDelegationRequestRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "RejectDelegationRequestResponse",
+      });
+  }
+}
+function __c116(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ OpenIDConnectProviderArn: S.String, ClientID: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "RemoveClientIDFromOpenIDConnectProviderRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "RemoveClientIDFromOpenIDConnectProviderResponse",
+      });
+  }
+}
+function __c117(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ InstanceProfileName: S.String, RoleName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "RemoveRoleFromInstanceProfileRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "RemoveRoleFromInstanceProfileResponse",
+      });
+  }
+}
+function __c118(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ GroupName: S.String, UserName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "RemoveUserFromGroupRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "RemoveUserFromGroupResponse",
+      });
+  }
+}
+function __c119(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.optional(S.String), ServiceSpecificCredentialId: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "ResetServiceSpecificCredentialRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ ServiceSpecificCredential: S.optional(__S(3264, __c204, 0)) }).pipe(ns),
+      ).annotate({ identifier: "ResetServiceSpecificCredentialResponse" });
+  }
+}
+function __c120(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.String,
+          SerialNumber: S.String,
+          AuthenticationCode1: S.String,
+          AuthenticationCode2: S.String,
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ResyncMFADeviceRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "ResyncMFADeviceResponse",
+      });
+  }
+}
+function __c121(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ DelegationRequestId: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "SendDelegationTokenRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "SendDelegationTokenResponse",
+      });
+  }
+}
+function __c122(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ PolicyArn: S.String, VersionId: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "SetDefaultPolicyVersionRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "SetDefaultPolicyVersionResponse",
+      });
+  }
+}
+function __c123(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ GlobalEndpointTokenVersion: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "SetSecurityTokenServicePreferencesRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "SetSecurityTokenServicePreferencesResponse",
+      });
+  }
+}
+function __c124(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ServiceControlPolicyInputList: S.optional(__S(432, __c27, 0)) }),
+      ).annotate({ identifier: "OrderedOrganizationPolicyType" });
+    case 1:
+      return S.Array(__S(1984, __c124, 0));
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          PolicyInputList: __S(432, __c27, 0),
+          PermissionsBoundaryPolicyInputList: S.optional(__S(432, __c27, 0)),
+          OrderedOrganizationPolicyInputList: S.optional(__S(1985, __c124, 1)),
+          ActionNames: __S(2000, __c125, 0),
+          ResourceArns: S.optional(__S(2001, __c125, 1)),
+          ResourcePolicy: S.optional(S.String),
+          ResourceOwner: S.optional(S.String),
+          CallerArn: S.optional(S.String),
+          ContextEntries: S.optional(__S(2004, __c125, 4)),
+          ResourceHandlingOption: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+          Marker: S.optional(S.String),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "SimulateCustomPolicyRequest" });
+  }
+}
+function __c125(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+    case 1:
+      return S.Array(S.String);
+    case 2:
+      return S.Array(S.String);
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          ContextKeyName: S.optional(S.String),
+          ContextKeyValues: S.optional(__S(2002, __c125, 2)),
+          ContextKeyType: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "ContextEntry" });
+    case 4:
+      return S.Array(__S(2003, __c125, 3));
+    case 5:
+      return S.suspend(() =>
+        S.Struct({ Line: S.optional(S.Number), Column: S.optional(S.Number) }),
+      ).annotate({ identifier: "Position" });
+    case 6:
+      return S.suspend(() =>
+        S.Struct({
+          SourcePolicyId: S.optional(S.String),
+          SourcePolicyType: S.optional(S.String),
+          StartPosition: S.optional(__S(2005, __c125, 5)),
+          EndPosition: S.optional(__S(2005, __c125, 5)),
+        }),
+      ).annotate({ identifier: "Statement" });
+    case 7:
+      return S.Array(__S(2006, __c125, 6));
+    case 8:
+      return S.suspend(() => S.Struct({ AllowedByOrganizations: S.optional(S.Boolean) })).annotate({
+        identifier: "OrganizationsDecisionDetail",
+      });
+    case 9:
+      return S.suspend(() =>
+        S.Struct({ AllowedByPermissionsBoundary: S.optional(S.Boolean) }),
+      ).annotate({ identifier: "PermissionsBoundaryDecisionDetail" });
+    case 10:
+      return S.Record(S.String, /*@__PURE__*/ S.String.pipe(S.optional));
+    case 11:
+      return S.suspend(() =>
+        S.Struct({
+          EvalResourceName: S.String,
+          EvalResourceDecision: S.String,
+          MatchedStatements: S.optional(__S(2007, __c125, 7)),
+          MissingContextValues: S.optional(__S(433, __c27, 1)),
+          EvalDecisionDetails: S.optional(__S(2010, __c125, 10)),
+          PermissionsBoundaryDecisionDetail: S.optional(__S(2009, __c125, 9)),
+        }),
+      ).annotate({ identifier: "ResourceSpecificResult" });
+    case 12:
+      return S.Array(__S(2011, __c125, 11));
+    case 13:
+      return S.suspend(() =>
+        S.Struct({
+          EvalActionName: S.String,
+          EvalResourceName: S.optional(S.String),
+          EvalDecision: S.String,
+          MatchedStatements: S.optional(__S(2007, __c125, 7)),
+          MissingContextValues: S.optional(__S(433, __c27, 1)),
+          OrganizationsDecisionDetail: S.optional(__S(2008, __c125, 8)),
+          PermissionsBoundaryDecisionDetail: S.optional(__S(2009, __c125, 9)),
+          EvalDecisionDetails: S.optional(__S(2010, __c125, 10)),
+          ResourceSpecificResults: S.optional(__S(2012, __c125, 12)),
+        }),
+      ).annotate({ identifier: "EvaluationResult" });
+    case 14:
+      return S.Array(__S(2013, __c125, 13));
+    case 15:
+      return S.suspend(() =>
+        S.Struct({
+          EvaluationResults: S.optional(__S(2014, __c125, 14)),
+          IsTruncated: S.optional(S.Boolean),
+          Marker: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "SimulatePolicyResponse" });
+  }
+}
+function __c126(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ PolicyName: S.String, AttachmentType: S.String, AttachmentName: S.String }),
+      ).annotate({ identifier: "InlinePolicyIdentifierType" });
+    case 1:
+      return S.Union([
+        /*@__PURE__*/ S.Struct({ PolicyType: S.String }),
+        /*@__PURE__*/ S.Struct({ PolicyArn: S.String }),
+        /*@__PURE__*/ S.Struct({ InlinePolicyIdentifier: __S(2016, __c126, 0) }),
+      ]);
+    case 2:
+      return S.Array(__S(2017, __c126, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          PolicySourceArn: S.String,
+          PolicyInputList: S.optional(__S(432, __c27, 0)),
+          PermissionsBoundaryPolicyInputList: S.optional(__S(432, __c27, 0)),
+          PolicyExclusionList: S.optional(__S(2018, __c126, 2)),
+          ActionNames: __S(2000, __c125, 0),
+          ResourceArns: S.optional(__S(2001, __c125, 1)),
+          ResourcePolicy: S.optional(S.String),
+          ResourceOwner: S.optional(S.String),
+          CallerArn: S.optional(S.String),
+          ContextEntries: S.optional(__S(2004, __c125, 4)),
+          ResourceHandlingOption: S.optional(S.String),
+          MaxItems: S.optional(S.Number),
+          Marker: S.optional(S.String),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "SimulatePrincipalPolicyRequest" });
+  }
+}
+function __c127(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ InstanceProfileName: S.String, Tags: __S(2721, __c170, 1) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "TagInstanceProfileRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "TagInstanceProfileResponse",
+      });
+  }
+}
+function __c128(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ SerialNumber: S.String, Tags: __S(2721, __c170, 1) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "TagMFADeviceRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "TagMFADeviceResponse",
+      });
+  }
+}
+function __c129(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ OpenIDConnectProviderArn: S.String, Tags: __S(2721, __c170, 1) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "TagOpenIDConnectProviderRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "TagOpenIDConnectProviderResponse",
+      });
+  }
+}
+function __c130(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ PolicyArn: S.String, Tags: __S(2721, __c170, 1) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "TagPolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({ identifier: "TagPolicyResponse" });
+  }
+}
+function __c131(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ RoleName: S.String, Tags: __S(2721, __c170, 1) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "TagRoleRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({ identifier: "TagRoleResponse" });
+  }
+}
+function __c132(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ SAMLProviderArn: S.String, Tags: __S(2721, __c170, 1) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "TagSAMLProviderRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "TagSAMLProviderResponse",
+      });
+  }
+}
+function __c133(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ServerCertificateName: S.String, Tags: __S(2721, __c170, 1) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "TagServerCertificateRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "TagServerCertificateResponse",
+      });
+  }
+}
+function __c134(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.String, Tags: __S(2721, __c170, 1) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "TagUserRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({ identifier: "TagUserResponse" });
+  }
+}
+function __c135(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ WorkloadIdentityProviderArn: S.String, Tags: __S(2721, __c170, 1) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "TagWorkloadIdentityProviderRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "TagWorkloadIdentityProviderResponse",
+      });
+  }
+}
+function __c136(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ WorkloadIdentityTemplateArn: S.String, Tags: __S(2721, __c170, 1) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "TagWorkloadIdentityTemplateRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "TagWorkloadIdentityTemplateResponse",
+      });
+  }
+}
+function __c137(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ InstanceProfileName: S.String, TagKeys: __S(2208, __c138, 0) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UntagInstanceProfileRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "UntagInstanceProfileResponse",
+      });
+  }
+}
+function __c138(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+  }
+}
+function __c139(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ SerialNumber: S.String, TagKeys: __S(2208, __c138, 0) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UntagMFADeviceRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "UntagMFADeviceResponse",
+      });
+  }
+}
+function __c140(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ OpenIDConnectProviderArn: S.String, TagKeys: __S(2208, __c138, 0) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UntagOpenIDConnectProviderRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "UntagOpenIDConnectProviderResponse",
+      });
+  }
+}
+function __c141(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ PolicyArn: S.String, TagKeys: __S(2208, __c138, 0) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UntagPolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({ identifier: "UntagPolicyResponse" });
+  }
+}
+function __c142(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ RoleName: S.String, TagKeys: __S(2208, __c138, 0) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UntagRoleRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({ identifier: "UntagRoleResponse" });
+  }
+}
+function __c143(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ SAMLProviderArn: S.String, TagKeys: __S(2208, __c138, 0) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UntagSAMLProviderRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "UntagSAMLProviderResponse",
+      });
+  }
+}
+function __c144(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ServerCertificateName: S.String, TagKeys: __S(2208, __c138, 0) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UntagServerCertificateRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "UntagServerCertificateResponse",
+      });
+  }
+}
+function __c145(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.String, TagKeys: __S(2208, __c138, 0) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UntagUserRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({ identifier: "UntagUserResponse" });
+  }
+}
+function __c146(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ WorkloadIdentityProviderArn: S.String, TagKeys: __S(2208, __c138, 0) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UntagWorkloadIdentityProviderRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "UntagWorkloadIdentityProviderResponse",
+      });
+  }
+}
+function __c147(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ WorkloadIdentityTemplateArn: S.String, TagKeys: __S(2208, __c138, 0) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UntagWorkloadIdentityTemplateRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "UntagWorkloadIdentityTemplateResponse",
+      });
+  }
+}
+function __c148(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.optional(S.String), AccessKeyId: S.String, Status: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UpdateAccessKeyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "UpdateAccessKeyResponse",
+      });
+  }
+}
+function __c149(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          MinimumPasswordLength: S.optional(S.Number),
+          RequireSymbols: S.optional(S.Boolean),
+          RequireNumbers: S.optional(S.Boolean),
+          RequireUppercaseCharacters: S.optional(S.Boolean),
+          RequireLowercaseCharacters: S.optional(S.Boolean),
+          AllowUsersToChangePassword: S.optional(S.Boolean),
+          MaxPasswordAge: S.optional(S.Number),
+          PasswordReusePrevention: S.optional(S.Number),
+          HardExpiry: S.optional(S.Boolean),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UpdateAccountPasswordPolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "UpdateAccountPasswordPolicyResponse",
+      });
+  }
+}
+function __c150(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ RoleName: S.String, PolicyDocument: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UpdateAssumeRolePolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "UpdateAssumeRolePolicyResponse",
+      });
+  }
+}
+function __c151(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ DelegationRequestId: S.String, Notes: S.optional(S.String) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UpdateDelegationRequestRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "UpdateDelegationRequestResponse",
+      });
+  }
+}
+function __c152(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          GroupName: S.String,
+          NewPath: S.optional(S.String),
+          NewGroupName: S.optional(S.String),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UpdateGroupRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({ identifier: "UpdateGroupResponse" });
+  }
+}
+function __c153(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.String,
+          Password: S.optional(SensitiveString),
+          PasswordResetRequired: S.optional(S.Boolean),
+          MaxSigninSessionDuration: S.optional(S.Number),
+          ResetMaxSigninSessionDuration: S.optional(S.Boolean),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UpdateLoginProfileRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "UpdateLoginProfileResponse",
+      });
+  }
+}
+function __c154(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          OpenIDConnectProviderArn: S.String,
+          ContextProvider: S.optional(__S(3122, __c195, 2)),
+          IdentityCenterInstanceArn: S.optional(S.String),
+          RemoveContextProvider: S.optional(S.Boolean),
+          RemoveIdentityCenterInstance: S.optional(S.Boolean),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UpdateOpenIDConnectProviderRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "UpdateOpenIDConnectProviderResponse",
+      });
+  }
+}
+function __c155(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ OpenIDConnectProviderArn: S.String, ThumbprintList: __S(3104, __c194, 0) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UpdateOpenIDConnectProviderThumbprintRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "UpdateOpenIDConnectProviderThumbprintResponse",
+      });
+  }
+}
+function __c156(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          RoleName: S.String,
+          Description: S.optional(S.String),
+          MaxSessionDuration: S.optional(S.Number),
+          MaxSigninSessionDuration: S.optional(S.Number),
+          ResetMaxSigninSessionDuration: S.optional(S.Boolean),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UpdateRoleRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({ identifier: "UpdateRoleResponse" });
+  }
+}
+function __c157(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ RoleName: S.String, Description: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UpdateRoleDescriptionRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ Role: S.optional(__S(2738, __c171, 2)) }).pipe(ns),
+      ).annotate({ identifier: "UpdateRoleDescriptionResponse" });
+  }
+}
+function __c158(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          SAMLMetadataDocument: S.optional(S.String),
+          SAMLProviderArn: S.String,
+          AssertionEncryptionMode: S.optional(S.String),
+          AddPrivateKey: S.optional(SensitiveString),
+          RemovePrivateKey: S.optional(S.String),
+          ContextProvider: S.optional(__S(3122, __c195, 2)),
+          IdentityCenterInstanceArn: S.optional(S.String),
+          RemoveContextProvider: S.optional(S.Boolean),
+          RemoveIdentityCenterInstance: S.optional(S.Boolean),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UpdateSAMLProviderRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ SAMLProviderArn: S.optional(S.String) }).pipe(ns)).annotate(
+        { identifier: "UpdateSAMLProviderResponse" },
+      );
+  }
+}
+function __c159(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ServerCertificateName: S.String,
+          NewPath: S.optional(S.String),
+          NewServerCertificateName: S.optional(S.String),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UpdateServerCertificateRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "UpdateServerCertificateResponse",
+      });
+  }
+}
+function __c160(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.optional(S.String),
+          ServiceSpecificCredentialId: S.String,
+          Status: S.String,
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UpdateServiceSpecificCredentialRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "UpdateServiceSpecificCredentialResponse",
+      });
+  }
+}
+function __c161(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.optional(S.String),
+          CertificateId: S.String,
+          Status: S.String,
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UpdateSigningCertificateRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "UpdateSigningCertificateResponse",
+      });
+  }
+}
+function __c162(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.String, SSHPublicKeyId: S.String, Status: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UpdateSSHPublicKeyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "UpdateSSHPublicKeyResponse",
+      });
+  }
+}
+function __c163(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.String,
+          NewPath: S.optional(S.String),
+          NewUserName: S.optional(S.String),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UpdateUserRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({ identifier: "UpdateUserResponse" });
+  }
+}
+function __c164(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          WorkloadIdentityProviderArn: S.String,
+          OutboundSigner: __S(3424, __c214, 0),
+          SigningDelayInHours: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UpdateWorkloadIdentityProviderOutboundSignerRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "UpdateWorkloadIdentityProviderOutboundSignerResponse",
+      });
+  }
+}
+function __c165(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Path: S.optional(S.String),
+          ServerCertificateName: S.String,
+          CertificateBody: S.String,
+          PrivateKey: SensitiveString,
+          CertificateChain: S.optional(S.String),
+          Tags: S.optional(__S(2721, __c170, 1)),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UploadServerCertificateRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          ServerCertificateMetadata: S.optional(__S(800, __c50, 0)),
+          Tags: S.optional(__S(2721, __c170, 1)),
+        }).pipe(ns),
+      ).annotate({ identifier: "UploadServerCertificateResponse" });
+  }
+}
+function __c166(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.optional(S.String), CertificateBody: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UploadSigningCertificateRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ Certificate: __S(1536, __c96, 0) }).pipe(ns)).annotate({
+        identifier: "UploadSigningCertificateResponse",
+      });
+  }
+}
+function __c167(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.String, SSHPublicKeyBody: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UploadSSHPublicKeyRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ SSHPublicKey: S.optional(__S(880, __c55, 0)) }).pipe(ns),
+      ).annotate({ identifier: "UploadSSHPublicKeyResponse" });
+  }
+}
+function __c168(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ DelegationRequestId: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "AcceptDelegationRequestRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "AcceptDelegationRequestResponse",
+      });
+  }
+}
+function __c169(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+    case 1:
+      return S.suspend(() => S.Struct({ Values: __S(2704, __c169, 0) })).annotate({
+        identifier: "ReplacementValueEntry",
+      });
+    case 2:
+      return S.Record(S.String, /*@__PURE__*/ __S(2705, __c169, 1).pipe(S.optional));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          TemplateArn: S.String,
+          TemplateMinorVersion: S.optional(S.Number),
+          ReplacementValues: S.optional(__S(2706, __c169, 2)),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "AcquireRoleRequest" });
+    case 4:
+      return S.suspend(() => S.Struct({ Role: __S(2738, __c171, 2) }).pipe(ns)).annotate({
+        identifier: "AcquireRoleResponse",
+      });
+  }
+}
+function __c170(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ Key: S.String, Value: S.String })).annotate({
+        identifier: "Tag",
+      });
+    case 1:
+      return S.Array(__S(2720, __c170, 0));
+  }
+}
+function __c171(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          LastUsedDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          Region: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "RoleLastUsed" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ TemplateArn: S.String, TemplateMinorVersion: S.Number }),
+      ).annotate({ identifier: "SourceRoleTemplate" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          Path: S.String,
+          RoleName: S.String,
+          RoleId: S.String,
+          Arn: S.String,
+          CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+          AssumeRolePolicyDocument: S.optional(S.String),
+          Description: S.optional(S.String),
+          MaxSessionDuration: S.optional(S.Number),
+          MaxSigninSessionDuration: S.optional(S.Number),
+          PermissionsBoundary: S.optional(__S(2752, __c172, 0)),
+          Tags: S.optional(__S(2721, __c170, 1)),
+          RoleLastUsed: S.optional(__S(2736, __c171, 0)),
+          SourceRoleTemplate: S.optional(__S(2737, __c171, 1)),
+        }),
+      ).annotate({ identifier: "Role" });
+  }
+}
+function __c172(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          PermissionsBoundaryType: S.optional(S.String),
+          PermissionsBoundaryArn: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "AttachedPermissionsBoundary" });
+  }
+}
+function __c173(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ OpenIDConnectProviderArn: S.String, ClientID: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "AddClientIDToOpenIDConnectProviderRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "AddClientIDToOpenIDConnectProviderResponse",
+      });
+  }
+}
+function __c174(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ InstanceProfileName: S.String, RoleName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "AddRoleToInstanceProfileRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "AddRoleToInstanceProfileResponse",
+      });
+  }
+}
+function __c175(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ GroupName: S.String, UserName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "AddUserToGroupRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "AddUserToGroupResponse",
+      });
+  }
+}
+function __c176(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ DelegationRequestId: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "AssociateDelegationRequestRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "AssociateDelegationRequestResponse",
+      });
+  }
+}
+function __c177(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ GroupName: S.String, PolicyArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "AttachGroupPolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "AttachGroupPolicyResponse",
+      });
+  }
+}
+function __c178(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ RoleName: S.String, PolicyArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "AttachRolePolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "AttachRolePolicyResponse",
+      });
+  }
+}
+function __c179(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.String, PolicyArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "AttachUserPolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "AttachUserPolicyResponse",
+      });
+  }
+}
+function __c180(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ OldPassword: SensitiveString, NewPassword: SensitiveString }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "ChangePasswordRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "ChangePasswordResponse",
+      });
+  }
+}
+function __c181(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.optional(S.String) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "CreateAccessKeyRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.String,
+          AccessKeyId: S.String,
+          Status: S.String,
+          SecretAccessKey: SensitiveString,
+          CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+        }),
+      ).annotate({ identifier: "AccessKey" });
+    case 2:
+      return S.suspend(() => S.Struct({ AccessKey: __S(2897, __c181, 1) }).pipe(ns)).annotate({
+        identifier: "CreateAccessKeyResponse",
+      });
+  }
+}
+function __c182(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ AccountAlias: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "CreateAccountAliasRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "CreateAccountAliasResponse",
+      });
+  }
+}
+function __c183(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          OwnerAccountId: S.optional(S.String),
+          Description: S.String,
+          Permissions: __S(2947, __c184, 3),
+          RequestMessage: S.optional(S.String),
+          RequestorWorkflowId: S.String,
+          RedirectUrl: S.optional(S.String),
+          NotificationChannel: S.String,
+          SessionDuration: S.Number,
+          OnlySendByOwner: S.optional(S.Boolean),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateDelegationRequestRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          ConsoleDeepLink: S.optional(S.String),
+          DelegationRequestId: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "CreateDelegationRequestResponse" });
+  }
+}
+function __c184(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Name: S.optional(S.String),
+          Values: S.optional(__S(2944, __c184, 0)),
+          Type: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "PolicyParameter" });
+    case 2:
+      return S.Array(__S(2945, __c184, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          PolicyTemplateArn: S.optional(S.String),
+          Parameters: S.optional(__S(2946, __c184, 2)),
+        }),
+      ).annotate({ identifier: "DelegationPermission" });
+  }
+}
+function __c185(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ Path: S.optional(S.String), GroupName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "CreateGroupRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ Group: __S(2976, __c186, 0) }).pipe(ns)).annotate({
+        identifier: "CreateGroupResponse",
+      });
+  }
+}
+function __c186(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Path: S.String,
+          GroupName: S.String,
+          GroupId: S.String,
+          Arn: S.String,
+          CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+        }),
+      ).annotate({ identifier: "Group" });
+  }
+}
+function __c187(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          InstanceProfileName: S.String,
+          Path: S.optional(S.String),
+          Tags: S.optional(__S(2721, __c170, 1)),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateInstanceProfileRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ InstanceProfile: __S(3008, __c188, 0) }).pipe(ns)).annotate(
+        { identifier: "CreateInstanceProfileResponse" },
+      );
+  }
+}
+function __c188(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Path: S.String,
+          InstanceProfileName: S.String,
+          InstanceProfileId: S.String,
+          Arn: S.String,
+          CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+          Roles: __S(3024, __c189, 0),
+          Tags: S.optional(__S(2721, __c170, 1)),
+        }),
+      ).annotate({ identifier: "InstanceProfile" });
+  }
+}
+function __c189(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(__S(2738, __c171, 2));
+  }
+}
+function __c190(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.optional(S.String),
+          Password: S.optional(SensitiveString),
+          PasswordResetRequired: S.optional(S.Boolean),
+          MaxSigninSessionDuration: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateLoginProfileRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ LoginProfile: __S(3056, __c191, 0) }).pipe(ns)).annotate({
+        identifier: "CreateLoginProfileResponse",
+      });
+  }
+}
+function __c191(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.String,
+          CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+          PasswordResetRequired: S.optional(S.Boolean),
+          MaxSigninSessionDuration: S.optional(S.Number),
+        }),
+      ).annotate({ identifier: "LoginProfile" });
+  }
+}
+function __c192(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Url: S.String,
+          ClientIDList: S.optional(__S(3088, __c193, 0)),
+          ThumbprintList: S.optional(__S(3104, __c194, 0)),
+          Tags: S.optional(__S(2721, __c170, 1)),
+          ContextProvider: S.optional(__S(3122, __c195, 2)),
+          IdentityCenterInstanceArn: S.optional(S.String),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateOpenIDConnectProviderRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          OpenIDConnectProviderArn: S.optional(S.String),
+          Tags: S.optional(__S(2721, __c170, 1)),
+        }).pipe(ns),
+      ).annotate({ identifier: "CreateOpenIDConnectProviderResponse" });
+  }
+}
+function __c193(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+  }
+}
+function __c194(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+  }
+}
+function __c195(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ SourceKey: S.String, TargetKey: S.optional(S.String) }),
+      ).annotate({ identifier: "ContextProviderKeyDefinition" });
+    case 1:
+      return S.Array(__S(3120, __c195, 0));
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          KeyDefinitionList: S.optional(__S(3121, __c195, 1)),
+          SubjectSourceKey: S.String,
+          SubjectTypeValue: S.optional(S.String),
+          SubjectTypeSourceKey: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "ContextProvider" });
+  }
+}
+function __c196(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          PolicyName: S.String,
+          Path: S.optional(S.String),
+          PolicyDocument: S.String,
+          Description: S.optional(S.String),
+          Tags: S.optional(__S(2721, __c170, 1)),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreatePolicyRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ Policy: S.optional(__S(3152, __c197, 0)) }).pipe(ns),
+      ).annotate({ identifier: "CreatePolicyResponse" });
+  }
+}
+function __c197(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          PolicyName: S.optional(S.String),
+          PolicyId: S.optional(S.String),
+          Arn: S.optional(S.String),
+          Path: S.optional(S.String),
+          DefaultVersionId: S.optional(S.String),
+          AttachmentCount: S.optional(S.Number),
+          PermissionsBoundaryUsageCount: S.optional(S.Number),
+          IsAttachable: S.optional(S.Boolean),
+          Description: S.optional(S.String),
+          CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          UpdateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          Tags: S.optional(__S(2721, __c170, 1)),
+        }),
+      ).annotate({ identifier: "Policy" });
+  }
+}
+function __c198(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          PolicyArn: S.String,
+          PolicyDocument: S.String,
+          SetAsDefault: S.optional(S.Boolean),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreatePolicyVersionRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ PolicyVersion: S.optional(__S(3184, __c199, 0)) }).pipe(ns),
+      ).annotate({ identifier: "CreatePolicyVersionResponse" });
+  }
+}
+function __c199(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Document: S.optional(S.String),
+          VersionId: S.optional(S.String),
+          IsDefaultVersion: S.optional(S.Boolean),
+          CreateDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+        }),
+      ).annotate({ identifier: "PolicyVersion" });
+  }
+}
+function __c200(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Path: S.optional(S.String),
+          RoleName: S.String,
+          AssumeRolePolicyDocument: S.String,
+          Description: S.optional(S.String),
+          MaxSessionDuration: S.optional(S.Number),
+          MaxSigninSessionDuration: S.optional(S.Number),
+          PermissionsBoundary: S.optional(S.String),
+          Tags: S.optional(__S(2721, __c170, 1)),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateRoleRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ Role: __S(2738, __c171, 2) }).pipe(ns)).annotate({
+        identifier: "CreateRoleResponse",
+      });
+  }
+}
+function __c201(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          SAMLMetadataDocument: S.String,
+          Name: S.String,
+          Tags: S.optional(__S(2721, __c170, 1)),
+          AssertionEncryptionMode: S.optional(S.String),
+          AddPrivateKey: S.optional(SensitiveString),
+          ContextProvider: S.optional(__S(3122, __c195, 2)),
+          IdentityCenterInstanceArn: S.optional(S.String),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateSAMLProviderRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          SAMLProviderArn: S.optional(S.String),
+          Tags: S.optional(__S(2721, __c170, 1)),
+        }).pipe(ns),
+      ).annotate({ identifier: "CreateSAMLProviderResponse" });
+  }
+}
+function __c202(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AWSServiceName: S.String,
+          Description: S.optional(S.String),
+          CustomSuffix: S.optional(S.String),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateServiceLinkedRoleRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ Role: S.optional(__S(2738, __c171, 2)) }).pipe(ns),
+      ).annotate({ identifier: "CreateServiceLinkedRoleResponse" });
+  }
+}
+function __c203(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          UserName: S.String,
+          ServiceName: S.String,
+          CredentialAgeDays: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateServiceSpecificCredentialRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ ServiceSpecificCredential: S.optional(__S(3264, __c204, 0)) }).pipe(ns),
+      ).annotate({ identifier: "CreateServiceSpecificCredentialResponse" });
+  }
+}
+function __c204(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+          ExpirationDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          ServiceName: S.String,
+          ServiceUserName: S.optional(S.String),
+          ServicePassword: S.optional(SensitiveString),
+          ServiceCredentialAlias: S.optional(S.String),
+          ServiceCredentialSecret: S.optional(SensitiveString),
+          ServiceSpecificCredentialId: S.String,
+          UserName: S.String,
+          Status: S.String,
+        }),
+      ).annotate({ identifier: "ServiceSpecificCredential" });
+  }
+}
+function __c205(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Path: S.optional(S.String),
+          UserName: S.String,
+          PermissionsBoundary: S.optional(S.String),
+          Tags: S.optional(__S(2721, __c170, 1)),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateUserRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ User: S.optional(__S(3296, __c206, 0)) }).pipe(ns),
+      ).annotate({ identifier: "CreateUserResponse" });
+  }
+}
+function __c206(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Path: S.String,
+          UserName: S.String,
+          UserId: S.String,
+          Arn: S.String,
+          CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+          PasswordLastUsed: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          PermissionsBoundary: S.optional(__S(2752, __c172, 0)),
+          Tags: S.optional(__S(2721, __c170, 1)),
+        }),
+      ).annotate({ identifier: "User" });
+  }
+}
+function __c207(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Path: S.optional(S.String),
+          VirtualMFADeviceName: S.String,
+          Tags: S.optional(__S(2721, __c170, 1)),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateVirtualMFADeviceRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ VirtualMFADevice: __S(3328, __c208, 0) }).pipe(ns),
+      ).annotate({ identifier: "CreateVirtualMFADeviceResponse" });
+  }
+}
+function __c208(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          SerialNumber: S.String,
+          Base32StringSeed: S.optional(SensitiveBlob),
+          QRCodePNG: S.optional(SensitiveBlob),
+          User: S.optional(__S(3296, __c206, 0)),
+          EnableDate: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          Tags: S.optional(__S(2721, __c170, 1)),
+        }),
+      ).annotate({ identifier: "VirtualMFADevice" });
+  }
+}
+function __c209(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ProviderName: S.String,
+          Description: S.optional(S.String),
+          Scheme: S.String,
+          WorkloadIdentityDomain: S.optional(S.String),
+          ResourceScope: S.optional(S.String),
+          Tags: S.optional(__S(2721, __c170, 1)),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateWorkloadIdentityProviderRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Arn: S.String,
+          ResourceScope: S.String,
+          ProviderName: S.String,
+          ProviderId: S.String,
+          Description: S.optional(S.String),
+          Scheme: S.String,
+          WorkloadIdentityDomain: S.optional(S.String),
+          OutboundSigners: S.optional(__S(3364, __c210, 4)),
+          Tags: S.optional(__S(2721, __c170, 1)),
+          CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+        }).pipe(ns),
+      ).annotate({ identifier: "CreateWorkloadIdentityProviderResponse" });
+  }
+}
+function __c210(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Configuration: S.optional(__S(3392, __c212, 0)),
+          Status: S.optional(S.String),
+          StartSigningTime: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          EndSigningTime: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+          DiscoveryExpirationTime: S.optional(
+            T.DateFromString.pipe(T.TimestampFormat("date-time")),
+          ),
+        }),
+      ).annotate({ identifier: "WorkloadIdentityX509OutboundSignerDetail" });
+    case 1:
+      return S.Array(__S(3360, __c210, 0));
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          SigningAlgorithm: S.optional(S.String),
+          Configuration: S.optional(__S(3376, __c211, 0)),
+          StartSigningTime: S.optional(T.DateFromString.pipe(T.TimestampFormat("date-time"))),
+        }),
+      ).annotate({ identifier: "WorkloadIdentityJwtOutboundSignerDetail" });
+    case 3:
+      return S.Array(__S(3362, __c210, 2));
+    case 4:
+      return S.suspend(() =>
+        S.Struct({
+          X509: S.optional(__S(3361, __c210, 1)),
+          Jwt: S.optional(__S(3363, __c210, 3)),
+          OidcIssuerUri: S.optional(S.String),
+          BundleEndpointUrl: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "WorkloadIdentityOutboundSigners" });
+  }
+}
+function __c211(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ KeyAlgorithm: S.String })).annotate({
+        identifier: "WorkloadIdentityJwtSignerConfiguration",
+      });
+  }
+}
+function __c212(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ CertificateAuthorityId: S.String, AccountId: S.String }),
+      ).annotate({ identifier: "WorkloadIdentityPrivateCa" });
+  }
+}
+function __c213(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          WorkloadIdentityProviderArn: S.String,
+          OutboundSigner: __S(3424, __c214, 0),
+          SigningDelayInHours: S.optional(S.Number),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateWorkloadIdentityProviderOutboundSignerRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "CreateWorkloadIdentityProviderOutboundSignerResponse",
+      });
+  }
+}
+function __c214(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Union([/*@__PURE__*/ S.Struct({ X509: __S(3392, __c212, 0) })]);
+  }
+}
+function __c215(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+    case 1:
+      return S.suspend(() => S.Struct({ Values: __S(3440, __c215, 0) })).annotate({
+        identifier: "WorkloadIdentityReplacementValueEntry",
+      });
+    case 2:
+      return S.Record(S.String, /*@__PURE__*/ __S(3441, __c215, 1).pipe(S.optional));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          TemplateDefinitionArn: S.String,
+          ReplacementValues: S.optional(__S(3442, __c215, 2)),
+        }),
+      ).annotate({ identifier: "WorkloadIdentityTemplateDefinitionType" });
+    case 4:
+      return S.suspend(() =>
+        S.Struct({
+          Name: S.optional(S.String),
+          Description: S.optional(S.String),
+          ResourceScope: S.optional(S.String),
+          WorkloadIdentityProviderArn: S.optional(S.String),
+          PathPrefix: S.optional(S.String),
+          PathPattern: S.optional(S.String),
+          AttestationPolicy: S.optional(S.String),
+          Tags: S.optional(__S(2721, __c170, 1)),
+          TemplateDefinition: S.optional(__S(3443, __c215, 3)),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateWorkloadIdentityTemplateRequest" });
+    case 5:
+      return S.suspend(() =>
+        S.Struct({
+          Name: S.String,
+          TemplateId: S.String,
+          Description: S.optional(S.String),
+          ResourceScope: S.String,
+          Arn: S.String,
+          WorkloadIdentityProviderArn: S.String,
+          PathPrefix: S.optional(S.String),
+          PathPattern: S.String,
+          AttestationPolicy: S.optional(S.String),
+          Tags: S.optional(__S(2721, __c170, 1)),
+          CreateDate: T.DateFromString.pipe(T.TimestampFormat("date-time")),
+        }).pipe(ns),
+      ).annotate({ identifier: "CreateWorkloadIdentityTemplateResponse" });
+  }
+}
+function __c216(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.optional(S.String), SerialNumber: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeactivateMFADeviceRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeactivateMFADeviceResponse",
+      });
+  }
+}
+function __c217(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.optional(S.String), AccessKeyId: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteAccessKeyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeleteAccessKeyResponse",
+      });
+  }
+}
+function __c218(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ AccountAlias: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteAccountAliasRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeleteAccountAliasResponse",
+      });
+  }
+}
+function __c219(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteAccountPasswordPolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeleteAccountPasswordPolicyResponse",
+      });
+  }
+}
+function __c220(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ GroupName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteGroupRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({ identifier: "DeleteGroupResponse" });
+  }
+}
+function __c221(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ GroupName: S.String, PolicyName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteGroupPolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeleteGroupPolicyResponse",
+      });
+  }
+}
+function __c222(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ InstanceProfileName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteInstanceProfileRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeleteInstanceProfileResponse",
+      });
+  }
+}
+function __c223(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.optional(S.String) }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteLoginProfileRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeleteLoginProfileResponse",
+      });
+  }
+}
+function __c224(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ OpenIDConnectProviderArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteOpenIDConnectProviderRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeleteOpenIDConnectProviderResponse",
+      });
+  }
+}
+function __c225(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ PolicyArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeletePolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeletePolicyResponse",
+      });
+  }
+}
+function __c226(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ PolicyArn: S.String, VersionId: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeletePolicyVersionRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeletePolicyVersionResponse",
+      });
+  }
+}
+function __c227(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ RoleName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteRoleRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({ identifier: "DeleteRoleResponse" });
+  }
+}
+function __c228(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ RoleName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteRolePermissionsBoundaryRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeleteRolePermissionsBoundaryResponse",
+      });
+  }
+}
+function __c229(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ RoleName: S.String, PolicyName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteRolePolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeleteRolePolicyResponse",
+      });
+  }
+}
+function __c230(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ SAMLProviderArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteSAMLProviderRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeleteSAMLProviderResponse",
+      });
+  }
+}
+function __c231(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ServerCertificateName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteServerCertificateRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeleteServerCertificateResponse",
+      });
+  }
+}
+function __c232(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ RoleName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteServiceLinkedRoleRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ DeletionTaskId: S.String }).pipe(ns)).annotate({
+        identifier: "DeleteServiceLinkedRoleResponse",
+      });
+  }
+}
+function __c233(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.optional(S.String), ServiceSpecificCredentialId: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteServiceSpecificCredentialRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeleteServiceSpecificCredentialResponse",
+      });
+  }
+}
+function __c234(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.optional(S.String), CertificateId: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteSigningCertificateRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeleteSigningCertificateResponse",
+      });
+  }
+}
+function __c235(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.String, SSHPublicKeyId: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteSSHPublicKeyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeleteSSHPublicKeyResponse",
+      });
+  }
+}
+function __c236(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteUserRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({ identifier: "DeleteUserResponse" });
+  }
+}
+function __c237(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteUserPermissionsBoundaryRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeleteUserPermissionsBoundaryResponse",
+      });
+  }
+}
+function __c238(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ UserName: S.String, PolicyName: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteUserPolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeleteUserPolicyResponse",
+      });
+  }
+}
+function __c239(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ SerialNumber: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteVirtualMFADeviceRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeleteVirtualMFADeviceResponse",
+      });
+  }
+}
+function __c240(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ WorkloadIdentityProviderArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteWorkloadIdentityProviderRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ DeletionTaskId: S.optional(S.String) }).pipe(ns)).annotate({
+        identifier: "DeleteWorkloadIdentityProviderResponse",
+      });
+  }
+}
+function __c241(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          WorkloadIdentityProviderArn: S.String,
+          OutboundSigner: __S(3424, __c214, 0),
+        }).pipe(T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "DeleteWorkloadIdentityProviderOutboundSignerRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          WorkloadIdentityProviderArn: S.String,
+          OutboundSigner: __S(3424, __c214, 0),
+          Status: S.String,
+        }).pipe(ns),
+      ).annotate({ identifier: "DeleteWorkloadIdentityProviderOutboundSignerResponse" });
+  }
+}
+function __c242(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ WorkloadIdentityProviderArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteWorkloadIdentityProviderResourcePolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeleteWorkloadIdentityProviderResourcePolicyResponse",
+      });
+  }
+}
+function __c243(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ WorkloadIdentityTemplateArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteWorkloadIdentityTemplateRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ WorkloadIdentityTemplateArn: S.String, Status: S.String }).pipe(ns),
+      ).annotate({ identifier: "DeleteWorkloadIdentityTemplateResponse" });
+  }
+}
+function __c244(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ WorkloadIdentityTemplateArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteWorkloadIdentityTemplateAttestationPolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DeleteWorkloadIdentityTemplateAttestationPolicyResponse",
+      });
+  }
+}
+function __c245(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ GroupName: S.String, PolicyArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DetachGroupPolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DetachGroupPolicyResponse",
+      });
+  }
+}
+function __c246(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ RoleName: S.String, PolicyArn: S.String }).pipe(
+          T.all(ns, T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DetachRolePolicyRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "DetachRolePolicyResponse",
+      });
+  }
+}
+// Schema table: entry i is schema j of builder f, made on first reach.
+function __S(i: number, f: (j: number) => unknown, j: number): any {
+  return (__s[i] ??= __L.at(f, j));
+}
