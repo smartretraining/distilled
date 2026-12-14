@@ -27,9 +27,18 @@ export const EFFECT_HTTP = (() => {
 })();
 
 /** Every SDK package (everything under packages/ except core). */
+// The fork's @smartretraining packages build with tsrs alone and keep their
+// own exports; bundle-lib rejects them, so the bench leaves them out.
 export const listSdks = (): string[] =>
   readdirSync(PACKAGES)
-    .filter((name) => name !== "core" && existsSync(join(PACKAGES, name, "package.json")))
+    .filter(
+      (name) =>
+        name !== "core" &&
+        existsSync(join(PACKAGES, name, "package.json")) &&
+        !readJson<{ name: string }>(join(PACKAGES, name, "package.json")).name.startsWith(
+          "@smartretraining/",
+        ),
+    )
     .sort();
 
 export const readJson = <T = any>(path: string): T => JSON.parse(readFileSync(path, "utf8")) as T;

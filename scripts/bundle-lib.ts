@@ -1238,11 +1238,16 @@ const dirs = (
     : readdirSync(join(ROOT, "packages")).map((p) => join(ROOT, "packages", p))
 )
   // core has its own plan; dev (the unpublished generator) ships no lib to bundle.
+  // The fork's @smartretraining packages ship tsrs's lib/ from
+  // release-smartretraining.yml, without the lazy service layout.
   .filter(
     (d) =>
       !d.endsWith(join("packages", "core")) &&
       !d.endsWith(join("packages", "dev")) &&
-      existsSync(join(d, "lib")),
+      existsSync(join(d, "lib")) &&
+      !JSON.parse(readFileSync(join(d, "package.json"), "utf8")).name.startsWith(
+        "@smartretraining/",
+      ),
   );
 
 /** Packages whose package.json `exports` do not match their lazy service layout. */
