@@ -1,5 +1,5 @@
 /**
- * BoxDiceProtocol — hand-written.
+ * BoxDiceProtocol -- hand-written.
  *
  * Box+Dice speaks plain JSON REST with no response envelope: a successful body
  * IS `{ data, paging }` (or the record itself on a detail read), so there is
@@ -7,7 +7,7 @@
  *
  * What this layer does absorb:
  *
- * 1. THE BESPOKE AUTH SCHEME. `Authorization: Api-Key token=<token>` — not
+ * 1. THE BESPOKE AUTH SCHEME. `Authorization: Api-Key token=<token>` -- not
  *    Bearer, not Basic. The blueprint declares it in prose rather than as a
  *    security scheme, so it never reaches the generated operations; it is
  *    supplied here from {@link Credentials}.
@@ -22,7 +22,7 @@
  *    `unknownError` keeps the structured map on {@link BoxDiceApiError}.
  *
  * 4. THE 204 THAT ENDS EVERY COLLECTION. Box+Dice does not mark the end of a
- *    feed by omitting `paging.next` — it answers HTTP 204 with an empty body,
+ *    feed by omitting `paging.next` -- it answers HTTP 204 with an empty body,
  *    which core's REST protocol turns into `{}`. That will not decode against
  *    a paginated response, because core PROMOTES the pagination items member
  *    to required (`@distilled.cloud/dev` codegen/generator.ts) so `.items` always has something to
@@ -30,7 +30,7 @@
  *    request. {@link normaliseEmptyBody} supplies the empty page instead, and
  *    `src/pagination.ts` ends the stream on it.
  *
- *    This is a contract between three files — the required-ness lives in
+ *    This is a contract between three files -- the required-ness lives in
  *    core's generator, the repair here, and the termination check in
  *    pagination.ts. Test `decode.test.ts > decodes the empty body a 204
  *    leaves behind` is what holds it together.
@@ -39,7 +39,7 @@
  * rides on ordinary 200s and 204s as well as 429s. Core's retry policy already
  * honours a server-supplied `retryAfter` on the errors it raises; the hint on
  * a SUCCESSFUL response is advisory pacing for a sync loop and is deliberately
- * not acted on here — a protocol layer that slept on success would make every
+ * not acted on here -- a protocol layer that slept on success would make every
  * single call look slow.
  */
 
@@ -74,7 +74,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
  * First human-readable message from either error shape.
  *
  * `{ errors: { name: ["is too long"] } }` is flattened to
- * `"name is too long"` — the field name is the useful half and is otherwise
+ * `"name is too long"` -- the field name is the useful half and is otherwise
  * lost by the time the message reaches a log line. The unflattened map stays
  * available on {@link BoxDiceApiError.errors}.
  */
@@ -120,7 +120,7 @@ const errorDetail = (body: unknown): unknown =>
   isRecord(body) ? (body.errors ?? body.error) : undefined;
 
 export const BoxDiceProtocol = /*@__PURE__*/ restProtocol({
-  // The Credentials service holds an effect — resolving it here (per
+  // The Credentials service holds an effect -- resolving it here (per
   // request, on the calling fiber) picks up context-provided credentials,
   // which is what lets one process sync many agencies.
   credentials: /*@__PURE__*/ Effect.flatten(Credentials),

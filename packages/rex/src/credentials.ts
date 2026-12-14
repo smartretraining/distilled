@@ -8,15 +8,15 @@
  * `protocol.ts`).
  *
  * Three ways to provide credentials:
- *   - `CredentialsFromToken(token, { appIdentifier })` — you already have a
+ *   - `CredentialsFromToken(token, { appIdentifier })` -- you already have a
  *     token.
- *   - `CredentialsFromEnv` — reads `REX_API_TOKEN`, or falls back to
+ *   - `CredentialsFromEnv` -- reads `REX_API_TOKEN`, or falls back to
  *     `REX_EMAIL` + `REX_PASSWORD` and performs the login exchange; always
  *     requires `REX_APP_IDENTIFIER`.
  *   - construct the `Credentials` service directly.
  *
  * All of them require an app identifier (`X-App-Identifier`, sent on every
- * request) — see {@link Config.appIdentifier}.
+ * request) -- see {@link Config.appIdentifier}.
  *
  * Following the core convention, the `Credentials` service holds an
  * *effect* resolving the current config; the protocol layer runs it per
@@ -46,7 +46,7 @@ export interface Config {
    * Sent as `X-App-Identifier` on every request (login included). Rex
    * mandates that every integration identify itself with a stable value
    * following the convention `Integration:Company:Service` (see the Rex
-   * "integrations" docs) — a prerequisite for Rex Verified Integrator
+   * "integrations" docs) -- a prerequisite for Rex Verified Integrator
    * status. Required, with no default: a fallback would attribute your
    * traffic to someone else's integration.
    */
@@ -122,7 +122,7 @@ const missingCredentials = new ConfigError({
 
 const missingAppIdentifier = new ConfigError({
   message:
-    "Rex requires REX_APP_IDENTIFIER — the X-App-Identifier sent on every " +
+    "Rex requires REX_APP_IDENTIFIER -- the X-App-Identifier sent on every " +
     'request, following Rex\'s "Integration:Company:Service" convention',
 });
 

@@ -41,8 +41,8 @@ import * as Schema from "@distilled.cloud/core/schema-lite-typed";
  * on the specific failure.
  *
  * Deliberately NOT categorised as a server error. Envelope errors are
- * *logical* failures — a missing record, a validation complaint, a bad
- * method call — and the transient retry policy retries server errors
+ * *logical* failures -- a missing record, a validation complaint, a bad
+ * method call -- and the transient retry policy retries server errors
  * indefinitely. Categorising these as server errors made a plain
  * "record not found" spend 27 seconds in exponential backoff before
  * surfacing, since it can never succeed on retry.
@@ -82,7 +82,7 @@ export class UnknownRexError
     UnknownErrorFields,
   ) {}
 
-/** Schema parse error wrapper — raised when a response fails schema decoding. */
+/** Schema parse error wrapper -- raised when a response fails schema decoding. */
 export class RexParseError
   extends /*@__PURE__*/ Schema.TaggedError<RexParseError>()("RexParseError", {
     body: Schema.Unknown,
@@ -92,7 +92,7 @@ export class RexParseError
 /**
  * The errors declared on the Rex service: every generated operation lists
  * them as its `serviceErrors`, so any of core's status classes (401, 404,
- * 429, the 5xx …) can come back from any call.
+ * 429, the 5xx ...) can come back from any call.
  */
 export const RexServiceErrors = API_ERRORS;
 export type RexServiceError = InstanceType<(typeof RexServiceErrors)[number]>;

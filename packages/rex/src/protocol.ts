@@ -1,5 +1,5 @@
 /**
- * RexProtocol — hand-written.
+ * RexProtocol -- hand-written.
  *
  * Rex is an RPC-style API. Every operation is a `POST` to
  * `/v1/rex/{Service}::{method}` whose JSON body is the method's named
@@ -11,14 +11,14 @@
  *
  * `build-openapi.ts` emits one OpenAPI operation per Rex method, with the
  * `{Service}::{method}` URL as the path and all arguments as a JSON request
- * body. Generated output schemas describe the *inner* `result` payload —
+ * body. Generated output schemas describe the *inner* `result` payload --
  * envelope unwrapping happens here, so generated schemas stay clean.
  *
  * Auth: session token (see `credentials.ts`) sent as `Authorization: Bearer`,
  * plus the mandatory `X-App-Identifier` integration header
- * (`Integration:Company:Service` — see `credentials.ts`).
+ * (`Integration:Company:Service` -- see `credentials.ts`).
  *
- * ─────────────────────────────────────────────────────────────────────────
+ * -------------------------------------------------------------------------
  * ENVELOPE ERRORS AS TYPED ERRORS:
  * Rex returns logical failures as HTTP 200 with a non-null `error` in the
  * envelope. The REST factory's error path only runs for non-2xx responses,
@@ -31,7 +31,7 @@
  * {@link RexApiError} is part of the protocol's error type, so every
  * operation carries it and `Effect.catch("RexApiError", ...)` works on all
  * of them.
- * ─────────────────────────────────────────────────────────────────────────
+ * -------------------------------------------------------------------------
  */
 
 import type { ErrorOf, Protocol } from "@distilled.cloud/core/protocol";
@@ -103,7 +103,7 @@ const envelopeError = (text: string): RexApiError | undefined => {
 const transformResponse = (body: unknown): unknown => {
   const env = decodeEnvelope(body);
   if (env._tag === "None") {
-    // Not an envelope — hand the raw body to the output schema as-is.
+    // Not an envelope -- hand the raw body to the output schema as-is.
     return body;
   }
   const { result } = env.value;
@@ -118,7 +118,7 @@ const transformResponse = (body: unknown): unknown => {
  * `error` object rather than the body's top level.
  */
 const baseProtocol = /*@__PURE__*/ restProtocol({
-  // The Credentials service holds an effect — resolving it here (per
+  // The Credentials service holds an effect -- resolving it here (per
   // request, on the calling fiber) picks up context-provided credentials.
   credentials: /*@__PURE__*/ Effect.flatten(Credentials),
   baseUrl: (creds) => creds.apiBaseUrl,
@@ -137,7 +137,7 @@ const baseProtocol = /*@__PURE__*/ restProtocol({
    * error responses too, and its statuses do not always land in the shared
    * status map (a missing record comes back as a Rex exception, not a 404).
    * So when the body carries an envelope error, surface the structured
-   * {@link RexApiError} — with its `type` and `code` — rather than flattening
+   * {@link RexApiError} -- with its `type` and `code` -- rather than flattening
    * it into {@link UnknownRexError}. Only bodies with no envelope error at
    * all fall through to the unknown case.
    */

@@ -2,7 +2,7 @@
  * Rex webhook delivery payloads.
  *
  * The generated `AdminWebhooks` operations in `src/operations/` cover the
- * *management* API — creating, reading, updating, purging, and health of
+ * *management* API -- creating, reading, updating, purging, and health of
  * webhook subscriptions. They do **not** describe the shape of the HTTP
  * `POST` body Rex sends to your callback URL when an event fires; Rex's
  * `describe` introspection has no schema for that.
@@ -13,9 +13,9 @@
  * Rex sends one of two payload formats, chosen per-subscription via
  * `send_format_id`:
  *
- *   - `v1_full_change_detail` — carries `pre` / `post` record snapshots.
+ *   - `v1_full_change_detail` -- carries `pre` / `post` record snapshots.
  *     `pre` is `null` for "create" events.
- *   - `v1_context_only` — carries only a `context` with the `record_id`,
+ *   - `v1_context_only` -- carries only a `context` with the `record_id`,
  *     which you then `{Service}::read` yourself.
  *
  * @example
@@ -58,7 +58,7 @@ export type WebhookTriggeredByUser = typeof WebhookTriggeredByUser.Type;
 export const WebhookContext = Schema.Struct({
   /** Rex service the record belongs to, e.g. `"Notes"`, `"Listings"`. */
   service: Schema.optional(Schema.String),
-  /** Numeric record id — pass to `{Service}::read` for context-only events. */
+  /** Numeric record id -- pass to `{Service}::read` for context-only events. */
   record_id: Schema.optional(Schema.Union([Schema.Number, Schema.String])),
   account_id: Schema.optional(Schema.String),
   triggered_by_user: Schema.optional(Schema.NullOr(WebhookTriggeredByUser)),
@@ -67,7 +67,7 @@ export type WebhookContext = typeof WebhookContext.Type;
 
 /**
  * A record snapshot inside a full-change-detail payload. The concrete shape
- * depends on the originating service, so it is kept open — narrow it against
+ * depends on the originating service, so it is kept open -- narrow it against
  * the relevant generated `*Output` schema once you know `context.service`.
  */
 export const WebhookRecordSnapshot = Schema.Record(Schema.String, Schema.Unknown);
@@ -93,7 +93,7 @@ export const WebhookContextOnlyPayload = Schema.Struct({
 });
 export type WebhookContextOnlyPayload = typeof WebhookContextOnlyPayload.Type;
 
-/** Either delivery format — discriminated by `payload.format`. */
+/** Either delivery format -- discriminated by `payload.format`. */
 export const WebhookPayload = Schema.Union([WebhookFullChangePayload, WebhookContextOnlyPayload]);
 export type WebhookPayload = typeof WebhookPayload.Type;
 

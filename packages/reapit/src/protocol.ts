@@ -1,5 +1,5 @@
 /**
- * ReapitProtocol — hand-written.
+ * ReapitProtocol -- hand-written.
  *
  * Reapit (Agentbox) speaks header-authenticated JSON REST with two quirks
  * that this layer absorbs so generated operations stay clean:
@@ -15,8 +15,8 @@
  *    `{ "response": { "items": "6894", "current": "1", "last": "2298",
  *    "contacts": [...] } }`. `transformResponse` unwraps it, so generated
  *    output schemas describe the inner object. (The vendor OpenAPI document
- *    is inconsistent about this — it models the envelope on some operations
- *    and omits it on others — but the live API is uniform. See
+ *    is inconsistent about this -- it models the envelope on some operations
+ *    and omits it on others -- but the live API is uniform. See
  *    `scripts/convert.ts`, which normalises the document to match.)
  *
  * Errors arrive in three interchangeable shapes, sometimes two at once:
@@ -29,7 +29,7 @@
  * {@link ReapitVersionError} (code 300), a status-mapped class, or
  * {@link ReapitApiError}.
  *
- * NOTE ON NUMBERS: Reapit returns every scalar as a JSON string — `"6894"`,
+ * NOTE ON NUMBERS: Reapit returns every scalar as a JSON string -- `"6894"`,
  * `"1"`, ids like `"12P0168"`. Only booleans are real booleans. Numeric
  * coercion is handled in the generated schemas (see `scripts/convert.ts`),
  * not here, so the raw wire shape stays visible at this layer.
@@ -86,7 +86,7 @@ const extractErrors = (body: unknown): readonly ReapitErrorEntry[] => {
     return envelope.errors as readonly ReapitErrorEntry[];
   }
 
-  // `{ errorCode, errorMessage }` — the routing-layer shape, which also
+  // `{ errorCode, errorMessage }` -- the routing-layer shape, which also
   // appears under a capitalised `Response` key alongside the envelope above.
   const flat = isRecord(body.Response) ? body.Response : body;
   if (flat.errorCode !== undefined || flat.errorMessage !== undefined) {
@@ -107,7 +107,7 @@ const asString = (v: string | number | undefined): string | undefined =>
 
 /**
  * Unwrap the `{ response: ... }` envelope before schema decode. Bodies that
- * are not enveloped (or that carry only errors) are handed through as-is —
+ * are not enveloped (or that carry only errors) are handed through as-is --
  * the error path runs separately, off the HTTP status.
  */
 const transformResponse = (body: unknown): unknown => {
@@ -117,7 +117,7 @@ const transformResponse = (body: unknown): unknown => {
 };
 
 const baseProtocol = /*@__PURE__*/ restProtocol({
-  // The Credentials service holds an effect — resolving it here (per
+  // The Credentials service holds an effect -- resolving it here (per
   // request, on the calling fiber) picks up context-provided credentials.
   credentials: /*@__PURE__*/ Effect.flatten(Credentials),
   baseUrl: (creds) => creds.apiBaseUrl,

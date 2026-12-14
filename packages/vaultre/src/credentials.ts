@@ -1,5 +1,5 @@
 /**
- * VaultRE credentials — hand-written.
+ * VaultRE credentials -- hand-written.
  *
  * VaultRE requires TWO secrets on every request, and they belong to different
  * parties:
@@ -34,9 +34,9 @@ import * as Redacted from "effect/Redacted";
 export const DEFAULT_API_BASE_URL = "https://ap-southeast-2.api.vaultre.com.au/api/v1.3";
 
 export interface Config {
-  /** Integrator key — the `X-Api-Key` header. */
+  /** Integrator key -- the `X-Api-Key` header. */
   readonly apiKey: Redacted.Redacted<string>;
-  /** The agency's access token — the `Authorization: Bearer` header. */
+  /** The agency's access token -- the `Authorization: Bearer` header. */
   readonly accessToken: Redacted.Redacted<string>;
   /** API origin including the version path segment. */
   readonly apiBaseUrl: string;

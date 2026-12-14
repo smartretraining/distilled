@@ -1,5 +1,5 @@
 /**
- * Reapit (Agentbox) credentials — hand-written.
+ * Reapit (Agentbox) credentials -- hand-written.
  *
  * The Reapit Sales API authenticates with a client ID / API key header pair:
  *
@@ -37,9 +37,9 @@ export type ApiVersion = "1" | "2";
 export const DEFAULT_API_VERSION: ApiVersion = "2";
 
 export interface Config {
-  /** Agency client ID — the `X-Client-ID` header. */
+  /** Agency client ID -- the `X-Client-ID` header. */
   readonly clientId: Redacted.Redacted<string>;
-  /** Client API key — the `X-API-Key` header. */
+  /** Client API key -- the `X-API-Key` header. */
   readonly apiKey: Redacted.Redacted<string>;
   /** API origin, e.g. `https://api.agentboxcrm.com.au`. */
   readonly apiBaseUrl: string;

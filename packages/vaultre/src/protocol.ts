@@ -1,5 +1,5 @@
 /**
- * VaultreProtocol — hand-written.
+ * VaultreProtocol -- hand-written.
  *
  * VaultRE speaks plain JSON REST with no response envelope: a successful body
  * IS the record, or `{ items, totalItems, totalPages, urls }` on a collection.
@@ -25,7 +25,7 @@
  * NOTHING HERE HAS BEEN RUN AGAINST A LIVE ACCOUNT. The error shape is read
  * off the vendor document, not observed. If a real failure arrives in some
  * other shape it falls through to {@link UnknownVaultreError} with the body
- * attached, which is the safe direction — see `test/protocol.test.ts`.
+ * attached, which is the safe direction -- see `test/protocol.test.ts`.
  */
 
 import type { ErrorOf } from "@distilled.cloud/core/protocol";
@@ -73,7 +73,7 @@ const errorCode = (body: unknown): string | undefined =>
   isRecord(body) ? asString(body.code) : undefined;
 
 export const VaultreProtocol = /*@__PURE__*/ restProtocol({
-  // The Credentials service holds an effect — resolving it here (per
+  // The Credentials service holds an effect -- resolving it here (per
   // request, on the calling fiber) picks up context-provided credentials,
   // which is what lets one process sync many agencies off one integrator
   // key.
@@ -90,7 +90,7 @@ export const VaultreProtocol = /*@__PURE__*/ restProtocol({
     // The typed error classes the generator emits declare `code: number`,
     // and core hands them `best.code ?? 0` after discarding any non-numeric
     // code (`matchTypedError`, core/protocol-http). VaultRE's codes are
-    // strings — `INVALID_PHOTO_IDS: [99999]` — so the message is the only
+    // strings -- `INVALID_PHOTO_IDS: [99999]` -- so the message is the only
     // channel that reaches the caller intact.
     return {
       code,

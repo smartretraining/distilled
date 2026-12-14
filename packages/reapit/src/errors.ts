@@ -3,7 +3,7 @@
  *
  * Re-exports the common HTTP errors from core and adds the Reapit fallback
  * errors. The generated service module additionally defines its own
- * per-status matcher classes for the statuses each operation declares —
+ * per-status matcher classes for the statuses each operation declares --
  * those share `_tag`s with the core classes here, so `catch` works against
  * either.
  *
@@ -43,7 +43,7 @@ import * as Schema from "@distilled.cloud/core/schema-lite-typed";
  */
 /**
  * Deliberately NOT categorised as a server error. These are *logical*
- * failures — a missing required filter, a malformed body — and the transient
+ * failures -- a missing required filter, a malformed body -- and the transient
  * retry policy retries server errors indefinitely, so categorising them that
  * way makes a request that can never succeed spend ~30s in exponential
  * backoff before surfacing.
@@ -54,7 +54,7 @@ import * as Schema from "@distilled.cloud/core/schema-lite-typed";
  */
 export class ReapitApiError
   extends /*@__PURE__*/ Schema.TaggedError<ReapitApiError>()("ReapitApiError", {
-    /** Reapit error code — usually the HTTP status as a string, e.g. "422". */
+    /** Reapit error code -- usually the HTTP status as a string, e.g. "422". */
     code: /*@__PURE__*/ Schema.optional(Schema.String),
     /** Short error class, e.g. "Unprocessable Entity Http Exception". */
     title: /*@__PURE__*/ Schema.optional(Schema.String),
@@ -80,7 +80,7 @@ export class ReapitVersionError
   }).pipe(Category.withBadRequestError) {}
 
 /**
- * Unknown Reapit error — returned when nothing else matches a non-5xx
+ * Unknown Reapit error -- returned when nothing else matches a non-5xx
  * failure. An undeclared 5xx is core's retryable `InternalServerError`.
  */
 export class UnknownReapitError
@@ -89,7 +89,7 @@ export class UnknownReapitError
     UnknownErrorFields,
   ) {}
 
-/** Schema parse error wrapper — raised when a response fails schema decoding. */
+/** Schema parse error wrapper -- raised when a response fails schema decoding. */
 export class ReapitParseError
   extends /*@__PURE__*/ Schema.TaggedError<ReapitParseError>()("ReapitParseError", {
     body: Schema.Unknown,
@@ -99,7 +99,7 @@ export class ReapitParseError
 /**
  * The errors declared on the Reapit service: every generated operation
  * lists them as its `serviceErrors`, so any of core's status classes (401,
- * 404, 429, the 5xx …) can come back from any call.
+ * 404, 429, the 5xx ...) can come back from any call.
  */
 export const ReapitServiceErrors = API_ERRORS;
 export type ReapitServiceError = InstanceType<(typeof ReapitServiceErrors)[number]>;
