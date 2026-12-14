@@ -1,4 +1,3 @@
-import { type Policy, throttlingFactory, transientFactory } from "@distilled.cloud/core/retry";
 /**
  * VaultRE retry configuration.
  *
@@ -19,6 +18,8 @@ import { type Policy, throttlingFactory, transientFactory } from "@distilled.clo
  * The 10,000-per-day quota does not clear until 00:00 UTC, so retrying
  * through one only burns the wait.
  */
+
+import { type Policy, throttlingFactory, transientFactory } from "@distilled.cloud/core/retry";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

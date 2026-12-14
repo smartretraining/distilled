@@ -1,10 +1,3 @@
-import {
-  getItems,
-  getPath,
-  isTerminalToken,
-  type PaginatedTrait,
-  type PaginationStrategy,
-} from "@distilled.cloud/core/pagination";
 /**
  * Box+Dice pagination — hand-written.
  *
@@ -41,6 +34,14 @@ import {
  * because a `Stream` that never ends is the wrong shape for `.pages()`. Resume
  * later by passing the last cursor back in as `after`.
  */
+
+import {
+  getItems,
+  getPath,
+  isTerminalToken,
+  type PaginatedTrait,
+  type PaginationStrategy,
+} from "@distilled.cloud/core/pagination";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 
@@ -63,7 +64,13 @@ export const nextCursor = (next: unknown): string | undefined => {
     // relative `next` (which the blueprint never shows, but which costs
     // nothing to tolerate) still advances.
     const match = /[?&]after=([^&]+)/.exec(next);
-    return match ? decodeURIComponent(match[1]!) : undefined;
+    if (!match) return undefined;
+    try {
+      return decodeURIComponent(match[1]!);
+    } catch {
+      // A malformed escape: no cursor, so the traversal ends here.
+      return undefined;
+    }
   }
 };
 

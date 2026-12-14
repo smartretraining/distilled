@@ -1,3 +1,4 @@
+import * as ResponseValidation from "@distilled.cloud/core/response-validation";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
@@ -42,6 +43,8 @@ export const stubClient = (
       FetchHttpClient.layer,
       Layer.succeed(FetchHttpClient.Fetch, fetch),
       fromApiKey({ apiKey: "integrator-key", accessToken: "agency-token" }),
+      // Without a validating mode the protocol returns a body unchecked.
+      ResponseValidation.additionalProperties,
     ),
   };
 };

@@ -1,8 +1,3 @@
-import {
-  getPath,
-  type PaginatedTrait,
-  type PaginationStrategy,
-} from "@distilled.cloud/core/pagination";
 /**
  * Reapit pagination — hand-written.
  *
@@ -25,6 +20,12 @@ import {
  * where the end is up front, so this strategy stops exactly on it and saves
  * a request per traversal.
  */
+
+import {
+  getPath,
+  type PaginatedTrait,
+  type PaginationStrategy,
+} from "@distilled.cloud/core/pagination";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 

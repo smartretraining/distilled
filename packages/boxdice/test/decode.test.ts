@@ -1,14 +1,50 @@
-import * as Schema from "effect/Schema";
+import * as ResponseValidation from "@distilled.cloud/core/response-validation";
+import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as Layer from "effect/Layer";
 import { describe, expect, it } from "vitest";
+import { fromToken } from "../src/credentials.ts";
 import { normaliseEmptyBody } from "../src/protocol.ts";
+import * as Retry from "../src/retry.ts";
 import {
-  Contact,
-  CreateTasksResponse,
-  ListContactsResponse,
-  ListPropertiesResponse,
-  ListSalesListingsResponse,
-  SalesListing,
+  createTasks,
+  getContact,
+  listContacts,
+  listProperties,
+  listSalesListings,
 } from "../src/services/boxdice.ts";
+
+/**
+ * Answer `call` with `body` (no body at all when it is `undefined`, as on a
+ * 204) and check the result against the operation's output schema. Without
+ * a validating mode the protocol returns the body unchecked, so a schema
+ * that rejects it would pass unnoticed.
+ */
+const decode = <A, E>(call: Effect.Effect<A, E, any>, body: unknown, status = 200): Promise<A> =>
+  Effect.runPromise(
+    call.pipe(
+      Retry.none,
+      Effect.provide(fromToken({ tenant: "acme", token: "test" })),
+      Effect.provide(
+        Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make((request) =>
+            Effect.sync(() =>
+              HttpClientResponse.fromWeb(
+                request,
+                new Response(body === undefined ? null : JSON.stringify(body), {
+                  status,
+                  headers: { "content-type": "application/json" },
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+      Effect.provide(ResponseValidation.additionalProperties),
+    ) as Effect.Effect<A, E>,
+  );
 
 /**
  * These decode the payloads Box+Dice's own blueprint documents.
@@ -25,10 +61,8 @@ import {
  * not.
  */
 describe("Box+Dice response decoding", () => {
-  it("decodes a sales listing including the full commission voucher", () => {
-    const decode = Schema.decodeUnknownSync(ListSalesListingsResponse);
-
-    const page = decode({
+  it("decodes a sales listing including the full commission voucher", async () => {
+    const page = await decode(listSalesListings({}), {
       data: [
         {
           id: 7,
@@ -154,21 +188,18 @@ describe("Box+Dice response decoding", () => {
 
   // The same members typed as documented (numbers) rather than as observed.
   // Both must decode, because we do not yet know which one the wire sends.
-  it("decodes a voucher whose contradicted members take the DOCUMENTED type", () => {
-    const decode = Schema.decodeUnknownSync(SalesListing);
-    const listing = decode({
-      id: 7,
-      voucher: { sale_price: 431000.0 },
+  it("decodes a voucher whose contradicted members take the DOCUMENTED type", async () => {
+    const page = await decode(listSalesListings({}), {
+      data: [{ id: 7, voucher: { sale_price: 431000.0 } }],
     });
-    expect(listing.voucher?.sale_price).toBe(431000);
+    expect(page.data[0]?.voucher?.sale_price).toBe(431000);
   });
 
   // The collection example returns `{ id: 7, status: "deleted" }` alongside
   // full records. A required member anywhere on Contact would fail here, and
   // deletions are exactly what a sync must not drop.
-  it("decodes a tombstoned contact beside a full one", () => {
-    const decode = Schema.decodeUnknownSync(ListContactsResponse);
-    const page = decode({
+  it("decodes a tombstoned contact beside a full one", async () => {
+    const page = await decode(listContacts({}), {
       data: [
         {
           id: 6,
@@ -209,8 +240,8 @@ describe("Box+Dice response decoding", () => {
   // operations, so the bare `{}` an empty body decodes to would fail — the
   // protocol substitutes an empty page first. This asserts the composed path,
   // because that is the one a caught-up sync run actually takes.
-  it("decodes the empty body a 204 leaves behind, via the protocol's repair", () => {
-    const page = Schema.decodeUnknownSync(ListContactsResponse)(normaliseEmptyBody({}));
+  it("decodes the empty body a 204 leaves behind, via the protocol's repair", async () => {
+    const page = await decode(listContacts({}), undefined, 204);
     expect(page.data).toEqual([]);
   });
 
@@ -222,8 +253,8 @@ describe("Box+Dice response decoding", () => {
 
   // The properties example sends `null` for members the attribute list types
   // as plain `(String)`.
-  it("decodes explicit nulls on documented-as-non-null members", () => {
-    const page = Schema.decodeUnknownSync(ListPropertiesResponse)({
+  it("decodes explicit nulls on documented-as-non-null members", async () => {
+    const page = await decode(listProperties({}), {
       data: [
         {
           id: 89,
@@ -241,15 +272,21 @@ describe("Box+Dice response decoding", () => {
 
   // createTasks answers with a naked array whose entries are `{ id }` OR
   // `{ errors }` positionally — a 200 here does not mean every task landed.
-  it("decodes the mixed success/failure array createTasks returns", () => {
-    const result = Schema.decodeUnknownSync(CreateTasksResponse)([
+  it("decodes the mixed success/failure array createTasks returns", async () => {
+    const result = await decode(createTasks({ tasks: [] } as never), [
       { id: 7352 },
       { errors: { consultant: ["can't be blank"] } },
     ]);
     expect(result).toHaveLength(2);
   });
 
-  it("decodes a contact carrying only an id", () => {
-    expect(Schema.decodeUnknownSync(Contact)({ id: 1 })).toEqual({ id: 1 });
+  it("rejects a body the schema does not describe", async () => {
+    await expect(decode(listContacts({}), { data: "not a list" })).rejects.toMatchObject({
+      _tag: "BoxDiceParseError",
+    });
+  });
+
+  it("decodes a contact carrying only an id", async () => {
+    expect(await decode(getContact({ contact_id: 1 } as never), { id: 1 })).toEqual({ id: 1 });
   });
 });

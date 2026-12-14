@@ -1,4 +1,3 @@
-import { ConfigError } from "@distilled.cloud/core/errors";
 /**
  * Box+Dice credentials — hand-written.
  *
@@ -25,6 +24,8 @@ import { ConfigError } from "@distilled.cloud/core/errors";
  *    in places — evidence that the same document has been served under
  *    several path segments over the years.
  */
+
+import { ConfigError } from "@distilled.cloud/core/errors";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -64,8 +65,8 @@ export const fromToken = (config: {
   readonly tenant?: string;
   readonly origin?: string;
   readonly apiPath?: string;
-}): Layer.Layer<Credentials> =>
-  Layer.succeed(
+}): Layer.Layer<Credentials, ConfigError> =>
+  Layer.effect(
     Credentials,
     Effect.gen(function* () {
       const origin = config.origin ?? (config.tenant ? originFromTenant(config.tenant) : undefined);
@@ -83,7 +84,7 @@ export const fromToken = (config: {
         origin: trimSlash(origin),
         apiPath: config.apiPath ?? DEFAULT_API_PATH,
       };
-    }).pipe(Effect.orDie),
+    }).pipe(Effect.map((resolved) => Effect.succeed(resolved))),
   );
 
 /**
@@ -95,7 +96,7 @@ export const fromToken = (config: {
  * tenant is part of the credential, so there is no way to swap agencies
  * without swapping the whole layer.
  */
-export const CredentialsFromEnv: Layer.Layer<Credentials> = Layer.succeed(
+export const CredentialsFromEnv: Layer.Layer<Credentials, ConfigError> = Layer.effect(
   Credentials,
   Effect.gen(function* () {
     const token = process.env.BOXDICE_API_TOKEN;
@@ -120,5 +121,5 @@ export const CredentialsFromEnv: Layer.Layer<Credentials> = Layer.succeed(
       origin: trimSlash(origin ?? originFromTenant(tenant!)),
       apiPath: process.env.BOXDICE_API_PATH ?? DEFAULT_API_PATH,
     };
-  }).pipe(Effect.orDie),
+  }).pipe(Effect.map((resolved) => Effect.succeed(resolved))),
 );

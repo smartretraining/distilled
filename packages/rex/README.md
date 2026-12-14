@@ -21,7 +21,8 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { CredentialsFromEnv } from "@smartretraining/rex-effect";
 import { listingsSearch } from "@smartretraining/rex-effect";
 
-const RexLive = Layer.merge(FetchHttpClient.layer, CredentialsFromEnv);
+// The login exchange behind CredentialsFromEnv sends with the HttpClient too.
+const RexLive = Layer.provideMerge(CredentialsFromEnv, FetchHttpClient.layer);
 
 const program = Effect.gen(function* () {
   const page = yield* listingsSearch({ limit: 10 });

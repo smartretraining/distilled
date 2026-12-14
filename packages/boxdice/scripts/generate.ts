@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
 /**
  * generate — turn the Smithy JSON model in .generated-specs into the Box+Dice
  * Effect SDK.
@@ -8,7 +7,7 @@ import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
  * Output: src/services/boxdice.ts  +  src/services/index.ts
  *
  * The smithy→SDK compiler and CLI pipeline live in
- * `@distilled.cloud/core/codegen`; this script is Box+Dice's provider spec.
+ * `@distilled.cloud/dev/codegen`; this script is Box+Dice's provider spec.
  *
  * NAMING. Box+Dice's wire is snake_case and so is the TypeScript surface —
  * no member renaming. The blueprint, the JSON payloads and every mapping doc
@@ -21,7 +20,9 @@ import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
  * {@link stampPagination} marks the paginated operations on the model
  * directly, and `src/pagination.ts` reads the cursor back out of the URL.
  */
-import type { SdkSpec } from "@distilled.cloud/core/codegen/generator";
+
+import { runGeneratorCli } from "@distilled.cloud/dev/codegen/cli";
+import type { SdkSpec } from "@distilled.cloud/dev/codegen/generator";
 
 const NULLABLE_TRAIT = "com.distilled.openapi#nullable";
 const ERROR_MATCHERS_TRAIT = "com.distilled.openapi#errorMatchers";
@@ -98,6 +99,7 @@ const boxDiceSpec: SdkSpec = {
   paginationProfiles: {
     after: {
       strategy: "paginateAfter",
+      requires: () => ["inputToken", "outputToken", "items"],
       itemsFallback: "data",
     },
   },
@@ -105,7 +107,7 @@ const boxDiceSpec: SdkSpec = {
   operationDecl: {
     contextType: "BoxDiceOpContext",
     commonErrorType: "BoxDiceOpError",
-    commonErrorClasses: ["BoxDiceApiError", "UnknownBoxDiceError"],
+    serviceErrors: "BoxDiceServiceErrors",
     protocol: "BoxDiceProtocol",
     retry: "Retry.Retry",
   },
@@ -115,6 +117,7 @@ const boxDiceSpec: SdkSpec = {
 
 runGeneratorCli({
   description: "Generate the Box+Dice Effect SDK from the Smithy model",
+  convert: () => import("./convert.ts"),
   root: `${import.meta.dirname}/..`,
   // patches/ holds OpenAPI-document patches consumed by scripts/convert.ts;
   // there is no smithy-model patch chain.

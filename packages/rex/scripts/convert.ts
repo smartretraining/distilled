@@ -9,15 +9,16 @@
  * Output: .generated-specs/rex.json
  *
  * The OpenAPI→Smithy converter lives in
- * `@distilled.cloud/core/codegen/openapi`; this script is Rex's pipeline
+ * `@distilled.cloud/dev/codegen/openapi`; this script is Rex's pipeline
  * config. `scripts/generate.ts` compiles the model into src/services.
  *
  * Rex's `{ result, error, correlation }` envelope is unwrapped by
  * `src/protocol.ts`, so the operations in the OpenAPI document already
  * describe the inner `result` payload — nothing envelope-shaped appears here.
  */
+
 import * as path from "node:path";
-import { runOpenApiConvert } from "@distilled.cloud/core/codegen/openapi-cli";
+import { runOpenApiConvert } from "@distilled.cloud/dev/codegen/openapi-cli";
 
 await runOpenApiConvert({
   root: path.resolve(import.meta.dirname, ".."),

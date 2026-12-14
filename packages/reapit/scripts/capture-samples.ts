@@ -25,6 +25,7 @@
  * Usage:
  *   REAPIT_CLIENT_ID=... REAPIT_API_KEY=... bun scripts/capture-samples.ts
  */
+
 import { mkdir, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 

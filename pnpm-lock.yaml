@@ -827,12 +827,15 @@ importers:
   packages/boxdice:
     dependencies:
       '@distilled.cloud/core':
-        specifier: 1.0.0-rc.13
-        version: 1.0.0-rc.13(effect@4.2.0)
+        specifier: 1.0.0-rc.23
+        version: 1.0.0-rc.23(effect@4.2.0)
       effect:
         specifier: ^4.0.0
         version: 4.2.0
     devDependencies:
+      '@distilled.cloud/dev':
+        specifier: workspace:*
+        version: link:../dev
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.2.0(effect@4.2.0)
@@ -2414,12 +2417,15 @@ importers:
   packages/reapit:
     dependencies:
       '@distilled.cloud/core':
-        specifier: 1.0.0-rc.13
-        version: 1.0.0-rc.13(effect@4.2.0)
+        specifier: 1.0.0-rc.23
+        version: 1.0.0-rc.23(effect@4.2.0)
       effect:
         specifier: ^4.0.0
         version: 4.2.0
     devDependencies:
+      '@distilled.cloud/dev':
+        specifier: workspace:*
+        version: link:../dev
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.2.0(effect@4.2.0)
@@ -2538,12 +2544,15 @@ importers:
   packages/rex:
     dependencies:
       '@distilled.cloud/core':
-        specifier: 1.0.0-rc.13
-        version: 1.0.0-rc.13(effect@4.2.0)
+        specifier: 1.0.0-rc.23
+        version: 1.0.0-rc.23(effect@4.2.0)
       effect:
         specifier: ^4.0.0
         version: 4.2.0
     devDependencies:
+      '@distilled.cloud/dev':
+        specifier: workspace:*
+        version: link:../dev
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.2.0(effect@4.2.0)
@@ -3102,12 +3111,15 @@ importers:
   packages/vaultre:
     dependencies:
       '@distilled.cloud/core':
-        specifier: 1.0.0-rc.13
-        version: 1.0.0-rc.13(effect@4.2.0)
+        specifier: 1.0.0-rc.23
+        version: 1.0.0-rc.23(effect@4.2.0)
       effect:
         specifier: ^4.0.0
         version: 4.2.0
     devDependencies:
+      '@distilled.cloud/dev':
+        specifier: workspace:*
+        version: link:../dev
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.2.0(effect@4.2.0)
@@ -4011,15 +4023,15 @@ packages:
     peerDependencies:
       effect: ~4.2.0
 
-  '@distilled.cloud/core@1.0.0-rc.13':
-    resolution: {integrity: sha512-RYyrxW+F5zrTuu1UWV/JoycholBCIkXIusYJdDniDwCdmbjdKGl07KlkkeeY774uBawNGf+pt1ESNGeLVnNHsg==}
-    peerDependencies:
-      effect: ^4.0.0
-
   '@distilled.cloud/core@1.0.0-rc.18':
     resolution: {integrity: sha512-Iui60+sNl1CwUu7NKGLuFf3VC4H9xYzfm0Fc8ZQvd87qwf1sDMB3EAWZrq/QFgrwzSY16z2mJ0PNHaBUnGet8A==}
     peerDependencies:
       effect: ^4.0.5
+
+  '@distilled.cloud/core@1.0.0-rc.23':
+    resolution: {integrity: sha512-l5ZY88rb4gU8DT2gyg/yXBz6QTgfK8LzogavFLpe4b04dJ8eZXKRpBPGMtytAa15TltT3wRfEZJQn5Qd1ieNQw==}
+    peerDependencies:
+      effect: ~4.1.7
 
   '@distilled.cloud/core@https://pkg.alchemy.run/@distilled.cloud/core/-/ed82c950b419216424f81c481b6cc950b5323cb06e8c877ed2e61666c22964a6.tgz':
     resolution: {integrity: sha512-C71lj/mxR3x1Jxytqn9k7oH2jbIXG9lqCFtVsp/0Leb+2UuqK+YQ+lOyTT83pghfdWqpdSAsiS4vqNd0qeCZvg==, tarball: https://pkg.alchemy.run/@distilled.cloud/core/-/ed82c950b419216424f81c481b6cc950b5323cb06e8c877ed2e61666c22964a6.tgz}
@@ -8382,12 +8394,11 @@ snapshots:
       '@distilled.cloud/s3': https://pkg.alchemy.run/@distilled.cloud/s3/-/d1f6ab4f7d5956cc9553b87f853abc5089dd9d4ae6c52c7811d1f6643f08b389.tgz(effect@4.2.0)
       effect: 4.2.0
 
-  '@distilled.cloud/core@1.0.0-rc.13(effect@4.2.0)':
+  '@distilled.cloud/core@1.0.0-rc.18(effect@4.2.0)':
     dependencies:
       effect: 4.2.0
-      graphql: 16.11.0
 
-  '@distilled.cloud/core@1.0.0-rc.18(effect@4.2.0)':
+  '@distilled.cloud/core@1.0.0-rc.23(effect@4.2.0)':
     dependencies:
       effect: 4.2.0
 

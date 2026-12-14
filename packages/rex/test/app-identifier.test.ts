@@ -1,13 +1,14 @@
 /**
  * Offline tests for the mandatory `X-App-Identifier` header (Rex's
- * `Integration:Company:Service` integration convention). Stubs global
- * `fetch`, so no credentials are needed.
+ * `Integration:Company:Service` integration convention). Stubs the global
+ * `fetch` that `FetchHttpClient` sends with, so no credentials are needed.
  *
  * The stub is installed once for the whole file: the operation → protocol →
  * HttpClient layer stack is memoized across runs, so the first run's `fetch`
  * closure is reused by later ones — a per-test `vi.stubGlobal` would leave
  * later tests writing into the first test's capture array.
  */
+
 import { Effect, Layer } from "effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -55,7 +56,7 @@ describe("X-App-Identifier", () => {
     const token = await Effect.runPromise(
       login("you@example.com", "pw", {
         appIdentifier: "Integration:Acme:website",
-      }),
+      }).pipe(Effect.provide(FetchHttpClient.layer)),
     );
 
     expect(token).toBe("session-token");

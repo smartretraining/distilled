@@ -1,6 +1,3 @@
-import * as API from "@distilled.cloud/core/api";
-import type { API_ERRORS, ConfigError } from "@distilled.cloud/core/errors";
-import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
 /**
  * RexProtocol — hand-written.
  *
@@ -25,43 +22,35 @@ import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
  * ENVELOPE ERRORS AS TYPED ERRORS:
  * Rex returns logical failures as HTTP 200 with a non-null `error` in the
  * envelope. The REST factory's error path only runs for non-2xx responses,
- * and its `transformResponse` hook is synchronous — so the only way to
- * signal from there is to *throw*, which lands in the Effect runtime as a
- * defect (die) rather than a typed failure.
+ * and its `transformResponse` hook is synchronous and cannot fail: a throw
+ * there becomes core's `SdkError`.
  *
- * Rather than patch `@distilled.cloud/core`, we recover that defect here:
- * {@link RexProtocol} wraps the REST protocol's `decode` in
- * `Effect.catchDefect`, converting a thrown {@link RexApiError} into a
- * typed failure and re-dying on anything else (defects from real bugs must
- * stay defects). `Protocol.decode` is typed `Effect<unknown>` with no error
- * channel — the same erasure the core REST protocol uses — and generated
- * operations reintroduce {@link RexApiError} for callers via
- * `commonErrorClasses` in the SDK spec, so
- * `Effect.catch("RexApiError", ...)` works on every operation.
+ * So {@link RexProtocol} reads a 2xx body for an envelope error before the
+ * REST protocol decodes it, and fails with {@link RexApiError}. The response
+ * caches its body, so the REST protocol's own read gets the same text.
+ * {@link RexApiError} is part of the protocol's error type, so every
+ * operation carries it and `Effect.catch("RexApiError", ...)` works on all
+ * of them.
  * ─────────────────────────────────────────────────────────────────────────
  */
+
+import type { ErrorOf, Protocol } from "@distilled.cloud/core/protocol";
+import { restProtocol, unknownErrorProps } from "@distilled.cloud/core/protocol-rest";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
-import type * as HttpClientError from "effect/http/HttpClientError";
-import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { Credentials, type Config } from "./credentials.ts";
-import { RexApiError, UnknownRexError, RexParseError } from "./errors.ts";
+import { Credentials } from "./credentials.ts";
+import { RexApiError, UnknownRexError, RexParseError, type RexServiceError } from "./errors.ts";
 
 /**
- * Error channel shared by every generated Rex operation. Generated service
- * files annotate operations with `API.OperationMethod<I, O, RexOpError,
- * RexOpContext>` explicitly so the compiler never infers these back out of
- * the schema generics.
+ * What every generated Rex operation fails with besides its own errors: the
+ * service's errors and the protocol's. Generated service files annotate
+ * operations with `API.OperationMethod<I, O, RexOpError, RexOpContext>`
+ * explicitly so the compiler never infers these back out of the schema
+ * generics.
  */
-export type RexOpError =
-  | InstanceType<(typeof API_ERRORS)[number]>
-  | RexApiError
-  | UnknownRexError
-  | RexParseError
-  | ConfigError
-  | HttpClientError.HttpClientError;
+export type RexOpError = RexServiceError | ErrorOf<typeof RexProtocol>;
 
 /** Context (requirements) shared by every generated Rex operation. */
 export type RexOpContext = Credentials | HttpClient.HttpClient;
@@ -84,10 +73,32 @@ const RexEnvelope = Schema.Struct({
 const decodeEnvelope = Schema.decodeUnknownOption(RexEnvelope);
 
 /**
+ * The {@link RexApiError} a 2xx body carries in its envelope, if any. A body
+ * that is not JSON, or not an envelope, carries none.
+ */
+const envelopeError = (text: string): RexApiError | undefined => {
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  const env = decodeEnvelope(body);
+  if (env._tag === "None") return undefined;
+  const { error } = env.value;
+  if (error === undefined || error === null) return undefined;
+  return new RexApiError({
+    type: error.type,
+    code: error.code,
+    message: error.message,
+    body: error,
+  });
+};
+
+/**
  * Unwrap the `{ result, error, correlation }` envelope before schema decode.
- * On an envelope-level error (HTTP 200 + non-null `error`) this throws
- * {@link RexApiError}; {@link RexProtocol} recovers that defect into the
- * typed error channel — see the note at the top of this file.
+ * An envelope that carries an error never gets here: {@link RexProtocol}
+ * fails with it first.
  */
 const transformResponse = (body: unknown): unknown => {
   const env = decodeEnvelope(body);
@@ -95,15 +106,7 @@ const transformResponse = (body: unknown): unknown => {
     // Not an envelope — hand the raw body to the output schema as-is.
     return body;
   }
-  const { result, error } = env.value;
-  if (error !== undefined && error !== null) {
-    throw new RexApiError({
-      type: error.type,
-      code: error.code,
-      message: error.message,
-      body: error,
-    });
-  }
+  const { result } = env.value;
   // Rex returns `result: null` for void-ish operations; normalise to `{}`
   // so empty output structs still decode.
   return result === null || result === undefined ? {} : result;
@@ -114,13 +117,10 @@ const transformResponse = (body: unknown): unknown => {
  * envelope on HTTP error responses, so the error envelope reads the inner
  * `error` object rather than the body's top level.
  */
-const baseProtocol = makeRestProtocol<Config>({
+const baseProtocol = /*@__PURE__*/ restProtocol({
   // The Credentials service holds an effect — resolving it here (per
   // request, on the calling fiber) picks up context-provided credentials.
-  credentials: Effect.gen(function* () {
-    const resolve = yield* Credentials;
-    return yield* resolve;
-  }),
+  credentials: /*@__PURE__*/ Effect.flatten(Credentials),
   baseUrl: (creds) => creds.apiBaseUrl,
   headers: (creds) => ({
     Authorization: `Bearer ${Redacted.value(creds.token)}`,
@@ -142,8 +142,8 @@ const baseProtocol = makeRestProtocol<Config>({
    * all fall through to the unknown case.
    */
   parseError: ({ body, cause }) => new RexParseError({ body, cause }),
-  unknownError: ({ code, message, body }) => {
-    const env = decodeEnvelope(body);
+  unknownError: (info): RexApiError | UnknownRexError => {
+    const env = decodeEnvelope(info.body);
     const inner = env._tag === "Some" && env.value.error ? env.value.error : undefined;
 
     if (inner) {
@@ -155,31 +155,25 @@ const baseProtocol = makeRestProtocol<Config>({
       });
     }
 
-    return new UnknownRexError({
-      code: typeof code === "string" ? code : code !== undefined ? String(code) : undefined,
-      message,
-      body,
-    });
+    return new UnknownRexError(unknownErrorProps(info));
   },
 });
 
 /**
- * Rex protocol layer. Wraps {@link baseProtocol}'s `decode` so an envelope
- * error thrown by {@link transformResponse} surfaces as a typed failure
- * instead of a defect.
+ * Rex protocol: {@link baseProtocol}, failing a 2xx response whose envelope
+ * carries an error with {@link RexApiError}.
+ *
+ * It leaves out the base protocol's `call`: `API.make` runs `call` in place
+ * of encode, send and decode, and `call` decodes without passing through
+ * this `decode`, so keeping it would let envelope errors through.
  */
-export const RexProtocol: Layer.Layer<API.Protocol> = Layer.effect(
-  API.Protocol,
-  Effect.gen(function* () {
-    const inner = yield* API.Protocol;
-    return API.Protocol.of({
-      encode: inner.encode,
-      decode: (args) =>
-        Effect.catchDefect(inner.decode(args), (defect) =>
-          defect instanceof RexApiError
-            ? (Effect.fail(defect) as Effect.Effect<never>)
-            : Effect.die(defect),
-        ),
-    });
-  }),
-).pipe(Layer.provide(baseProtocol));
+export const RexProtocol: Protocol<ErrorOf<typeof baseProtocol> | RexApiError, Credentials> = {
+  encode: baseProtocol.encode,
+  decode: (args) =>
+    args.response.status >= 200 && args.response.status < 300
+      ? Effect.flatMap(args.response.text, (text) => {
+          const error = envelopeError(text);
+          return error === undefined ? baseProtocol.decode(args) : Effect.fail(error);
+        })
+      : baseProtocol.decode(args),
+};

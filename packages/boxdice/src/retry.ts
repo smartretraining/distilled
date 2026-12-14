@@ -1,4 +1,3 @@
-import { type Policy, throttlingFactory, transientFactory } from "@distilled.cloud/core/retry";
 /**
  * Box+Dice retry configuration.
  *
@@ -18,6 +17,8 @@ import { type Policy, throttlingFactory, transientFactory } from "@distilled.clo
  * myEffect.pipe(BoxDice.Retry.throttling);
  * ```
  */
+
+import { type Policy, throttlingFactory, transientFactory } from "@distilled.cloud/core/retry";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

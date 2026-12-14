@@ -1,8 +1,3 @@
-import {
-  getPath,
-  type PaginatedTrait,
-  type PaginationStrategy,
-} from "@distilled.cloud/core/pagination";
 /**
  * VaultRE pagination — hand-written.
  *
@@ -25,6 +20,12 @@ import {
  * a live account settles it, a caller asking for a large page may silently
  * receive 50; count `items`, never assume.
  */
+
+import {
+  getPath,
+  type PaginatedTrait,
+  type PaginationStrategy,
+} from "@distilled.cloud/core/pagination";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 

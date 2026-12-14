@@ -25,10 +25,13 @@
  * is handed back as a constant effect rather than re-authenticating on
  * every call.
  */
+
 import { ConfigError } from "@distilled.cloud/core/errors";
 import * as EffectConfig from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
@@ -54,43 +57,40 @@ export class Credentials extends Context.Service<Credentials, Effect.Effect<Conf
   "RexCredentials",
 ) {}
 
+const loginFailed = (reason: string): ConfigError =>
+  new ConfigError({ message: `Rex login failed: ${reason}` });
+
 /**
  * Exchange email + password for a session token via
- * `POST {baseUrl}/v1/rex/Authentication/login`.
- *
- * Kept as a plain `fetch` so credentials resolution has no dependency on the
- * SDK's own HttpClient layer (which itself needs credentials).
+ * `POST {baseUrl}/v1/rex/Authentication/login`, sent with the caller's
+ * `HttpClient`.
  */
 export const login = (
   email: string,
   password: string,
   options: { appIdentifier: string; apiBaseUrl?: string },
-): Effect.Effect<string, ConfigError> =>
-  Effect.tryPromise({
-    try: async () => {
-      const apiBaseUrl = options.apiBaseUrl ?? DEFAULT_API_BASE_URL;
-      const res = await fetch(`${apiBaseUrl}/v1/rex/Authentication/login`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-App-Identifier": options.appIdentifier,
-        },
-        body: JSON.stringify({ email, password }),
-      });
-      const json = (await res.json()) as {
-        result?: unknown;
-        error?: { message?: string } | null;
-      };
-      if (!res.ok || json.error || typeof json.result !== "string") {
-        throw new Error(json.error?.message ?? `Rex login failed (HTTP ${res.status})`);
-      }
-      return json.result;
-    },
-    catch: (cause) =>
-      new ConfigError({
-        message: `Rex login failed: ${cause instanceof Error ? cause.message : String(cause)}`,
-      }),
-  });
+): Effect.Effect<string, ConfigError, HttpClient.HttpClient> =>
+  Effect.gen(function* () {
+    const apiBaseUrl = options.apiBaseUrl ?? DEFAULT_API_BASE_URL;
+    const request = yield* HttpClientRequest.post(`${apiBaseUrl}/v1/rex/Authentication/login`).pipe(
+      HttpClientRequest.setHeader("X-App-Identifier", options.appIdentifier),
+      HttpClientRequest.bodyJson({ email, password }),
+    );
+    const response = yield* HttpClient.execute(request);
+    const json = (yield* response.json) as {
+      result?: unknown;
+      error?: { message?: string } | null;
+    } | null;
+    if (response.status >= 400 || json?.error || typeof json?.result !== "string") {
+      return yield* loginFailed(json?.error?.message ?? `HTTP ${response.status}`);
+    }
+    return json.result;
+  }).pipe(
+    Effect.catchTags({
+      HttpClientError: (error) => Effect.fail(loginFailed(error.message)),
+      HttpBodyError: (error) => Effect.fail(loginFailed(String(error.reason))),
+    }),
+  );
 
 /** Build a `Credentials` layer from a token you already hold. */
 export const CredentialsFromToken = (
@@ -133,38 +133,39 @@ const missingAppIdentifier = new ConfigError({
  * and performs the login exchange to obtain a token. `REX_APP_IDENTIFIER`
  * is always required. Resolution happens once, when the layer is built.
  */
-export const CredentialsFromEnv: Layer.Layer<Credentials> = Layer.effect(
-  Credentials,
-  Effect.gen(function* () {
-    const cfg = yield* envConfig.pipe(Effect.mapError(() => missingCredentials));
+export const CredentialsFromEnv: Layer.Layer<Credentials, ConfigError, HttpClient.HttpClient> =
+  Layer.effect(
+    Credentials,
+    Effect.gen(function* () {
+      const cfg = yield* envConfig.pipe(Effect.mapError(() => missingCredentials));
 
-    if (cfg.appIdentifier._tag === "None") {
-      return yield* Effect.fail(missingAppIdentifier);
-    }
-    const appIdentifier = cfg.appIdentifier.value;
+      if (cfg.appIdentifier._tag === "None") {
+        return yield* Effect.fail(missingAppIdentifier);
+      }
+      const appIdentifier = cfg.appIdentifier.value;
 
-    const tokenValue = cfg.token._tag === "Some" ? cfg.token.value : undefined;
-    if (tokenValue !== undefined) {
-      return {
-        token: Redacted.make(tokenValue),
-        apiBaseUrl: cfg.apiBaseUrl,
-        appIdentifier,
-      };
-    }
+      const tokenValue = cfg.token._tag === "Some" ? cfg.token.value : undefined;
+      if (tokenValue !== undefined) {
+        return {
+          token: Redacted.make(tokenValue),
+          apiBaseUrl: cfg.apiBaseUrl,
+          appIdentifier,
+        };
+      }
 
-    if (cfg.email._tag === "Some" && cfg.password._tag === "Some") {
-      const token = yield* login(cfg.email.value, cfg.password.value, {
-        appIdentifier,
-        apiBaseUrl: cfg.apiBaseUrl,
-      });
-      return {
-        token: Redacted.make(token),
-        apiBaseUrl: cfg.apiBaseUrl,
-        appIdentifier,
-      };
-    }
+      if (cfg.email._tag === "Some" && cfg.password._tag === "Some") {
+        const token = yield* login(cfg.email.value, cfg.password.value, {
+          appIdentifier,
+          apiBaseUrl: cfg.apiBaseUrl,
+        });
+        return {
+          token: Redacted.make(token),
+          apiBaseUrl: cfg.apiBaseUrl,
+          appIdentifier,
+        };
+      }
 
-    return yield* Effect.fail(missingCredentials);
-    // Resolved once at layer build; handed to the protocol as a constant.
-  }).pipe(Effect.orDie, Effect.map(Effect.succeed)),
-);
+      return yield* Effect.fail(missingCredentials);
+      // Resolved once at layer build; handed to the protocol as a constant.
+    }).pipe(Effect.map(Effect.succeed)),
+  );

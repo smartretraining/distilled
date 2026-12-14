@@ -32,7 +32,8 @@ export {
 export type { DefaultErrors } from "@distilled.cloud/core/errors";
 
 import * as Category from "@distilled.cloud/core/category";
-import * as Schema from "effect/Schema";
+import { API_ERRORS, UnknownErrorFields } from "@distilled.cloud/core/errors";
+import * as Schema from "@distilled.cloud/core/schema-lite-typed";
 
 /**
  * A structured error from a Reapit `{ response: { errors: [...] } }` body.
@@ -51,46 +52,54 @@ import * as Schema from "effect/Schema";
  * to `InternalServerError` / `ServiceUnavailable` / `BadGateway`, which keep
  * their own categories.
  */
-export class ReapitApiError extends Schema.TaggedError<ReapitApiError>()("ReapitApiError", {
-  /** Reapit error code — usually the HTTP status as a string, e.g. "422". */
-  code: Schema.optional(Schema.String),
-  /** Short error class, e.g. "Unprocessable Entity Http Exception". */
-  title: Schema.optional(Schema.String),
-  /** Human-readable explanation, e.g. "Please specify one of postcode...". */
-  message: Schema.optional(Schema.String),
-  /** Every error the response carried, not just the first. */
-  errors: Schema.Unknown,
-  /** The full response body. */
-  body: Schema.Unknown,
-}) {}
+export class ReapitApiError
+  extends /*@__PURE__*/ Schema.TaggedError<ReapitApiError>()("ReapitApiError", {
+    /** Reapit error code — usually the HTTP status as a string, e.g. "422". */
+    code: /*@__PURE__*/ Schema.optional(Schema.String),
+    /** Short error class, e.g. "Unprocessable Entity Http Exception". */
+    title: /*@__PURE__*/ Schema.optional(Schema.String),
+    /** Human-readable explanation, e.g. "Please specify one of postcode...". */
+    message: /*@__PURE__*/ Schema.optional(Schema.String),
+    /** Every error the response carried, not just the first. */
+    errors: Schema.Unknown,
+    /** The full response body. */
+    body: Schema.Unknown,
+  }) {}
 
 /**
  * Raised when the API rejects the `version` query parameter (code 300).
  * `protocol.ts` sends it on every request, so this indicates a bad
  * `REAPIT_API_VERSION` rather than a missing parameter.
  */
-export class ReapitVersionError extends Schema.TaggedError<ReapitVersionError>()(
-  "ReapitVersionError",
-  {
-    message: Schema.optional(Schema.String),
+export class ReapitVersionError
+  extends /*@__PURE__*/ Schema.TaggedError<ReapitVersionError>()("ReapitVersionError", {
+    message: /*@__PURE__*/ Schema.optional(Schema.String),
     /** Versions the API says it accepts. */
-    validVersions: Schema.optional(Schema.Array(Schema.Number)),
+    validVersions: /*@__PURE__*/ Schema.optional(Schema.Array(Schema.Number)),
     body: Schema.Unknown,
-  },
-).pipe(Category.withBadRequestError) {}
+  }).pipe(Category.withBadRequestError) {}
 
-/** Unknown Reapit error — returned when nothing else matches the failure. */
-export class UnknownReapitError extends Schema.TaggedError<UnknownReapitError>()(
-  "UnknownReapitError",
-  {
-    code: Schema.optional(Schema.String),
-    message: Schema.optional(Schema.String),
-    body: Schema.Unknown,
-  },
-).pipe(Category.withServerError) {}
+/**
+ * Unknown Reapit error — returned when nothing else matches a non-5xx
+ * failure. An undeclared 5xx is core's retryable `InternalServerError`.
+ */
+export class UnknownReapitError
+  extends /*@__PURE__*/ Schema.TaggedError<UnknownReapitError>()(
+    "UnknownReapitError",
+    UnknownErrorFields,
+  ) {}
 
 /** Schema parse error wrapper — raised when a response fails schema decoding. */
-export class ReapitParseError extends Schema.TaggedError<ReapitParseError>()("ReapitParseError", {
-  body: Schema.Unknown,
-  cause: Schema.Unknown,
-}).pipe(Category.withParseError) {}
+export class ReapitParseError
+  extends /*@__PURE__*/ Schema.TaggedError<ReapitParseError>()("ReapitParseError", {
+    body: Schema.Unknown,
+    cause: Schema.Unknown,
+  }).pipe(Category.withParseError) {}
+
+/**
+ * The errors declared on the Reapit service: every generated operation
+ * lists them as its `serviceErrors`, so any of core's status classes (401,
+ * 404, 429, the 5xx …) can come back from any call.
+ */
+export const ReapitServiceErrors = API_ERRORS;
+export type ReapitServiceError = InstanceType<(typeof ReapitServiceErrors)[number]>;

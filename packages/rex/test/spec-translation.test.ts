@@ -1,14 +1,28 @@
-import * as Schema from "effect/Schema";
+import { decoderFor } from "@distilled.cloud/core/response-validation-strict";
+import type * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
-import {
-  FeedbackCreateRequest,
-  FeedbackCreateResponse,
-  PublishedListingsSearchRequest,
-  PublishedListingsSearchResponse,
-} from "../src/services/rex.ts";
+import { feedbackCreate, publishedListingsSearch } from "../src/services/rex.ts";
+
+/**
+ * A checker for one of an operation's schemas: returns the value when the
+ * schema accepts it and throws the mismatch when it does not. Generated
+ * modules keep their schemas private; `op.input` and `op.output` reach them.
+ */
+const checker =
+  <A>(codec: Schema.Codec<A, any>) =>
+  (value: unknown): A => {
+    const mismatch = decoderFor(codec.ast)(value);
+    if (mismatch !== undefined) throw mismatch;
+    return value as A;
+  };
+
+const FeedbackCreateRequest = feedbackCreate.input;
+const FeedbackCreateResponse = feedbackCreate.output;
+const PublishedListingsSearchRequest = publishedListingsSearch.input;
+const PublishedListingsSearchResponse = publishedListingsSearch.output;
 
 describe("Rex spec translation", () => {
-  const decode = Schema.decodeUnknownSync(FeedbackCreateRequest);
+  const decode = checker(FeedbackCreateRequest);
 
   // Rex declares `listing`/`agent`/`project`/`project_stage` as `type: "object"`
   // carrying an `items` block, which read as an array and generated
@@ -55,7 +69,7 @@ describe("Rex spec translation", () => {
   // `return_id` switches the response between a bare id and the whole record.
   // Inferring the record struct made the id half undecodable.
   it("decodes both halves of the return_id response", () => {
-    const out = Schema.decodeUnknownSync(FeedbackCreateResponse);
+    const out = checker(FeedbackCreateResponse);
     expect(out(12345)).toBe(12345);
     expect(out({ id: 1, date_of: "2026-07-27" })).toEqual({
       id: 1,
@@ -64,7 +78,7 @@ describe("Rex spec translation", () => {
   });
 
   it("accepts Rex's object-shaped search ordering", () => {
-    const decode = Schema.decodeUnknownSync(PublishedListingsSearchRequest);
+    const decode = checker(PublishedListingsSearchRequest);
 
     expect(
       decode({
@@ -78,7 +92,7 @@ describe("Rex spec translation", () => {
   });
 
   it("decodes the published-listing slice used by listing imports", () => {
-    const decode = Schema.decodeUnknownSync(PublishedListingsSearchResponse);
+    const decode = checker(PublishedListingsSearchResponse);
     const page = decode({
       rows: [
         {

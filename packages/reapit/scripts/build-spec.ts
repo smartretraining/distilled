@@ -24,6 +24,7 @@
  *
  * Usage: bun scripts/build-spec.ts
  */
+
 import { readFile, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 

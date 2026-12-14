@@ -1,6 +1,3 @@
-import type * as API from "@distilled.cloud/core/api";
-import type { API_ERRORS, ConfigError } from "@distilled.cloud/core/errors";
-import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
 /**
  * BoxDiceProtocol — hand-written.
  *
@@ -28,7 +25,7 @@ import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
  *    feed by omitting `paging.next` — it answers HTTP 204 with an empty body,
  *    which core's REST protocol turns into `{}`. That will not decode against
  *    a paginated response, because core PROMOTES the pagination items member
- *    to required (`codegen/generator.ts`) so `.items` always has something to
+ *    to required (`@distilled.cloud/dev` codegen/generator.ts) so `.items` always has something to
  *    read. Left alone, every caught-up sync run would fail on its last
  *    request. {@link normaliseEmptyBody} supplies the empty page instead, and
  *    `src/pagination.ts` ends the stream on it.
@@ -45,27 +42,28 @@ import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
  * not acted on here — a protocol layer that slept on success would make every
  * single call look slow.
  */
+
+import type { ErrorOf } from "@distilled.cloud/core/protocol";
+import { restProtocol, unknownErrorProps } from "@distilled.cloud/core/protocol-rest";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
-import type * as HttpClientError from "effect/http/HttpClientError";
-import type * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { Credentials, type Config } from "./credentials.ts";
-import { BoxDiceApiError, UnknownBoxDiceError, BoxDiceParseError } from "./errors.ts";
+import { Credentials } from "./credentials.ts";
+import {
+  BoxDiceApiError,
+  BoxDiceParseError,
+  UnknownBoxDiceError,
+  type BoxDiceServiceError,
+} from "./errors.ts";
 
 /**
- * Error channel shared by every generated Box+Dice operation. Generated
- * service files annotate operations with `API.OperationMethod<I, O,
- * BoxDiceOpError, BoxDiceOpContext>` explicitly so the compiler never infers
- * these back out of the schema generics.
+ * What every generated Box+Dice operation fails with besides its own errors:
+ * the service's errors and the protocol's. Generated service files annotate
+ * operations with `API.OperationMethod<I, O, BoxDiceOpError, BoxDiceOpContext>`
+ * explicitly so the compiler never infers these back out of the schema
+ * generics.
  */
-export type BoxDiceOpError =
-  | InstanceType<(typeof API_ERRORS)[number]>
-  | BoxDiceApiError
-  | UnknownBoxDiceError
-  | BoxDiceParseError
-  | ConfigError
-  | HttpClientError.HttpClientError;
+export type BoxDiceOpError = BoxDiceServiceError | ErrorOf<typeof BoxDiceProtocol>;
 
 /** Context (requirements) shared by every generated Box+Dice operation. */
 export type BoxDiceOpContext = Credentials | HttpClient.HttpClient;
@@ -121,14 +119,11 @@ export const normaliseEmptyBody = (body: unknown): unknown =>
 const errorDetail = (body: unknown): unknown =>
   isRecord(body) ? (body.errors ?? body.error) : undefined;
 
-export const BoxDiceProtocol: Layer.Layer<API.Protocol> = makeRestProtocol<Config>({
+export const BoxDiceProtocol = /*@__PURE__*/ restProtocol({
   // The Credentials service holds an effect — resolving it here (per
   // request, on the calling fiber) picks up context-provided credentials,
   // which is what lets one process sync many agencies.
-  credentials: Effect.gen(function* () {
-    const resolve = yield* Credentials;
-    return yield* resolve;
-  }),
+  credentials: /*@__PURE__*/ Effect.flatten(Credentials),
   baseUrl: (creds) => `${creds.origin}/${creds.apiPath}`,
   headers: (creds) => ({
     Authorization: `Api-Key token=${Redacted.value(creds.token)}`,
@@ -139,19 +134,15 @@ export const BoxDiceProtocol: Layer.Layer<API.Protocol> = makeRestProtocol<Confi
     return message === undefined ? undefined : { message };
   },
   parseError: ({ body, cause }) => new BoxDiceParseError({ body, cause }),
-  unknownError: ({ code, message, body }) => {
-    const detail = errorDetail(body);
+  unknownError: (info): BoxDiceApiError | UnknownBoxDiceError => {
+    const detail = errorDetail(info.body);
     if (detail !== undefined) {
       return new BoxDiceApiError({
-        message: firstMessage(body) ?? message,
+        message: firstMessage(info.body) ?? info.message,
         errors: detail,
-        body,
+        body: info.body,
       });
     }
-    return new UnknownBoxDiceError({
-      code: code === undefined ? undefined : String(code),
-      message,
-      body,
-    });
+    return new UnknownBoxDiceError(unknownErrorProps(info));
   },
 });

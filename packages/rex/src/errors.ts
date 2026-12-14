@@ -32,7 +32,8 @@ export {
 export type { DefaultErrors } from "@distilled.cloud/core/errors";
 
 import * as Category from "@distilled.cloud/core/category";
-import * as Schema from "effect/Schema";
+import { API_ERRORS, UnknownErrorFields } from "@distilled.cloud/core/errors";
+import * as Schema from "@distilled.cloud/core/schema-lite-typed";
 
 /**
  * A structured error returned inside the Rex response envelope's `error`
@@ -60,25 +61,38 @@ import * as Schema from "effect/Schema";
  * );
  * ```
  */
-export class RexApiError extends Schema.TaggedError<RexApiError>()("RexApiError", {
-  /** Rex exception class name, e.g. "BadMethodCallException". */
-  type: Schema.optional(Schema.String),
-  /** Rex numeric error code. */
-  code: Schema.optional(Schema.Number),
-  message: Schema.optional(Schema.String),
-  /** The full `error` object from the envelope, including `extra`. */
-  body: Schema.Unknown,
-}) {}
+export class RexApiError
+  extends /*@__PURE__*/ Schema.TaggedError<RexApiError>()("RexApiError", {
+    /** Rex exception class name, e.g. "BadMethodCallException". */
+    type: /*@__PURE__*/ Schema.optional(Schema.String),
+    /** Rex numeric error code. */
+    code: /*@__PURE__*/ Schema.optional(Schema.Number),
+    message: /*@__PURE__*/ Schema.optional(Schema.String),
+    /** The full `error` object from the envelope, including `extra`. */
+    body: Schema.Unknown,
+  }) {}
 
-/** Returned when a Rex error response can't be matched to a known shape. */
-export class UnknownRexError extends Schema.TaggedError<UnknownRexError>()("UnknownRexError", {
-  code: Schema.optional(Schema.String),
-  message: Schema.optional(Schema.String),
-  body: Schema.Unknown,
-}).pipe(Category.withServerError) {}
+/**
+ * Returned when a non-5xx Rex error response can't be matched to a known
+ * shape. An undeclared 5xx is core's retryable `InternalServerError`.
+ */
+export class UnknownRexError
+  extends /*@__PURE__*/ Schema.TaggedError<UnknownRexError>()(
+    "UnknownRexError",
+    UnknownErrorFields,
+  ) {}
 
 /** Schema parse error wrapper — raised when a response fails schema decoding. */
-export class RexParseError extends Schema.TaggedError<RexParseError>()("RexParseError", {
-  body: Schema.Unknown,
-  cause: Schema.Unknown,
-}).pipe(Category.withParseError) {}
+export class RexParseError
+  extends /*@__PURE__*/ Schema.TaggedError<RexParseError>()("RexParseError", {
+    body: Schema.Unknown,
+    cause: Schema.Unknown,
+  }).pipe(Category.withParseError) {}
+
+/**
+ * The errors declared on the Rex service: every generated operation lists
+ * them as its `serviceErrors`, so any of core's status classes (401, 404,
+ * 429, the 5xx …) can come back from any call.
+ */
+export const RexServiceErrors = API_ERRORS;
+export type RexServiceError = InstanceType<(typeof RexServiceErrors)[number]>;

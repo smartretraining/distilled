@@ -1,6 +1,3 @@
-import type * as API from "@distilled.cloud/core/api";
-import type { API_ERRORS, ConfigError } from "@distilled.cloud/core/errors";
-import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
 /**
  * VaultreProtocol — hand-written.
  *
@@ -30,27 +27,28 @@ import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
  * other shape it falls through to {@link UnknownVaultreError} with the body
  * attached, which is the safe direction — see `test/protocol.test.ts`.
  */
+
+import type { ErrorOf } from "@distilled.cloud/core/protocol";
+import { restProtocol, unknownErrorProps } from "@distilled.cloud/core/protocol-rest";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
-import type * as HttpClientError from "effect/http/HttpClientError";
-import type * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { Credentials, type Config } from "./credentials.ts";
-import { UnknownVaultreError, VaultreApiError, VaultreParseError } from "./errors.ts";
+import { Credentials } from "./credentials.ts";
+import {
+  UnknownVaultreError,
+  VaultreApiError,
+  VaultreParseError,
+  type VaultreServiceError,
+} from "./errors.ts";
 
 /**
- * Error channel shared by every generated VaultRE operation. Generated
- * service files annotate operations with `API.OperationMethod<I, O,
- * VaultreOpError, VaultreOpContext>` explicitly so the compiler never infers
- * these back out of the schema generics.
+ * What every generated VaultRE operation fails with besides its own errors:
+ * the service's errors and the protocol's. Generated service files annotate
+ * operations with `API.OperationMethod<I, O, VaultreOpError, VaultreOpContext>`
+ * explicitly so the compiler never infers these back out of the schema
+ * generics.
  */
-export type VaultreOpError =
-  | InstanceType<(typeof API_ERRORS)[number]>
-  | VaultreApiError
-  | UnknownVaultreError
-  | VaultreParseError
-  | ConfigError
-  | HttpClientError.HttpClientError;
+export type VaultreOpError = VaultreServiceError | ErrorOf<typeof VaultreProtocol>;
 
 /** Context (requirements) shared by every generated VaultRE operation. */
 export type VaultreOpContext = Credentials | HttpClient.HttpClient;
@@ -74,15 +72,12 @@ const errorMessage = (body: unknown): string | undefined =>
 const errorCode = (body: unknown): string | undefined =>
   isRecord(body) ? asString(body.code) : undefined;
 
-export const VaultreProtocol: Layer.Layer<API.Protocol> = makeRestProtocol<Config>({
+export const VaultreProtocol = /*@__PURE__*/ restProtocol({
   // The Credentials service holds an effect — resolving it here (per
   // request, on the calling fiber) picks up context-provided credentials,
   // which is what lets one process sync many agencies off one integrator
   // key.
-  credentials: Effect.gen(function* () {
-    const resolve = yield* Credentials;
-    return yield* resolve;
-  }),
+  credentials: /*@__PURE__*/ Effect.flatten(Credentials),
   baseUrl: (creds) => creds.apiBaseUrl,
   headers: (creds) => ({
     "X-Api-Key": Redacted.value(creds.apiKey),
@@ -103,19 +98,15 @@ export const VaultreProtocol: Layer.Layer<API.Protocol> = makeRestProtocol<Confi
     };
   },
   parseError: ({ body, cause }) => new VaultreParseError({ body, cause }),
-  unknownError: ({ code, message, body }) => {
-    const detail = errorMessage(body);
+  unknownError: (info): VaultreApiError | UnknownVaultreError => {
+    const detail = errorMessage(info.body);
     if (detail !== undefined) {
       return new VaultreApiError({
-        code: errorCode(body) ?? asString(code),
+        code: errorCode(info.body) ?? asString(info.code),
         message: detail,
-        body,
+        body: info.body,
       });
     }
-    return new UnknownVaultreError({
-      code: asString(code),
-      message,
-      body,
-    });
+    return new UnknownVaultreError(unknownErrorProps(info));
   },
 });

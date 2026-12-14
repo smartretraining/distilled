@@ -7,7 +7,7 @@
  * Output: .generated-specs/vaultre.json
  *
  * The OpenAPI→Smithy converter lives in
- * `@distilled.cloud/core/codegen/openapi`; this script is VaultRE's pipeline
+ * `@distilled.cloud/dev/codegen/openapi`; this script is VaultRE's pipeline
  * config. `scripts/generate.ts` compiles the model into src/services.
  *
  * Auth is declared as `securitySchemes` (`X-Api-Key` + bearer) rather than as
@@ -22,8 +22,9 @@
  * through at runtime and is only typed narrower than it is. Correcting a
  * list is a `patches/` entry once an account says which one is real.
  */
+
 import * as path from "node:path";
-import { runOpenApiConvert } from "@distilled.cloud/core/codegen/openapi-cli";
+import { runOpenApiConvert } from "@distilled.cloud/dev/codegen/openapi-cli";
 import YAML from "yaml";
 
 await runOpenApiConvert({
@@ -32,6 +33,16 @@ await runOpenApiConvert({
     {
       name: "vaultre",
       specPath: "specs/vaultre.yaml",
+      // `Property` and `AddUpdateProperty` name `class` as their
+      // discriminator, but `class` is a `PropertyClass` object
+      // (`{ id, name, internalName }`), not a type tag. Read as a
+      // discriminator it would type `class` as the literal schema name and
+      // turn every property into a union of its subtypes.
+      preprocess: (spec: any) => {
+        for (const schema of Object.values<any>(spec.components?.schemas ?? {})) {
+          if (schema?.discriminator?.propertyName === "class") delete schema.discriminator;
+        }
+      },
     },
   ],
   parse: (text) => YAML.parse(text),
