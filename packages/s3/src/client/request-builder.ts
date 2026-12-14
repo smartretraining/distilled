@@ -1,0 +1,68 @@
+/**
+ * Request Builder - wraps Protocol and Middleware to build complete requests.
+ *
+ * This layer:
+ * 1. Uses the Protocol to serialize the input into a Request
+ * 2. Applies middleware (e.g., checksum computation)
+ * 3. Adds common headers
+ *
+ * Core fills missing idempotency tokens before the input gets here, once
+ * per call (`@distilled.cloud/core/api`).
+ *
+ * This is independently testable without making HTTP requests.
+ */
+
+import { InvalidInput } from "@distilled.cloud/core/protocol-http";
+import type { SdkError } from "@distilled.cloud/core/sdk-error";
+import * as Effect from "effect/Effect";
+import type { ParseError } from "../errors.ts";
+import { getMiddleware } from "../traits.ts";
+import type { Operation } from "./operation.ts";
+import { serializeEffect, type ProtocolHandler } from "./protocol.ts";
+import type { Request } from "./request.ts";
+
+/**
+ * Create a request builder for a given operation and its (loaded) protocol
+ * handler: serializes, applies middleware
+ * (checksums) and adds the common headers.
+ *
+ * Operations without middleware build the request
+ * synchronously: the builder returns it directly, returns a failed effect
+ * for a path label that would address another resource, and throws the
+ * `ParseError` of an input that does not match the schema. Other
+ * operations return an effect, which fails with `SdkError` when a middleware
+ * or codec module does not load.
+ */
+export const makeRequestBuilder = (
+  operation: Operation,
+  protocol: ProtocolHandler,
+): ((input: unknown) => Request | Effect.Effect<Request, ParseError | InvalidInput | SdkError>) => {
+  const inputSchema = operation.input;
+  const middleware = getMiddleware(inputSchema.ast);
+  const serialize = (input: unknown) => protocol.serialize(input);
+  if (!middleware.length) {
+    return (input) => {
+      const request = serialize(input);
+      return request instanceof InvalidInput
+        ? Effect.fail(request)
+        : Effect.isEffect(request)
+          ? Effect.map(request, withUserAgent)
+          : withUserAgent(request);
+    };
+  }
+
+  return Effect.fnUntraced(function* (input: unknown) {
+    let request = yield* serializeEffect(serialize)(input);
+    // Apply annotation-based middleware (e.g., checksum)
+    for (const mw of middleware) {
+      request = yield* mw(inputSchema, request);
+    }
+    return withUserAgent(request);
+  });
+};
+
+/** Add the common headers. */
+const withUserAgent = (request: Request): Request => ({
+  ...request,
+  headers: { ...request.headers, "User-Agent": "distilled-aws/1.0" },
+});

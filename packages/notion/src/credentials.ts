@@ -1,16 +1,17 @@
-import { ConfigError } from "@distilled.cloud/core/errors";
 /**
- * Notion credentials — hand-written.
+ * Notion credentials -- hand-written.
  *
  * The `Credentials` service resolves `{ token, apiBaseUrl, notionVersion }`
- * per request; the protocol layer formats the `Authorization: Bearer
+ * per request; the protocol formats the `Authorization: Bearer
  * <token>` and `Notion-Version` headers from it. The token is an internal
  * integration secret, a personal access token, or an OAuth access token.
  *
  * Notion requires the `Notion-Version` header on every request. It defaults
  * to the version this package is generated against.
  */
-import * as EffectConfig from "effect/Config";
+
+import * as EffectConfig from "@distilled.cloud/core/config";
+import { ConfigError } from "@distilled.cloud/core/errors";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -28,31 +29,39 @@ export interface Config {
   readonly notionVersion: string;
 }
 
-export class Credentials extends Context.Service<Credentials, Effect.Effect<Config>>()(
-  "NotionCredentials",
-) {}
+export class Credentials
+  extends /*@__PURE__*/ Context.Service<Credentials, Effect.Effect<Config>>()(
+    "NotionCredentials",
+  ) {}
 
-const envConfig = EffectConfig.all({
-  token: EffectConfig.Redacted("NOTION_TOKEN"),
-  apiBaseUrl: EffectConfig.String("NOTION_API_BASE_URL").pipe(
-    EffectConfig.withDefault(DEFAULT_API_BASE_URL),
+const envConfig = /*@__PURE__*/ EffectConfig.all({
+  token: /*@__PURE__*/ EffectConfig.Redacted("NOTION_TOKEN"),
+  apiBaseUrl: /*@__PURE__*/ EffectConfig.String("NOTION_API_BASE_URL").pipe(
+    /*@__PURE__*/ EffectConfig.withDefault(DEFAULT_API_BASE_URL),
   ),
-  notionVersion: EffectConfig.String("NOTION_VERSION").pipe(
-    EffectConfig.withDefault(DEFAULT_NOTION_VERSION),
+  notionVersion: /*@__PURE__*/ EffectConfig.String("NOTION_VERSION").pipe(
+    /*@__PURE__*/ EffectConfig.withDefault(DEFAULT_NOTION_VERSION),
   ),
 });
 
-/** Reads NOTION_TOKEN, and optionally NOTION_API_BASE_URL and NOTION_VERSION. */
-export const CredentialsFromEnv = Layer.succeed(
+/**
+ * Reads NOTION_TOKEN, and optionally NOTION_API_BASE_URL and NOTION_VERSION.
+ *
+ * Its configuration is read and checked once, when the layer is built: a
+ * problem there fails the layer with `ConfigError`.
+ */
+export const CredentialsFromEnv = /*@__PURE__*/ Layer.effect(
   Credentials,
-  envConfig.pipe(
-    Effect.mapError(
-      () =>
-        new ConfigError({
-          message: "NOTION_TOKEN environment variable is required",
-        }),
+  /*@__PURE__*/ Effect.map(
+    /*@__PURE__*/ envConfig.pipe(
+      /*@__PURE__*/ Effect.mapError(
+        () =>
+          new ConfigError({
+            message: "NOTION_TOKEN environment variable is required",
+          }),
+      ),
     ),
-    Effect.orDie,
+    (config) => Effect.succeed(config),
   ),
 );
 

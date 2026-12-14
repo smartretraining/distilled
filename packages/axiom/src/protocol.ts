@@ -1,48 +1,47 @@
-import type * as API from "@distilled.cloud/core/api";
-import type { API_ERRORS, ConfigError } from "@distilled.cloud/core/errors";
-import { makeRestProtocol, type RestErrorEnvelope } from "@distilled.cloud/core/protocol-rest";
 /**
- * AxiomProtocol — hand-written.
+ * AxiomProtocol -- hand-written.
  *
  * Axiom speaks plain bearer-authenticated JSON REST (no response envelope),
- * so the whole protocol is one `makeRestProtocol` call from
+ * so the whole protocol is one `restProtocol` call from
  * `core/protocol-rest`:
  *
- *   request:  credentials → `Authorization: Bearer <apiKey>` (+ optional
+ *   request:  credentials -> `Authorization: Bearer <apiKey>` (+ optional
  *             `X-Axiom-Org-ID` for Personal Access Tokens) + base URL
  *             (default https://api.axiom.co), resolved from the calling
  *             fiber on every request
  *
  *   response: 2xx JSON is the payload, with explicit JSON `null` properties
- *             recursively dropped first ({@link stripNulls} — Axiom's Go
+ *             recursively dropped first ({@link stripNulls} -- Axiom's Go
  *             backend serializes nil slices/omitted optionals as `null`);
  *             non-2xx bodies map to the operation's typed error classes by
  *             status, then the shared HTTP-status classes, then
  *             {@link UnknownAxiomError}. Axiom returns two error envelope
- *             shapes — `{ code, message }` (control-plane / edge-ingest) and
- *             `{ error, message }` (edge-query) — unified by a lenient
+ *             shapes -- `{ code, message }` (control-plane / edge-ingest) and
+ *             `{ error, message }` (edge-query) -- unified by a lenient
  *             extractor; the HTTP status stays the authoritative signal.
  */
+
+import { setOwnKey } from "@distilled.cloud/core/plain-values";
+import type { ErrorOf } from "@distilled.cloud/core/protocol";
+import {
+  restProtocol,
+  type RestErrorEnvelope,
+  unknownErrorProps,
+} from "@distilled.cloud/core/protocol-rest";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
-import type * as HttpClientError from "effect/http/HttpClientError";
-import type * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { Credentials, type Config } from "./credentials.ts";
-import { UnknownAxiomError, AxiomParseError } from "./errors.ts";
+import { Credentials } from "./credentials.ts";
+import { UnknownAxiomError, AxiomParseError, type AxiomServiceError } from "./errors.ts";
 
 /**
- * Error channel shared by every generated Axiom operation. Generated service
- * files annotate operations with `API.OperationMethod<I, O, AxiomOpError,
- * AxiomOpContext>` explicitly so the compiler never infers these back out of
- * the schema generics.
+ * What every generated Axiom operation fails with besides its own errors: the
+ * service's errors, the protocol's, and what resolving the credentials fails
+ * with. Generated service files annotate operations with
+ * `API.OperationMethod<I, O, AxiomOpError, AxiomOpContext>` explicitly so the
+ * compiler never infers these back out of the schema generics.
  */
-export type AxiomOpError =
-  | InstanceType<(typeof API_ERRORS)[number]>
-  | UnknownAxiomError
-  | ConfigError
-  | HttpClientError.HttpClientError
-  | AxiomParseError;
+export type AxiomOpError = AxiomServiceError | ErrorOf<typeof AxiomProtocol>;
 
 /** Context (requirements) shared by every generated Axiom operation. */
 export type AxiomOpContext = Credentials | HttpClient.HttpClient;
@@ -53,7 +52,7 @@ export type AxiomOpContext = Credentials | HttpClient.HttpClient;
  * (value or absent), so `null` trips decoding. Recursively drop explicit
  * `null` properties before decoding so optional fields are treated as
  * absent. Keys that are genuinely nullable in the API are patched to
- * nullable in the spec — this hook exists for the far more common "Go nil
+ * nullable in the spec -- this hook exists for the far more common "Go nil
  * slice" case.
  */
 export const stripNulls = (value: unknown): unknown => {
@@ -61,8 +60,8 @@ export const stripNulls = (value: unknown): unknown => {
   if (value && typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (v === null) continue;
-      out[k] = stripNulls(v);
+      // setOwnKey keeps a `__proto__` key a key instead of the prototype.
+      if (v !== null) setOwnKey(out, k, stripNulls(v));
     }
     return out;
   }
@@ -72,7 +71,7 @@ export const stripNulls = (value: unknown): unknown => {
 /**
  * Unify Axiom's two error envelope shapes (`{ code, message }` and
  * `{ error, message }`, some endpoints plain `{ message }`) into one
- * `{ code?, message? }` pair — v0 semantics: `message ?? error`,
+ * `{ code?, message? }` pair -- v0 semantics: `message ?? error`,
  * `code ?? error`.
  */
 const errorEnvelope = (body: unknown): RestErrorEnvelope | undefined => {
@@ -84,13 +83,10 @@ const errorEnvelope = (body: unknown): RestErrorEnvelope | undefined => {
   return { code, message };
 };
 
-export const AxiomProtocol: Layer.Layer<API.Protocol> = makeRestProtocol<Config>({
-  // The Credentials service holds an effect — resolving it here (per
+export const AxiomProtocol = /*@__PURE__*/ restProtocol({
+  // The Credentials service holds an effect -- resolving it here (per
   // request, on the calling fiber) picks up context-provided credentials.
-  credentials: Effect.gen(function* () {
-    const resolve = yield* Credentials;
-    return yield* resolve;
-  }),
+  credentials: /*@__PURE__*/ Effect.flatten(Credentials),
   baseUrl: (creds) => creds.apiBaseUrl,
   headers: (creds) => ({
     Authorization: `Bearer ${Redacted.value(creds.apiKey)}`,
@@ -98,11 +94,6 @@ export const AxiomProtocol: Layer.Layer<API.Protocol> = makeRestProtocol<Config>
   }),
   errorEnvelope,
   transformResponse: stripNulls,
-  unknownError: ({ code, message, body }) =>
-    new UnknownAxiomError({
-      code: typeof code === "number" ? String(code) : code,
-      message,
-      body,
-    }),
+  unknownError: (info) => new UnknownAxiomError(unknownErrorProps(info)),
   parseError: ({ body, cause }) => new AxiomParseError({ body, cause }),
 });

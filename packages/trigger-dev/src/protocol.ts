@@ -1,14 +1,11 @@
-import type * as API from "@distilled.cloud/core/api";
-import type { API_ERRORS, ConfigError } from "@distilled.cloud/core/errors";
-import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
 /**
- * TriggerDevProtocol — hand-written.
+ * TriggerDevProtocol -- hand-written.
  *
  * Trigger.dev speaks plain bearer-authenticated JSON REST (no response
- * envelope), so the whole protocol is one `makeRestProtocol` call from
+ * envelope), so the whole protocol is one `restProtocol` call from
  * `core/protocol-rest`:
  *
- *   request:  credentials → `Authorization: Bearer <apiKey>` + base URL
+ *   request:  credentials -> `Authorization: Bearer <apiKey>` + base URL
  *             (default https://api.trigger.dev), resolved from the
  *             calling fiber on every request
  *
@@ -17,47 +14,40 @@ import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
  *             operation's typed error classes by status, then the shared
  *             HTTP-status classes, then {@link UnknownTriggerDevError}.
  */
+
+import type { ErrorOf } from "@distilled.cloud/core/protocol";
+import { restProtocol, unknownErrorProps } from "@distilled.cloud/core/protocol-rest";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
-import type * as HttpClientError from "effect/http/HttpClientError";
-import type * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { Credentials, type Config } from "./credentials.ts";
-import { UnknownTriggerDevError, TriggerDevParseError } from "./errors.ts";
+import { Credentials } from "./credentials.ts";
+import {
+  UnknownTriggerDevError,
+  TriggerDevParseError,
+  type TriggerDevServiceError,
+} from "./errors.ts";
 
 /**
- * Error channel shared by every generated Trigger.dev operation. Generated
- * service files annotate operations with
+ * What every generated Trigger.dev operation fails with besides its own
+ * errors: the service's errors, the protocol's, and what resolving the
+ * credentials fails with. Generated service files annotate operations with
  * `API.OperationMethod<I, O, TriggerDevOpError, TriggerDevOpContext>`
  * explicitly so the compiler never infers these back out of the schema
  * generics.
  */
-export type TriggerDevOpError =
-  | InstanceType<(typeof API_ERRORS)[number]>
-  | UnknownTriggerDevError
-  | ConfigError
-  | HttpClientError.HttpClientError
-  | TriggerDevParseError;
+export type TriggerDevOpError = TriggerDevServiceError | ErrorOf<typeof TriggerDevProtocol>;
 
 /** Context (requirements) shared by every generated Trigger.dev operation. */
 export type TriggerDevOpContext = Credentials | HttpClient.HttpClient;
 
-export const TriggerDevProtocol: Layer.Layer<API.Protocol> = makeRestProtocol<Config>({
-  // The Credentials service holds an effect — resolving it here (per
+export const TriggerDevProtocol = /*@__PURE__*/ restProtocol({
+  // The Credentials service holds an effect -- resolving it here (per
   // request, on the calling fiber) picks up context-provided credentials.
-  credentials: Effect.gen(function* () {
-    const resolve = yield* Credentials;
-    return yield* resolve;
-  }),
+  credentials: /*@__PURE__*/ Effect.flatten(Credentials),
   baseUrl: (creds) => creds.apiBaseUrl,
   headers: (creds) => ({
     Authorization: `Bearer ${Redacted.value(creds.apiKey)}`,
   }),
-  unknownError: ({ code, message, body }) =>
-    new UnknownTriggerDevError({
-      code: typeof code === "string" ? code : code !== undefined ? String(code) : undefined,
-      message,
-      body,
-    }),
+  unknownError: (info) => new UnknownTriggerDevError(unknownErrorProps(info)),
   parseError: ({ body, cause }) => new TriggerDevParseError({ body, cause }),
 });

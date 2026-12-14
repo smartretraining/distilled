@@ -1,5 +1,4 @@
 #!/usr/bin/env -S node --conditions=bun
-import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
 /**
  * generate — turn the Smithy JSON models in .generated-specs into the
  * Hugging Face Effect SDK.
@@ -9,7 +8,7 @@ import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
  * Output: src/services/<tag>.ts  +  src/services/index.ts
  *
  * The smithy→SDK compiler and CLI pipeline live in
- * `@distilled.cloud/core/codegen`; this script is Hugging Face's provider
+ * `@distilled.cloud/dev/codegen`; this script is Hugging Face's provider
  * spec: the `com.distilled.openapi` trait vocabulary (nullable members,
  * bare-body responses, error status matchers, sensitive strings), a
  * passthrough union style, and the protocol/retry/error names.
@@ -24,7 +23,9 @@ import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
  * the converter's body-token detection cannot see; `limit`/`cursor` inputs
  * stay plain fields and callers advance them.
  */
-import { type SdkSpec } from "@distilled.cloud/core/codegen/generator";
+
+import { runGeneratorCli } from "@distilled.cloud/dev/codegen/cli";
+import { type SdkSpec } from "@distilled.cloud/dev/codegen/generator";
 
 const NULLABLE_TRAIT = "com.distilled.openapi#nullable";
 const ERROR_MATCHERS_TRAIT = "com.distilled.openapi#errorMatchers";
@@ -84,6 +85,7 @@ const spec: SdkSpec = {
     // Per-op error lists carry exactly the statuses the spec declares
     // (400/404/409/422); everything else rides HuggingFaceOpError.
     commonErrorClasses: [],
+    serviceErrors: "HuggingFaceServiceErrors",
     protocol: "HuggingFaceProtocol",
     retry: "Retry.Retry",
   },
@@ -95,8 +97,8 @@ const spec: SdkSpec = {
     let out = code.replace(/import \{\s*\} from "\.\.\/errors\.ts";\n/, "");
     if (out.includes("Redacted.Redacted<")) {
       out = out.replace(
-        `import * as S from "@distilled.cloud/core/schema";`,
-        `import * as S from "@distilled.cloud/core/schema";\nimport * as Redacted from "effect/Redacted";`,
+        `import * as S from "@distilled.cloud/core/schema-lite";`,
+        `import * as S from "@distilled.cloud/core/schema-lite";\nimport * as Redacted from "effect/Redacted";`,
       );
     }
     return out;
@@ -105,6 +107,7 @@ const spec: SdkSpec = {
 
 runGeneratorCli({
   description: "Generate the Hugging Face Effect SDK from the Smithy models",
+  convert: () => import("./convert.ts"),
   root: `${import.meta.dirname}/..`,
   // The RFC-6902 patch chain in patches/ applies to the OpenAPI document in
   // scripts/convert.ts — never to the Smithy models.

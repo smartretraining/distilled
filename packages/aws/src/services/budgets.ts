@@ -1,221 +1,265 @@
 import * as API from "@distilled.cloud/core/api";
-import * as S from "@distilled.cloud/core/schema";
-import * as HttpClient from "effect/http/HttpClient";
-import * as redacted from "effect/Redacted";
+import * as S from "@distilled.cloud/core/schema-lite";
+import * as __L from "@distilled.cloud/core/schema-lite";
+import * as TxXray from "@distilled.cloud/core/telemetry-xray";
+import type * as HttpClient from "effect/http/HttpClient";
+import type * as redacted from "effect/Redacted";
 import * as C from "../category.ts";
 import type { Credentials } from "../credentials.ts";
 import type { CommonErrors } from "../errors.ts";
+import { AwsServiceErrors } from "../errors.ts";
 import { AwsProtocol } from "../protocol.ts";
+import type { RegionInput } from "../region.ts";
 import { Retry } from "../retry.ts";
 import { SensitiveString } from "../sensitive.ts";
 import * as T from "../traits.ts";
-const svc = T.AwsApiService({ sdkId: "Budgets", serviceShapeName: "AWSBudgetServiceGateway" });
-const auth = T.AwsAuthSigv4({ name: "budgets" });
-const ver = T.ServiceVersion("2016-10-20");
-const proto = T.AwsProtocolsAwsJson1_1();
-const rules = T.EndpointResolver((p, _) => {
-  const { UseDualStack = false, UseFIPS = false, Endpoint, Region } = p;
-  const e = (u: unknown, p = {}, h = {}): T.EndpointResolverResult => ({
-    type: "endpoint" as const,
-    endpoint: { url: u as string, properties: p, headers: h },
-  });
-  const err = (m: unknown): T.EndpointResolverResult => ({
-    type: "error" as const,
-    message: m as string,
-  });
-  const _p0 = () => ({ authSchemes: [{ name: "sigv4", signingRegion: "eusc-de-east-1" }] });
-  const _p1 = (_0: unknown) => ({
-    authSchemes: [{ name: "sigv4", signingRegion: `${_.getAttr(_0, "implicitGlobalRegion")}` }],
-  });
-  if (Endpoint != null) {
-    if (UseFIPS === true) {
-      return err("Invalid Configuration: FIPS and custom endpoint are not supported");
+// Schema table, filled on first reach (see __S at the end).
+const __s: any[] = [];
+const svc = /*@__PURE__*/ T.AwsApiService({
+  sdkId: "Budgets",
+  serviceShapeName: "AWSBudgetServiceGateway",
+});
+const auth = /*@__PURE__*/ T.AwsAuthSigv4({ name: "budgets" });
+const ver = /*@__PURE__*/ T.ServiceVersion("2016-10-20");
+const proto = /*@__PURE__*/ T.AwsProtocolsAwsJson1_1();
+const rules = /*@__PURE__*/ T.EndpointResolver(
+  (p, _) => {
+    const { UseDualStack = false, UseFIPS = false, Endpoint, Region } = p;
+    const e = (u: unknown, p = {}, h = {}): T.EndpointResolverResult => ({
+      type: "endpoint" as const,
+      endpoint: { url: u as string, properties: p, headers: h },
+    });
+    const err = (m: unknown): T.EndpointResolverResult => ({
+      type: "error" as const,
+      message: m as string,
+    });
+    const _p0 = () => ({ authSchemes: [{ name: "sigv4", signingRegion: "eusc-de-east-1" }] });
+    const _p1 = (_0: unknown) => ({
+      authSchemes: [{ name: "sigv4", signingRegion: `${_.getAttr(_0, "implicitGlobalRegion")}` }],
+    });
+    if (Endpoint != null) {
+      if (UseFIPS === true) {
+        return err("Invalid Configuration: FIPS and custom endpoint are not supported");
+      }
+      if (UseDualStack === true) {
+        return err("Invalid Configuration: Dualstack and custom endpoint are not supported");
+      }
+      return e(Endpoint);
     }
-    if (UseDualStack === true) {
-      return err("Invalid Configuration: Dualstack and custom endpoint are not supported");
-    }
-    return e(Endpoint);
-  }
-  if (Region != null) {
-    {
-      const PartitionResult = _.partition(Region);
-      if (PartitionResult != null && PartitionResult !== false) {
-        if (
-          _.getAttr(PartitionResult, "name") === "aws" &&
-          UseFIPS === false &&
-          UseDualStack === true
-        ) {
-          return e(
-            "https://budgets.us-east-1.api.aws",
-            { authSchemes: [{ name: "sigv4", signingRegion: "us-east-1" }] },
-            {},
-          );
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-iso-b" &&
-          UseFIPS === false &&
-          UseDualStack === false
-        ) {
-          return e(
-            "https://budgets.global.sc2s.sgov.gov",
-            { authSchemes: [{ name: "sigv4", signingRegion: "us-isob-east-1" }] },
-            {},
-          );
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-iso-e" &&
-          UseFIPS === false &&
-          UseDualStack === false
-        ) {
-          return e(
-            "https://budgets.global.cloud.adc-e.uk",
-            { authSchemes: [{ name: "sigv4", signingRegion: "eu-isoe-west-1" }] },
-            {},
-          );
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-iso-f" &&
-          UseFIPS === false &&
-          UseDualStack === false
-        ) {
-          return e(
-            "https://budgets.global.csp.hci.ic.gov",
-            { authSchemes: [{ name: "sigv4", signingRegion: "us-isof-south-1" }] },
-            {},
-          );
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-eusc" &&
-          UseFIPS === false &&
-          UseDualStack === false
-        ) {
-          return e("https://budgets.eusc-de-east-1.api.amazonwebservices.eu", _p0(), {});
-        }
-        if (
-          _.getAttr(PartitionResult, "name") === "aws-eusc" &&
-          UseFIPS === false &&
-          UseDualStack === true
-        ) {
-          return e("https://budgets.eusc-de-east-1.api.amazonwebservices.eu", _p0(), {});
-        }
-        if (UseFIPS === true && UseDualStack === true) {
+    if (Region != null) {
+      {
+        const PartitionResult = _.partition(Region);
+        if (PartitionResult != null && PartitionResult !== false) {
           if (
-            true === _.getAttr(PartitionResult, "supportsFIPS") &&
-            true === _.getAttr(PartitionResult, "supportsDualStack")
+            _.getAttr(PartitionResult, "name") === "aws" &&
+            UseFIPS === false &&
+            UseDualStack === true
           ) {
             return e(
-              `https://budgets-fips.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
-              _p1(PartitionResult),
+              "https://budgets.us-east-1.api.aws",
+              { authSchemes: [{ name: "sigv4", signingRegion: "us-east-1" }] },
               {},
             );
           }
-          return err(
-            "FIPS and DualStack are enabled, but this partition does not support one or both",
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-iso-b" &&
+            UseFIPS === false &&
+            UseDualStack === false
+          ) {
+            return e(
+              "https://budgets.global.sc2s.sgov.gov",
+              { authSchemes: [{ name: "sigv4", signingRegion: "us-isob-east-1" }] },
+              {},
+            );
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-iso-e" &&
+            UseFIPS === false &&
+            UseDualStack === false
+          ) {
+            return e(
+              "https://budgets.global.cloud.adc-e.uk",
+              { authSchemes: [{ name: "sigv4", signingRegion: "eu-isoe-west-1" }] },
+              {},
+            );
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-iso-f" &&
+            UseFIPS === false &&
+            UseDualStack === false
+          ) {
+            return e(
+              "https://budgets.global.csp.hci.ic.gov",
+              { authSchemes: [{ name: "sigv4", signingRegion: "us-isof-south-1" }] },
+              {},
+            );
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-eusc" &&
+            UseFIPS === false &&
+            UseDualStack === false
+          ) {
+            return e("https://budgets.eusc-de-east-1.api.amazonwebservices.eu", _p0(), {});
+          }
+          if (
+            _.getAttr(PartitionResult, "name") === "aws-eusc" &&
+            UseFIPS === false &&
+            UseDualStack === true
+          ) {
+            return e("https://budgets.eusc-de-east-1.api.amazonwebservices.eu", _p0(), {});
+          }
+          if (UseFIPS === true && UseDualStack === true) {
+            if (
+              true === _.getAttr(PartitionResult, "supportsFIPS") &&
+              true === _.getAttr(PartitionResult, "supportsDualStack")
+            ) {
+              return e(
+                `https://budgets-fips.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                _p1(PartitionResult),
+                {},
+              );
+            }
+            return err(
+              "FIPS and DualStack are enabled, but this partition does not support one or both",
+            );
+          }
+          if (UseFIPS === true && UseDualStack === false) {
+            if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
+              return e(
+                `https://budgets-fips.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+                _p1(PartitionResult),
+                {},
+              );
+            }
+            return err("FIPS is enabled but this partition does not support FIPS");
+          }
+          if (UseFIPS === false && UseDualStack === true) {
+            if (true === _.getAttr(PartitionResult, "supportsDualStack")) {
+              return e(
+                `https://budgets.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                _p1(PartitionResult),
+                {},
+              );
+            }
+            return err("DualStack is enabled but this partition does not support DualStack");
+          }
+          return e(
+            `https://budgets.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+            _p1(PartitionResult),
+            {},
           );
         }
-        if (UseFIPS === true && UseDualStack === false) {
-          if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
-            return e(
-              `https://budgets-fips.${_.getAttr(PartitionResult, "dnsSuffix")}`,
-              _p1(PartitionResult),
-              {},
-            );
-          }
-          return err("FIPS is enabled but this partition does not support FIPS");
-        }
-        if (UseFIPS === false && UseDualStack === true) {
-          if (true === _.getAttr(PartitionResult, "supportsDualStack")) {
-            return e(
-              `https://budgets.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
-              _p1(PartitionResult),
-              {},
-            );
-          }
-          return err("DualStack is enabled but this partition does not support DualStack");
-        }
-        return e(
-          `https://budgets.${_.getAttr(PartitionResult, "dnsSuffix")}`,
-          _p1(PartitionResult),
-          {},
-        );
       }
     }
-  }
-  return err("Invalid Configuration: Missing Region");
-});
+    return err("Invalid Configuration: Missing Region");
+  },
+  '{"url":"https://budgets.{D}","properties":{"authSchemes":[{"name":"sigv4","signingRegion":"us-east-1"}]},"headers":{}}',
+  [
+    "us-gov-west-1",
+    "us-gov-east-1",
+    "aws-us-gov-global",
+    "cn-north-1",
+    "cn-northwest-1",
+    "aws-cn-global",
+    "us-iso-east-1",
+    "us-iso-west-1",
+    "aws-iso-global",
+    "us-isob-east-1",
+    "aws-iso-b-global",
+    "aws-iso-f-global",
+    "us-isof-east-1",
+    "us-isof-south-1",
+    "eusc-de-east-1",
+  ],
+);
+
+/** Span facts shared by every operation (com.distilled.telemetry#service). */
+const TELEMETRY = {
+  system: "aws-api",
+  responseHeaders: [
+    { header: "x-amzn-requestid", name: "aws.request_id" },
+    { header: "x-amz-request-id", name: "aws.request_id" },
+    { header: "x-amzn-request-id", name: "aws.request_id" },
+    { header: "x-amz-id-2", name: "aws.extended_request_id" },
+  ],
+  prefix: "Budgets",
+  service: "Budgets",
+  templates: false,
+  propagate: TxXray.propagate,
+} as const;
 
 export class AccessDeniedException
   extends /*@__PURE__*/ S.TaggedError<AccessDeniedException>()(
     "AccessDeniedException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(403),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(403),
   ).pipe(C.withAuthError) {}
 export class BillingViewHealthStatusException
   extends /*@__PURE__*/ S.TaggedError<BillingViewHealthStatusException>()(
     "BillingViewHealthStatusException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(400),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(400),
   ).pipe(C.withBadRequestError) {}
 export class CreationLimitExceededException
   extends /*@__PURE__*/ S.TaggedError<CreationLimitExceededException>()(
     "CreationLimitExceededException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(405),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(405),
   ).pipe(C.withBadRequestError) {}
 export class DuplicateRecordException
   extends /*@__PURE__*/ S.TaggedError<DuplicateRecordException>()(
     "DuplicateRecordException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(409),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(409),
   ).pipe(C.withConflictError) {}
 export class ExpiredNextTokenException
   extends /*@__PURE__*/ S.TaggedError<ExpiredNextTokenException>()(
     "ExpiredNextTokenException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(400),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(400),
   ).pipe(C.withBadRequestError) {}
 export class InternalErrorException
   extends /*@__PURE__*/ S.TaggedError<InternalErrorException>()(
     "InternalErrorException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(500),
-  ).pipe(C.withServerError) {}
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(500),
+  ).pipe(C.withServerError, C.withRetryableError) {}
 export class InvalidNextTokenException
   extends /*@__PURE__*/ S.TaggedError<InvalidNextTokenException>()(
     "InvalidNextTokenException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(400),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(400),
   ).pipe(C.withBadRequestError) {}
 export class InvalidParameterException
   extends /*@__PURE__*/ S.TaggedError<InvalidParameterException>()(
     "InvalidParameterException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(400),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(400),
   ).pipe(C.withBadRequestError) {}
 export class NotFoundException
   extends /*@__PURE__*/ S.TaggedError<NotFoundException>()(
     "NotFoundException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(404),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(404),
   ).pipe(C.withBadRequestError) {}
 export class ResourceLockedException
   extends /*@__PURE__*/ S.TaggedError<ResourceLockedException>()(
     "ResourceLockedException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(423),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(423),
   ) {}
 export class ServiceQuotaExceededException
   extends /*@__PURE__*/ S.TaggedError<ServiceQuotaExceededException>()(
     "ServiceQuotaExceededException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(402),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(402),
   ).pipe(C.withQuotaError) {}
 export class ThrottlingException
   extends /*@__PURE__*/ S.TaggedError<ThrottlingException>()(
     "ThrottlingException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(400),
-  ).pipe(C.withBadRequestError) {}
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(400),
+  ).pipe(C.withBadRequestError, C.withThrottlingError, C.withRetryableError) {}
 export type AccountId = string;
 export type BudgetName = string;
 export type NumericValue = string;
@@ -224,64 +268,48 @@ export interface Spend {
   Amount: string;
   Unit: string;
 }
-export const Spend = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Amount: S.String, Unit: S.String }),
-).annotate({ identifier: "Spend" }) as any as S.Schema<Spend>;
+export type BudgetLimitDimensionType = "DIMENSION" | (string & {});
+export type BudgetLimitDimensionKey = string;
+export interface BudgetLimitDimension {
+  Type: BudgetLimitDimensionType;
+  Key: string;
+}
+export type BudgetLimitDimensions = BudgetLimitDimension[];
+export type SpendAttribution = "IDENTITY_CENTER_USER" | "IAM_PRINCIPAL" | (string & {});
+export type SpendAttributions = SpendAttribution[];
 export type PlannedBudgetLimits = { [key: string]: Spend | undefined };
-export const PlannedBudgetLimits = /*@__PURE__*/ S.Record(S.String, Spend.pipe(S.optional));
 export type DimensionValue = string;
 export type DimensionValues = string[];
-export const DimensionValues = /*@__PURE__*/ S.Array(S.String);
 export type CostFilters = { [key: string]: string[] | undefined };
-export const CostFilters = /*@__PURE__*/ S.Record(S.String, DimensionValues.pipe(S.optional));
 export interface CostTypes {
-  IncludeTax?: boolean;
-  IncludeSubscription?: boolean;
-  UseBlended?: boolean;
-  IncludeRefund?: boolean;
-  IncludeCredit?: boolean;
-  IncludeUpfront?: boolean;
-  IncludeRecurring?: boolean;
-  IncludeOtherSubscription?: boolean;
-  IncludeSupport?: boolean;
-  IncludeDiscount?: boolean;
-  UseAmortized?: boolean;
+  IncludeTax?: boolean | undefined;
+  IncludeSubscription?: boolean | undefined;
+  UseBlended?: boolean | undefined;
+  IncludeRefund?: boolean | undefined;
+  IncludeCredit?: boolean | undefined;
+  IncludeUpfront?: boolean | undefined;
+  IncludeRecurring?: boolean | undefined;
+  IncludeOtherSubscription?: boolean | undefined;
+  IncludeSupport?: boolean | undefined;
+  IncludeDiscount?: boolean | undefined;
+  UseAmortized?: boolean | undefined;
 }
-export const CostTypes = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    IncludeTax: S.optional(S.Boolean),
-    IncludeSubscription: S.optional(S.Boolean),
-    UseBlended: S.optional(S.Boolean),
-    IncludeRefund: S.optional(S.Boolean),
-    IncludeCredit: S.optional(S.Boolean),
-    IncludeUpfront: S.optional(S.Boolean),
-    IncludeRecurring: S.optional(S.Boolean),
-    IncludeOtherSubscription: S.optional(S.Boolean),
-    IncludeSupport: S.optional(S.Boolean),
-    IncludeDiscount: S.optional(S.Boolean),
-    UseAmortized: S.optional(S.Boolean),
-  }),
-).annotate({ identifier: "CostTypes" }) as any as S.Schema<CostTypes>;
-export type TimeUnit = "DAILY" | "MONTHLY" | "QUARTERLY" | "ANNUALLY" | "CUSTOM" | (string & {});
-export const TimeUnit = S.String;
-
+export type TimeUnit =
+  | "DAILY"
+  | "WEEKLY"
+  | "MONTHLY"
+  | "QUARTERLY"
+  | "ANNUALLY"
+  | "CUSTOM"
+  | (string & {});
 export interface TimePeriod {
-  Start?: Date;
-  End?: Date;
+  Start?: Date | undefined;
+  End?: Date | undefined;
 }
-export const TimePeriod = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Start: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    End: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-  }),
-).annotate({ identifier: "TimePeriod" }) as any as S.Schema<TimePeriod>;
 export interface CalculatedSpend {
   ActualSpend: Spend;
-  ForecastedSpend?: Spend;
+  ForecastedSpend?: Spend | undefined;
 }
-export const CalculatedSpend = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ActualSpend: Spend, ForecastedSpend: S.optional(Spend) }),
-).annotate({ identifier: "CalculatedSpend" }) as any as S.Schema<CalculatedSpend>;
 export type BudgetType =
   | "USAGE"
   | "COST"
@@ -290,35 +318,18 @@ export type BudgetType =
   | "SAVINGS_PLANS_UTILIZATION"
   | "SAVINGS_PLANS_COVERAGE"
   | (string & {});
-export const BudgetType = S.String;
-
 export type AutoAdjustType = "HISTORICAL" | "FORECAST" | (string & {});
-export const AutoAdjustType = S.String;
-
 export type AdjustmentPeriod = number;
 export interface HistoricalOptions {
   BudgetAdjustmentPeriod: number;
-  LookBackAvailablePeriods?: number;
+  LookBackAvailablePeriods?: number | undefined;
 }
-export const HistoricalOptions = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ BudgetAdjustmentPeriod: S.Number, LookBackAvailablePeriods: S.optional(S.Number) }),
-).annotate({ identifier: "HistoricalOptions" }) as any as S.Schema<HistoricalOptions>;
 export interface AutoAdjustData {
   AutoAdjustType: AutoAdjustType;
-  HistoricalOptions?: HistoricalOptions;
-  LastAutoAdjustTime?: Date;
+  HistoricalOptions?: HistoricalOptions | undefined;
+  LastAutoAdjustTime?: Date | undefined;
 }
-export const AutoAdjustData = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AutoAdjustType: AutoAdjustType,
-    HistoricalOptions: S.optional(HistoricalOptions),
-    LastAutoAdjustTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-  }),
-).annotate({ identifier: "AutoAdjustData" }) as any as S.Schema<AutoAdjustData>;
 export type Expressions = Expression[];
-export const Expressions = /*@__PURE__*/ S.Array(
-  S.suspend((): S.Schema<Expression> => Expression).annotate({ identifier: "Expression" }),
-) as any as S.Schema<Expressions>;
 export type Dimension =
   | "AZ"
   | "INSTANCE_TYPE"
@@ -327,6 +338,9 @@ export type Dimension =
   | "OPERATION"
   | "PURCHASE_TYPE"
   | "REGION"
+  | "IDENTITY_CENTER_USER"
+  | "IDENTITY_CENTER_GROUP"
+  | "IAM_PRINCIPAL"
   | "SERVICE"
   | "SERVICE_CODE"
   | "USAGE_TYPE"
@@ -354,11 +368,8 @@ export type Dimension =
   | "TAG_KEY"
   | "COST_CATEGORY_NAME"
   | (string & {});
-export const Dimension = S.String;
-
 export type Value = string;
 export type Values = string[];
-export const Values = /*@__PURE__*/ S.Array(S.String);
 export type MatchOption =
   | "EQUALS"
   | "ABSENT"
@@ -369,66 +380,53 @@ export type MatchOption =
   | "CASE_SENSITIVE"
   | "CASE_INSENSITIVE"
   | (string & {});
-export const MatchOption = S.String;
-
 export type MatchOptions = MatchOption[];
-export const MatchOptions = /*@__PURE__*/ S.Array(MatchOption);
 export interface ExpressionDimensionValues {
   Key: Dimension;
   Values: string[];
-  MatchOptions?: MatchOption[];
+  MatchOptions?: MatchOption[] | undefined;
 }
-export const ExpressionDimensionValues = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Key: Dimension, Values: Values, MatchOptions: S.optional(MatchOptions) }),
-).annotate({
-  identifier: "ExpressionDimensionValues",
-}) as any as S.Schema<ExpressionDimensionValues>;
+export type IdentityCenterAttributeName =
+  | "organization"
+  | "division"
+  | "department"
+  | "costCenter"
+  | (string & {});
+export type IdentityCenterAttributeValue = string | redacted.Redacted<string>;
+export type IdentityCenterAttributeValueList = (string | redacted.Redacted<string>)[];
+export interface IdentityCenterAttributeValues {
+  Key: IdentityCenterAttributeName;
+  Values?: (string | redacted.Redacted<string>)[] | undefined;
+  MatchOptions?: MatchOption[] | undefined;
+}
 export type TagKey = string;
 export interface TagValues {
-  Key?: string;
-  Values?: string[];
-  MatchOptions?: MatchOption[];
+  Key?: string | undefined;
+  Values?: string[] | undefined;
+  MatchOptions?: MatchOption[] | undefined;
 }
-export const TagValues = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Key: S.optional(S.String),
-    Values: S.optional(Values),
-    MatchOptions: S.optional(MatchOptions),
-  }),
-).annotate({ identifier: "TagValues" }) as any as S.Schema<TagValues>;
 export type CostCategoryName = string;
 export interface CostCategoryValues {
-  Key?: string;
-  Values?: string[];
-  MatchOptions?: MatchOption[];
+  Key?: string | undefined;
+  Values?: string[] | undefined;
+  MatchOptions?: MatchOption[] | undefined;
 }
-export const CostCategoryValues = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Key: S.optional(S.String),
-    Values: S.optional(Values),
-    MatchOptions: S.optional(MatchOptions),
-  }),
-).annotate({ identifier: "CostCategoryValues" }) as any as S.Schema<CostCategoryValues>;
+export type ProductAttributeName = string;
+export interface ProductAttributeValues {
+  Key: string;
+  Values?: string[] | undefined;
+  MatchOptions?: MatchOption[] | undefined;
+}
 export interface Expression {
-  Or?: Expression[];
-  And?: Expression[];
-  Not?: Expression;
-  Dimensions?: ExpressionDimensionValues;
-  Tags?: TagValues;
-  CostCategories?: CostCategoryValues;
+  Or?: Expression[] | undefined;
+  And?: Expression[] | undefined;
+  Not?: Expression | undefined;
+  Dimensions?: ExpressionDimensionValues | undefined;
+  IdentityCenterAttributes?: IdentityCenterAttributeValues | undefined;
+  Tags?: TagValues | undefined;
+  CostCategories?: CostCategoryValues | undefined;
+  ProductAttributes?: ProductAttributeValues | undefined;
 }
-export const Expression = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Or: S.optional(S.suspend(() => Expressions).annotate({ identifier: "Expressions" })),
-    And: S.optional(S.suspend(() => Expressions).annotate({ identifier: "Expressions" })),
-    Not: S.optional(
-      S.suspend((): S.Schema<Expression> => Expression).annotate({ identifier: "Expression" }),
-    ),
-    Dimensions: S.optional(ExpressionDimensionValues),
-    Tags: S.optional(TagValues),
-    CostCategories: S.optional(CostCategoryValues),
-  }),
-).annotate({ identifier: "Expression" }) as any as S.Schema<Expression>;
 export type Metric =
   | "BlendedCost"
   | "UnblendedCost"
@@ -438,233 +436,142 @@ export type Metric =
   | "UsageQuantity"
   | "NormalizedUsageAmount"
   | "Hours"
+  | "PublicOnDemandCost"
+  | "EstimatedContractedCost"
   | (string & {});
-export const Metric = S.String;
-
 export type Metrics = Metric[];
-export const Metrics = /*@__PURE__*/ S.Array(Metric);
 export type BillingViewArn = string;
 export type HealthStatusValue = "HEALTHY" | "UNHEALTHY" | (string & {});
-export const HealthStatusValue = S.String;
-
 export type HealthStatusReason =
   | "BILLING_VIEW_NO_ACCESS"
   | "BILLING_VIEW_UNHEALTHY"
   | "FILTER_INVALID"
   | "MULTI_YEAR_HISTORICAL_DATA_DISABLED"
+  | "IDENTITY_CENTER_PREFERENCE_CHANGED"
   | (string & {});
-export const HealthStatusReason = S.String;
-
 export interface HealthStatus {
-  Status?: HealthStatusValue;
-  StatusReason?: HealthStatusReason;
-  LastUpdatedTime?: Date;
+  Status?: HealthStatusValue | undefined;
+  StatusReason?: HealthStatusReason | undefined;
+  LastUpdatedTime?: Date | undefined;
 }
-export const HealthStatus = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Status: S.optional(HealthStatusValue),
-    StatusReason: S.optional(HealthStatusReason),
-    LastUpdatedTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-  }),
-).annotate({ identifier: "HealthStatus" }) as any as S.Schema<HealthStatus>;
+export type SpendPrincipalCount = number;
+export interface SpendSummary {
+  PrincipalsWithSpend?: number | undefined;
+  LimitsReached?: number | undefined;
+  TotalSpend?: Spend | undefined;
+  LastUpdatedTime?: Date | undefined;
+}
 export interface Budget {
   BudgetName: string;
-  BudgetLimit?: Spend;
-  PlannedBudgetLimits?: { [key: string]: Spend | undefined };
-  CostFilters?: { [key: string]: string[] | undefined };
-  CostTypes?: CostTypes;
+  BudgetLimit?: Spend | undefined;
+  BudgetLimitDimensions?: BudgetLimitDimension[] | undefined;
+  SpendAttributions?: SpendAttribution[] | undefined;
+  PlannedBudgetLimits?: { [key: string]: Spend | undefined } | undefined;
+  CostFilters?: { [key: string]: string[] | undefined } | undefined;
+  CostTypes?: CostTypes | undefined;
   TimeUnit: TimeUnit;
-  TimePeriod?: TimePeriod;
-  CalculatedSpend?: CalculatedSpend;
+  TimePeriod?: TimePeriod | undefined;
+  CalculatedSpend?: CalculatedSpend | undefined;
   BudgetType: BudgetType;
-  LastUpdatedTime?: Date;
-  AutoAdjustData?: AutoAdjustData;
-  FilterExpression?: Expression;
-  Metrics?: Metric[];
-  BillingViewArn?: string;
-  HealthStatus?: HealthStatus;
+  LastUpdatedTime?: Date | undefined;
+  AutoAdjustData?: AutoAdjustData | undefined;
+  FilterExpression?: Expression | undefined;
+  Metrics?: Metric[] | undefined;
+  BillingViewArn?: string | undefined;
+  HealthStatus?: HealthStatus | undefined;
+  SpendSummary?: SpendSummary | undefined;
 }
-export const Budget = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    BudgetName: S.String,
-    BudgetLimit: S.optional(Spend),
-    PlannedBudgetLimits: S.optional(PlannedBudgetLimits),
-    CostFilters: S.optional(CostFilters),
-    CostTypes: S.optional(CostTypes),
-    TimeUnit: TimeUnit,
-    TimePeriod: S.optional(TimePeriod),
-    CalculatedSpend: S.optional(CalculatedSpend),
-    BudgetType: BudgetType,
-    LastUpdatedTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    AutoAdjustData: S.optional(AutoAdjustData),
-    FilterExpression: S.optional(Expression),
-    Metrics: S.optional(Metrics),
-    BillingViewArn: S.optional(S.String),
-    HealthStatus: S.optional(HealthStatus),
-  }),
-).annotate({ identifier: "Budget" }) as any as S.Schema<Budget>;
 export type NotificationType = "ACTUAL" | "FORECASTED" | (string & {});
-export const NotificationType = S.String;
-
 export type ComparisonOperator = "GREATER_THAN" | "LESS_THAN" | "EQUAL_TO" | (string & {});
-export const ComparisonOperator = S.String;
-
 export type NotificationThreshold = number;
 export type ThresholdType = "PERCENTAGE" | "ABSOLUTE_VALUE" | (string & {});
-export const ThresholdType = S.String;
-
 export type NotificationState = "OK" | "ALARM" | (string & {});
-export const NotificationState = S.String;
-
+export type InAlarmCount = number;
 export interface Notification {
   NotificationType: NotificationType;
   ComparisonOperator: ComparisonOperator;
   Threshold: number;
-  ThresholdType?: ThresholdType;
-  NotificationState?: NotificationState;
+  ThresholdType?: ThresholdType | undefined;
+  NotificationState?: NotificationState | undefined;
+  InAlarmCount?: number | undefined;
 }
-export const Notification = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    NotificationType: NotificationType,
-    ComparisonOperator: ComparisonOperator,
-    Threshold: S.Number,
-    ThresholdType: S.optional(ThresholdType),
-    NotificationState: S.optional(NotificationState),
-  }),
-).annotate({ identifier: "Notification" }) as any as S.Schema<Notification>;
 export type SubscriptionType = "SNS" | "EMAIL" | (string & {});
-export const SubscriptionType = S.String;
-
 export type SubscriberAddress = string | redacted.Redacted<string>;
 export interface Subscriber {
   SubscriptionType: SubscriptionType;
   Address: string | redacted.Redacted<string>;
 }
-export const Subscriber = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ SubscriptionType: SubscriptionType, Address: SensitiveString }),
-).annotate({ identifier: "Subscriber" }) as any as S.Schema<Subscriber>;
 export type Subscribers = Subscriber[];
-export const Subscribers = /*@__PURE__*/ S.Array(Subscriber);
 export interface NotificationWithSubscribers {
   Notification: Notification;
   Subscribers: Subscriber[];
 }
-export const NotificationWithSubscribers = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Notification: Notification, Subscribers: Subscribers }),
-).annotate({
-  identifier: "NotificationWithSubscribers",
-}) as any as S.Schema<NotificationWithSubscribers>;
 export type NotificationWithSubscribersList = NotificationWithSubscribers[];
-export const NotificationWithSubscribersList = /*@__PURE__*/ S.Array(NotificationWithSubscribers);
 export type ResourceTagKey = string;
 export type ResourceTagValue = string;
 export interface ResourceTag {
   Key: string;
   Value: string;
 }
-export const ResourceTag = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Key: S.String, Value: S.String }),
-).annotate({ identifier: "ResourceTag" }) as any as S.Schema<ResourceTag>;
 export type ResourceTagList = ResourceTag[];
-export const ResourceTagList = /*@__PURE__*/ S.Array(ResourceTag);
 export interface CreateBudgetRequest {
   AccountId: string;
   Budget: Budget;
-  NotificationsWithSubscribers?: NotificationWithSubscribers[];
-  ResourceTags?: ResourceTag[];
+  NotificationsWithSubscribers?: NotificationWithSubscribers[] | undefined;
+  ResourceTags?: ResourceTag[] | undefined;
 }
-export const CreateBudgetRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountId: S.String,
-    Budget: Budget,
-    NotificationsWithSubscribers: S.optional(NotificationWithSubscribersList),
-    ResourceTags: S.optional(ResourceTagList),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "CreateBudgetRequest" }) as any as S.Schema<CreateBudgetRequest>;
 export interface CreateBudgetResponse {}
-export const CreateBudgetResponse = /*@__PURE__*/ S.suspend(() => S.Struct({})).annotate({
-  identifier: "CreateBudgetResponse",
-}) as any as S.Schema<CreateBudgetResponse>;
 export type ActionType =
   | "APPLY_IAM_POLICY"
   | "APPLY_SCP_POLICY"
   | "RUN_SSM_DOCUMENTS"
+  | "BLOCK_SERVICE"
   | (string & {});
-export const ActionType = S.String;
-
 export interface ActionThreshold {
   ActionThresholdValue: number;
   ActionThresholdType: ThresholdType;
 }
-export const ActionThreshold = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ActionThresholdValue: S.Number, ActionThresholdType: ThresholdType }),
-).annotate({ identifier: "ActionThreshold" }) as any as S.Schema<ActionThreshold>;
 export type PolicyArn = string;
 export type Role = string;
 export type Roles = string[];
-export const Roles = /*@__PURE__*/ S.Array(S.String);
 export type Group = string;
 export type Groups = string[];
-export const Groups = /*@__PURE__*/ S.Array(S.String);
 export type User = string;
 export type Users = string[];
-export const Users = /*@__PURE__*/ S.Array(S.String);
 export interface IamActionDefinition {
   PolicyArn: string;
-  Roles?: string[];
-  Groups?: string[];
-  Users?: string[];
+  Roles?: string[] | undefined;
+  Groups?: string[] | undefined;
+  Users?: string[] | undefined;
 }
-export const IamActionDefinition = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    PolicyArn: S.String,
-    Roles: S.optional(Roles),
-    Groups: S.optional(Groups),
-    Users: S.optional(Users),
-  }),
-).annotate({ identifier: "IamActionDefinition" }) as any as S.Schema<IamActionDefinition>;
 export type PolicyId = string;
 export type TargetId = string;
 export type TargetIds = string[];
-export const TargetIds = /*@__PURE__*/ S.Array(S.String);
 export interface ScpActionDefinition {
   PolicyId: string;
   TargetIds: string[];
 }
-export const ScpActionDefinition = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ PolicyId: S.String, TargetIds: TargetIds }),
-).annotate({ identifier: "ScpActionDefinition" }) as any as S.Schema<ScpActionDefinition>;
 export type ActionSubType = "STOP_EC2_INSTANCES" | "STOP_RDS_INSTANCES" | (string & {});
-export const ActionSubType = S.String;
-
 export type Region = string;
 export type InstanceId = string;
 export type InstanceIds = string[];
-export const InstanceIds = /*@__PURE__*/ S.Array(S.String);
 export interface SsmActionDefinition {
   ActionSubType: ActionSubType;
   Region: string;
   InstanceIds: string[];
 }
-export const SsmActionDefinition = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ActionSubType: ActionSubType, Region: S.String, InstanceIds: InstanceIds }),
-).annotate({ identifier: "SsmActionDefinition" }) as any as S.Schema<SsmActionDefinition>;
-export interface Definition {
-  IamActionDefinition?: IamActionDefinition;
-  ScpActionDefinition?: ScpActionDefinition;
-  SsmActionDefinition?: SsmActionDefinition;
+export type BlockedService = "BEDROCK" | (string & {});
+export interface BlockServiceActionDefinition {
+  Service: BlockedService;
 }
-export const Definition = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    IamActionDefinition: S.optional(IamActionDefinition),
-    ScpActionDefinition: S.optional(ScpActionDefinition),
-    SsmActionDefinition: S.optional(SsmActionDefinition),
-  }),
-).annotate({ identifier: "Definition" }) as any as S.Schema<Definition>;
+export interface Definition {
+  IamActionDefinition?: IamActionDefinition | undefined;
+  ScpActionDefinition?: ScpActionDefinition | undefined;
+  SsmActionDefinition?: SsmActionDefinition | undefined;
+  BlockServiceActionDefinition?: BlockServiceActionDefinition | undefined;
+}
 export type RoleArn = string;
 export type ApprovalModel = "AUTOMATIC" | "MANUAL" | (string & {});
-export const ApprovalModel = S.String;
-
 export interface CreateBudgetActionRequest {
   AccountId: string;
   BudgetName: string;
@@ -675,98 +582,38 @@ export interface CreateBudgetActionRequest {
   ExecutionRoleArn: string;
   ApprovalModel: ApprovalModel;
   Subscribers: Subscriber[];
-  ResourceTags?: ResourceTag[];
+  ResourceTags?: ResourceTag[] | undefined;
 }
-export const CreateBudgetActionRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountId: S.String,
-    BudgetName: S.String,
-    NotificationType: NotificationType,
-    ActionType: ActionType,
-    ActionThreshold: ActionThreshold,
-    Definition: Definition,
-    ExecutionRoleArn: S.String,
-    ApprovalModel: ApprovalModel,
-    Subscribers: Subscribers,
-    ResourceTags: S.optional(ResourceTagList),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "CreateBudgetActionRequest",
-}) as any as S.Schema<CreateBudgetActionRequest>;
 export type ActionId = string;
 export interface CreateBudgetActionResponse {
   AccountId: string;
   BudgetName: string;
   ActionId: string;
 }
-export const CreateBudgetActionResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AccountId: S.String, BudgetName: S.String, ActionId: S.String }),
-).annotate({
-  identifier: "CreateBudgetActionResponse",
-}) as any as S.Schema<CreateBudgetActionResponse>;
 export interface CreateNotificationRequest {
   AccountId: string;
   BudgetName: string;
   Notification: Notification;
   Subscribers: Subscriber[];
 }
-export const CreateNotificationRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountId: S.String,
-    BudgetName: S.String,
-    Notification: Notification,
-    Subscribers: Subscribers,
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "CreateNotificationRequest",
-}) as any as S.Schema<CreateNotificationRequest>;
 export interface CreateNotificationResponse {}
-export const CreateNotificationResponse = /*@__PURE__*/ S.suspend(() => S.Struct({})).annotate({
-  identifier: "CreateNotificationResponse",
-}) as any as S.Schema<CreateNotificationResponse>;
 export interface CreateSubscriberRequest {
   AccountId: string;
   BudgetName: string;
   Notification: Notification;
   Subscriber: Subscriber;
 }
-export const CreateSubscriberRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountId: S.String,
-    BudgetName: S.String,
-    Notification: Notification,
-    Subscriber: Subscriber,
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "CreateSubscriberRequest" }) as any as S.Schema<CreateSubscriberRequest>;
 export interface CreateSubscriberResponse {}
-export const CreateSubscriberResponse = /*@__PURE__*/ S.suspend(() => S.Struct({})).annotate({
-  identifier: "CreateSubscriberResponse",
-}) as any as S.Schema<CreateSubscriberResponse>;
 export interface DeleteBudgetRequest {
   AccountId: string;
   BudgetName: string;
 }
-export const DeleteBudgetRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AccountId: S.String, BudgetName: S.String }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "DeleteBudgetRequest" }) as any as S.Schema<DeleteBudgetRequest>;
 export interface DeleteBudgetResponse {}
-export const DeleteBudgetResponse = /*@__PURE__*/ S.suspend(() => S.Struct({})).annotate({
-  identifier: "DeleteBudgetResponse",
-}) as any as S.Schema<DeleteBudgetResponse>;
 export interface DeleteBudgetActionRequest {
   AccountId: string;
   BudgetName: string;
   ActionId: string;
 }
-export const DeleteBudgetActionRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AccountId: S.String, BudgetName: S.String, ActionId: S.String }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DeleteBudgetActionRequest",
-}) as any as S.Schema<DeleteBudgetActionRequest>;
 export type ActionStatus =
   | "STANDBY"
   | "PENDING"
@@ -779,8 +626,6 @@ export type ActionStatus =
   | "RESET_IN_PROGRESS"
   | "RESET_FAILURE"
   | (string & {});
-export const ActionStatus = S.String;
-
 export interface Action {
   ActionId: string;
   BudgetName: string;
@@ -793,125 +638,51 @@ export interface Action {
   Status: ActionStatus;
   Subscribers: Subscriber[];
 }
-export const Action = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ActionId: S.String,
-    BudgetName: S.String,
-    NotificationType: NotificationType,
-    ActionType: ActionType,
-    ActionThreshold: ActionThreshold,
-    Definition: Definition,
-    ExecutionRoleArn: S.String,
-    ApprovalModel: ApprovalModel,
-    Status: ActionStatus,
-    Subscribers: Subscribers,
-  }),
-).annotate({ identifier: "Action" }) as any as S.Schema<Action>;
 export interface DeleteBudgetActionResponse {
   AccountId: string;
   BudgetName: string;
   Action: Action;
 }
-export const DeleteBudgetActionResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AccountId: S.String, BudgetName: S.String, Action: Action }),
-).annotate({
-  identifier: "DeleteBudgetActionResponse",
-}) as any as S.Schema<DeleteBudgetActionResponse>;
 export interface DeleteNotificationRequest {
   AccountId: string;
   BudgetName: string;
   Notification: Notification;
 }
-export const DeleteNotificationRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AccountId: S.String, BudgetName: S.String, Notification: Notification }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DeleteNotificationRequest",
-}) as any as S.Schema<DeleteNotificationRequest>;
 export interface DeleteNotificationResponse {}
-export const DeleteNotificationResponse = /*@__PURE__*/ S.suspend(() => S.Struct({})).annotate({
-  identifier: "DeleteNotificationResponse",
-}) as any as S.Schema<DeleteNotificationResponse>;
 export interface DeleteSubscriberRequest {
   AccountId: string;
   BudgetName: string;
   Notification: Notification;
   Subscriber: Subscriber;
 }
-export const DeleteSubscriberRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountId: S.String,
-    BudgetName: S.String,
-    Notification: Notification,
-    Subscriber: Subscriber,
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "DeleteSubscriberRequest" }) as any as S.Schema<DeleteSubscriberRequest>;
 export interface DeleteSubscriberResponse {}
-export const DeleteSubscriberResponse = /*@__PURE__*/ S.suspend(() => S.Struct({})).annotate({
-  identifier: "DeleteSubscriberResponse",
-}) as any as S.Schema<DeleteSubscriberResponse>;
 export interface DescribeBudgetRequest {
   AccountId: string;
   BudgetName: string;
-  ShowFilterExpression?: boolean;
+  ShowFilterExpression?: boolean | undefined;
 }
-export const DescribeBudgetRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountId: S.String,
-    BudgetName: S.String,
-    ShowFilterExpression: S.optional(S.Boolean),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "DescribeBudgetRequest" }) as any as S.Schema<DescribeBudgetRequest>;
 export interface DescribeBudgetResponse {
-  Budget?: Budget;
+  Budget?: Budget | undefined;
 }
-export const DescribeBudgetResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Budget: S.optional(Budget) }),
-).annotate({ identifier: "DescribeBudgetResponse" }) as any as S.Schema<DescribeBudgetResponse>;
 export interface DescribeBudgetActionRequest {
   AccountId: string;
   BudgetName: string;
   ActionId: string;
 }
-export const DescribeBudgetActionRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AccountId: S.String, BudgetName: S.String, ActionId: S.String }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "DescribeBudgetActionRequest",
-}) as any as S.Schema<DescribeBudgetActionRequest>;
 export interface DescribeBudgetActionResponse {
   AccountId: string;
   BudgetName: string;
   Action: Action;
 }
-export const DescribeBudgetActionResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AccountId: S.String, BudgetName: S.String, Action: Action }),
-).annotate({
-  identifier: "DescribeBudgetActionResponse",
-}) as any as S.Schema<DescribeBudgetActionResponse>;
 export type MaxResults = number;
 export interface DescribeBudgetActionHistoriesRequest {
   AccountId: string;
   BudgetName: string;
   ActionId: string;
-  TimePeriod?: TimePeriod;
-  MaxResults?: number;
-  NextToken?: string;
+  TimePeriod?: TimePeriod | undefined;
+  MaxResults?: number | undefined;
+  NextToken?: string | undefined;
 }
-export const DescribeBudgetActionHistoriesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountId: S.String,
-    BudgetName: S.String,
-    ActionId: S.String,
-    TimePeriod: S.optional(TimePeriod),
-    MaxResults: S.optional(S.Number),
-    NextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "DescribeBudgetActionHistoriesRequest",
-}) as any as S.Schema<DescribeBudgetActionHistoriesRequest>;
 export type EventType =
   | "SYSTEM"
   | "CREATE_ACTION"
@@ -919,433 +690,248 @@ export type EventType =
   | "UPDATE_ACTION"
   | "EXECUTE_ACTION"
   | (string & {});
-export const EventType = S.String;
-
 export interface ActionHistoryDetails {
   Message: string;
   Action: Action;
 }
-export const ActionHistoryDetails = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Message: S.String, Action: Action }),
-).annotate({ identifier: "ActionHistoryDetails" }) as any as S.Schema<ActionHistoryDetails>;
 export interface ActionHistory {
   Timestamp: Date;
   Status: ActionStatus;
   EventType: EventType;
   ActionHistoryDetails: ActionHistoryDetails;
 }
-export const ActionHistory = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Timestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
-    Status: ActionStatus,
-    EventType: EventType,
-    ActionHistoryDetails: ActionHistoryDetails,
-  }),
-).annotate({ identifier: "ActionHistory" }) as any as S.Schema<ActionHistory>;
 export type ActionHistories = ActionHistory[];
-export const ActionHistories = /*@__PURE__*/ S.Array(ActionHistory);
 export interface DescribeBudgetActionHistoriesResponse {
   ActionHistories: ActionHistory[];
-  NextToken?: string;
+  NextToken?: string | undefined;
 }
-export const DescribeBudgetActionHistoriesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ActionHistories: ActionHistories, NextToken: S.optional(S.String) }),
-).annotate({
-  identifier: "DescribeBudgetActionHistoriesResponse",
-}) as any as S.Schema<DescribeBudgetActionHistoriesResponse>;
+export type MetricsFilter = Metric[];
 export interface DescribeBudgetActionsForAccountRequest {
   AccountId: string;
-  MaxResults?: number;
-  NextToken?: string;
+  MaxResults?: number | undefined;
+  NextToken?: string | undefined;
+  Metrics?: Metric[] | undefined;
 }
-export const DescribeBudgetActionsForAccountRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountId: S.String,
-    MaxResults: S.optional(S.Number),
-    NextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "DescribeBudgetActionsForAccountRequest",
-}) as any as S.Schema<DescribeBudgetActionsForAccountRequest>;
 export type Actions = Action[];
-export const Actions = /*@__PURE__*/ S.Array(Action);
 export interface DescribeBudgetActionsForAccountResponse {
   Actions: Action[];
-  NextToken?: string;
+  NextToken?: string | undefined;
 }
-export const DescribeBudgetActionsForAccountResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Actions: Actions, NextToken: S.optional(S.String) }),
-).annotate({
-  identifier: "DescribeBudgetActionsForAccountResponse",
-}) as any as S.Schema<DescribeBudgetActionsForAccountResponse>;
 export interface DescribeBudgetActionsForBudgetRequest {
   AccountId: string;
   BudgetName: string;
-  MaxResults?: number;
-  NextToken?: string;
+  MaxResults?: number | undefined;
+  NextToken?: string | undefined;
 }
-export const DescribeBudgetActionsForBudgetRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountId: S.String,
-    BudgetName: S.String,
-    MaxResults: S.optional(S.Number),
-    NextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "DescribeBudgetActionsForBudgetRequest",
-}) as any as S.Schema<DescribeBudgetActionsForBudgetRequest>;
 export interface DescribeBudgetActionsForBudgetResponse {
   Actions: Action[];
-  NextToken?: string;
+  NextToken?: string | undefined;
 }
-export const DescribeBudgetActionsForBudgetResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Actions: Actions, NextToken: S.optional(S.String) }),
-).annotate({
-  identifier: "DescribeBudgetActionsForBudgetResponse",
-}) as any as S.Schema<DescribeBudgetActionsForBudgetResponse>;
 export type MaxResultsBudgetNotifications = number;
 export interface DescribeBudgetNotificationsForAccountRequest {
   AccountId: string;
-  MaxResults?: number;
-  NextToken?: string;
+  MaxResults?: number | undefined;
+  NextToken?: string | undefined;
+  Metrics?: Metric[] | undefined;
 }
-export const DescribeBudgetNotificationsForAccountRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountId: S.String,
-    MaxResults: S.optional(S.Number),
-    NextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "DescribeBudgetNotificationsForAccountRequest",
-}) as any as S.Schema<DescribeBudgetNotificationsForAccountRequest>;
 export type Notifications = Notification[];
-export const Notifications = /*@__PURE__*/ S.Array(Notification);
 export interface BudgetNotificationsForAccount {
-  Notifications?: Notification[];
-  BudgetName?: string;
+  Notifications?: Notification[] | undefined;
+  BudgetName?: string | undefined;
 }
-export const BudgetNotificationsForAccount = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Notifications: S.optional(Notifications), BudgetName: S.optional(S.String) }),
-).annotate({
-  identifier: "BudgetNotificationsForAccount",
-}) as any as S.Schema<BudgetNotificationsForAccount>;
 export type BudgetNotificationsForAccountList = BudgetNotificationsForAccount[];
-export const BudgetNotificationsForAccountList = /*@__PURE__*/ S.Array(
-  BudgetNotificationsForAccount,
-);
 export interface DescribeBudgetNotificationsForAccountResponse {
-  BudgetNotificationsForAccount?: BudgetNotificationsForAccount[];
-  NextToken?: string;
+  BudgetNotificationsForAccount?: BudgetNotificationsForAccount[] | undefined;
+  NextToken?: string | undefined;
 }
-export const DescribeBudgetNotificationsForAccountResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    BudgetNotificationsForAccount: S.optional(BudgetNotificationsForAccountList),
-    NextToken: S.optional(S.String),
-  }),
-).annotate({
-  identifier: "DescribeBudgetNotificationsForAccountResponse",
-}) as any as S.Schema<DescribeBudgetNotificationsForAccountResponse>;
 export interface DescribeBudgetPerformanceHistoryRequest {
   AccountId: string;
   BudgetName: string;
-  TimePeriod?: TimePeriod;
-  MaxResults?: number;
-  NextToken?: string;
+  TimePeriod?: TimePeriod | undefined;
+  MaxResults?: number | undefined;
+  NextToken?: string | undefined;
 }
-export const DescribeBudgetPerformanceHistoryRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountId: S.String,
-    BudgetName: S.String,
-    TimePeriod: S.optional(TimePeriod),
-    MaxResults: S.optional(S.Number),
-    NextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "DescribeBudgetPerformanceHistoryRequest",
-}) as any as S.Schema<DescribeBudgetPerformanceHistoryRequest>;
 export interface BudgetedAndActualAmounts {
-  BudgetedAmount?: Spend;
-  ActualAmount?: Spend;
-  TimePeriod?: TimePeriod;
+  BudgetedAmount?: Spend | undefined;
+  ActualAmount?: Spend | undefined;
+  TimePeriod?: TimePeriod | undefined;
 }
-export const BudgetedAndActualAmounts = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    BudgetedAmount: S.optional(Spend),
-    ActualAmount: S.optional(Spend),
-    TimePeriod: S.optional(TimePeriod),
-  }),
-).annotate({ identifier: "BudgetedAndActualAmounts" }) as any as S.Schema<BudgetedAndActualAmounts>;
 export type BudgetedAndActualAmountsList = BudgetedAndActualAmounts[];
-export const BudgetedAndActualAmountsList = /*@__PURE__*/ S.Array(BudgetedAndActualAmounts);
 export interface BudgetPerformanceHistory {
-  BudgetName?: string;
-  BudgetType?: BudgetType;
-  CostFilters?: { [key: string]: string[] | undefined };
-  CostTypes?: CostTypes;
-  TimeUnit?: TimeUnit;
-  BillingViewArn?: string;
-  BudgetedAndActualAmountsList?: BudgetedAndActualAmounts[];
-  FilterExpression?: Expression;
-  Metrics?: Metric[];
+  BudgetName?: string | undefined;
+  BudgetType?: BudgetType | undefined;
+  CostFilters?: { [key: string]: string[] | undefined } | undefined;
+  CostTypes?: CostTypes | undefined;
+  TimeUnit?: TimeUnit | undefined;
+  BillingViewArn?: string | undefined;
+  BudgetedAndActualAmountsList?: BudgetedAndActualAmounts[] | undefined;
+  FilterExpression?: Expression | undefined;
+  Metrics?: Metric[] | undefined;
 }
-export const BudgetPerformanceHistory = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    BudgetName: S.optional(S.String),
-    BudgetType: S.optional(BudgetType),
-    CostFilters: S.optional(CostFilters),
-    CostTypes: S.optional(CostTypes),
-    TimeUnit: S.optional(TimeUnit),
-    BillingViewArn: S.optional(S.String),
-    BudgetedAndActualAmountsList: S.optional(BudgetedAndActualAmountsList),
-    FilterExpression: S.optional(Expression),
-    Metrics: S.optional(Metrics),
-  }),
-).annotate({ identifier: "BudgetPerformanceHistory" }) as any as S.Schema<BudgetPerformanceHistory>;
 export interface DescribeBudgetPerformanceHistoryResponse {
-  BudgetPerformanceHistory?: BudgetPerformanceHistory;
-  NextToken?: string;
+  BudgetPerformanceHistory?: BudgetPerformanceHistory | undefined;
+  NextToken?: string | undefined;
 }
-export const DescribeBudgetPerformanceHistoryResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    BudgetPerformanceHistory: S.optional(BudgetPerformanceHistory),
-    NextToken: S.optional(S.String),
-  }),
-).annotate({
-  identifier: "DescribeBudgetPerformanceHistoryResponse",
-}) as any as S.Schema<DescribeBudgetPerformanceHistoryResponse>;
 export type MaxResultsDescribeBudgets = number;
 export interface DescribeBudgetsRequest {
   AccountId: string;
-  MaxResults?: number;
-  NextToken?: string;
-  ShowFilterExpression?: boolean;
+  MaxResults?: number | undefined;
+  NextToken?: string | undefined;
+  ShowFilterExpression?: boolean | undefined;
+  Metrics?: Metric[] | undefined;
 }
-export const DescribeBudgetsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountId: S.String,
-    MaxResults: S.optional(S.Number),
-    NextToken: S.optional(S.String),
-    ShowFilterExpression: S.optional(S.Boolean),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "DescribeBudgetsRequest" }) as any as S.Schema<DescribeBudgetsRequest>;
 export type Budgets = Budget[];
-export const Budgets = /*@__PURE__*/ S.Array(Budget);
 export interface DescribeBudgetsResponse {
-  Budgets?: Budget[];
-  NextToken?: string;
+  Budgets?: Budget[] | undefined;
+  NextToken?: string | undefined;
 }
-export const DescribeBudgetsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Budgets: S.optional(Budgets), NextToken: S.optional(S.String) }),
-).annotate({ identifier: "DescribeBudgetsResponse" }) as any as S.Schema<DescribeBudgetsResponse>;
+export interface GroupDefinition {
+  Type: BudgetLimitDimensionType;
+  Key: string;
+}
+export type GroupDefinitions = GroupDefinition[];
+export type SpendPaginationToken = string | redacted.Redacted<string>;
+export interface DescribeBudgetSpendRequest {
+  AccountId: string;
+  BudgetName: string;
+  GroupBy?: GroupDefinition[] | undefined;
+  FilterExpression?: Expression | undefined;
+  MaxResults?: number | undefined;
+  NextToken?: string | redacted.Redacted<string> | undefined;
+}
+export type SpendGroupKey = string | redacted.Redacted<string>;
+export type SpendGroupKeys = (string | redacted.Redacted<string>)[];
+export type LimitStatus = "WITHIN_LIMIT" | "LIMIT_REACHED" | (string & {});
+export interface SpendGroup {
+  Keys?: (string | redacted.Redacted<string>)[] | undefined;
+  Spend?: Spend | undefined;
+  LimitStatus?: LimitStatus | undefined;
+  LastUsageTime?: Date | undefined;
+}
+export type SpendGroupList = SpendGroup[];
+export interface DescribeBudgetSpendResponse {
+  BudgetLimit?: Spend | undefined;
+  BudgetLimitDimensions?: BudgetLimitDimension[] | undefined;
+  GroupDefinitions?: GroupDefinition[] | undefined;
+  SpendByGroup?: SpendGroup[] | undefined;
+  TimePeriod?: TimePeriod | undefined;
+  LastUpdatedTime?: Date | undefined;
+  NextToken?: string | redacted.Redacted<string> | undefined;
+}
+export type SpendPrincipalType = "IDENTITY_CENTER_USER" | "IAM_PRINCIPAL" | (string & {});
+export type SpendPrincipalInputId = string | redacted.Redacted<string>;
+export interface SpendPrincipal {
+  Type: SpendPrincipalType;
+  Id: string | redacted.Redacted<string>;
+}
+export interface DescribeBudgetSpendForPrincipalRequest {
+  AccountId: string;
+  Principal: SpendPrincipal;
+  MaxResults?: number | undefined;
+  NextToken?: string | redacted.Redacted<string> | undefined;
+}
+export interface PerBudgetSpendItem {
+  BudgetName?: string | undefined;
+  BudgetLimit?: Spend | undefined;
+  TimePeriod?: TimePeriod | undefined;
+  Spend?: Spend | undefined;
+  LimitStatus?: LimitStatus | undefined;
+  LastUsageTime?: Date | undefined;
+  BudgetLimitDimensions?: BudgetLimitDimension[] | undefined;
+  LastUpdatedTime?: Date | undefined;
+  Keys?: (string | redacted.Redacted<string>)[] | undefined;
+}
+export type PerBudgetSpendItemList = PerBudgetSpendItem[];
+export interface DescribeBudgetSpendForPrincipalResponse {
+  SpendByBudget: PerBudgetSpendItem[];
+  NextToken?: string | redacted.Redacted<string> | undefined;
+}
 export interface DescribeNotificationsForBudgetRequest {
   AccountId: string;
   BudgetName: string;
-  MaxResults?: number;
-  NextToken?: string;
+  MaxResults?: number | undefined;
+  NextToken?: string | undefined;
 }
-export const DescribeNotificationsForBudgetRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountId: S.String,
-    BudgetName: S.String,
-    MaxResults: S.optional(S.Number),
-    NextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "DescribeNotificationsForBudgetRequest",
-}) as any as S.Schema<DescribeNotificationsForBudgetRequest>;
 export interface DescribeNotificationsForBudgetResponse {
-  Notifications?: Notification[];
-  NextToken?: string;
+  Notifications?: Notification[] | undefined;
+  NextToken?: string | undefined;
 }
-export const DescribeNotificationsForBudgetResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Notifications: S.optional(Notifications), NextToken: S.optional(S.String) }),
-).annotate({
-  identifier: "DescribeNotificationsForBudgetResponse",
-}) as any as S.Schema<DescribeNotificationsForBudgetResponse>;
 export interface DescribeSubscribersForNotificationRequest {
   AccountId: string;
   BudgetName: string;
   Notification: Notification;
-  MaxResults?: number;
-  NextToken?: string;
+  MaxResults?: number | undefined;
+  NextToken?: string | undefined;
 }
-export const DescribeSubscribersForNotificationRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountId: S.String,
-    BudgetName: S.String,
-    Notification: Notification,
-    MaxResults: S.optional(S.Number),
-    NextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "DescribeSubscribersForNotificationRequest",
-}) as any as S.Schema<DescribeSubscribersForNotificationRequest>;
 export interface DescribeSubscribersForNotificationResponse {
-  Subscribers?: Subscriber[];
-  NextToken?: string;
+  Subscribers?: Subscriber[] | undefined;
+  NextToken?: string | undefined;
 }
-export const DescribeSubscribersForNotificationResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Subscribers: S.optional(Subscribers), NextToken: S.optional(S.String) }),
-).annotate({
-  identifier: "DescribeSubscribersForNotificationResponse",
-}) as any as S.Schema<DescribeSubscribersForNotificationResponse>;
 export type ExecutionType =
   | "APPROVE_BUDGET_ACTION"
   | "RETRY_BUDGET_ACTION"
   | "REVERSE_BUDGET_ACTION"
   | "RESET_BUDGET_ACTION"
   | (string & {});
-export const ExecutionType = S.String;
-
 export interface ExecuteBudgetActionRequest {
   AccountId: string;
   BudgetName: string;
   ActionId: string;
   ExecutionType: ExecutionType;
 }
-export const ExecuteBudgetActionRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountId: S.String,
-    BudgetName: S.String,
-    ActionId: S.String,
-    ExecutionType: ExecutionType,
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ExecuteBudgetActionRequest",
-}) as any as S.Schema<ExecuteBudgetActionRequest>;
 export interface ExecuteBudgetActionResponse {
   AccountId: string;
   BudgetName: string;
   ActionId: string;
   ExecutionType: ExecutionType;
 }
-export const ExecuteBudgetActionResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountId: S.String,
-    BudgetName: S.String,
-    ActionId: S.String,
-    ExecutionType: ExecutionType,
-  }),
-).annotate({
-  identifier: "ExecuteBudgetActionResponse",
-}) as any as S.Schema<ExecuteBudgetActionResponse>;
 export type AmazonResourceName = string;
 export interface ListTagsForResourceRequest {
   ResourceARN: string;
 }
-export const ListTagsForResourceRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ResourceARN: S.String }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "ListTagsForResourceRequest",
-}) as any as S.Schema<ListTagsForResourceRequest>;
 export interface ListTagsForResourceResponse {
-  ResourceTags?: ResourceTag[];
+  ResourceTags?: ResourceTag[] | undefined;
 }
-export const ListTagsForResourceResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ResourceTags: S.optional(ResourceTagList) }),
-).annotate({
-  identifier: "ListTagsForResourceResponse",
-}) as any as S.Schema<ListTagsForResourceResponse>;
 export interface TagResourceRequest {
   ResourceARN: string;
   ResourceTags: ResourceTag[];
 }
-export const TagResourceRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ResourceARN: S.String, ResourceTags: ResourceTagList }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "TagResourceRequest" }) as any as S.Schema<TagResourceRequest>;
 export interface TagResourceResponse {}
-export const TagResourceResponse = /*@__PURE__*/ S.suspend(() => S.Struct({})).annotate({
-  identifier: "TagResourceResponse",
-}) as any as S.Schema<TagResourceResponse>;
 export type ResourceTagKeyList = string[];
-export const ResourceTagKeyList = /*@__PURE__*/ S.Array(S.String);
 export interface UntagResourceRequest {
   ResourceARN: string;
   ResourceTagKeys: string[];
 }
-export const UntagResourceRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ResourceARN: S.String, ResourceTagKeys: ResourceTagKeyList }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "UntagResourceRequest" }) as any as S.Schema<UntagResourceRequest>;
 export interface UntagResourceResponse {}
-export const UntagResourceResponse = /*@__PURE__*/ S.suspend(() => S.Struct({})).annotate({
-  identifier: "UntagResourceResponse",
-}) as any as S.Schema<UntagResourceResponse>;
 export interface UpdateBudgetRequest {
   AccountId: string;
   NewBudget: Budget;
 }
-export const UpdateBudgetRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AccountId: S.String, NewBudget: Budget }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "UpdateBudgetRequest" }) as any as S.Schema<UpdateBudgetRequest>;
 export interface UpdateBudgetResponse {}
-export const UpdateBudgetResponse = /*@__PURE__*/ S.suspend(() => S.Struct({})).annotate({
-  identifier: "UpdateBudgetResponse",
-}) as any as S.Schema<UpdateBudgetResponse>;
 export interface UpdateBudgetActionRequest {
   AccountId: string;
   BudgetName: string;
   ActionId: string;
-  NotificationType?: NotificationType;
-  ActionThreshold?: ActionThreshold;
-  Definition?: Definition;
-  ExecutionRoleArn?: string;
-  ApprovalModel?: ApprovalModel;
-  Subscribers?: Subscriber[];
+  NotificationType?: NotificationType | undefined;
+  ActionThreshold?: ActionThreshold | undefined;
+  Definition?: Definition | undefined;
+  ExecutionRoleArn?: string | undefined;
+  ApprovalModel?: ApprovalModel | undefined;
+  Subscribers?: Subscriber[] | undefined;
 }
-export const UpdateBudgetActionRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountId: S.String,
-    BudgetName: S.String,
-    ActionId: S.String,
-    NotificationType: S.optional(NotificationType),
-    ActionThreshold: S.optional(ActionThreshold),
-    Definition: S.optional(Definition),
-    ExecutionRoleArn: S.optional(S.String),
-    ApprovalModel: S.optional(ApprovalModel),
-    Subscribers: S.optional(Subscribers),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "UpdateBudgetActionRequest",
-}) as any as S.Schema<UpdateBudgetActionRequest>;
 export interface UpdateBudgetActionResponse {
   AccountId: string;
   BudgetName: string;
   OldAction: Action;
   NewAction: Action;
 }
-export const UpdateBudgetActionResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ AccountId: S.String, BudgetName: S.String, OldAction: Action, NewAction: Action }),
-).annotate({
-  identifier: "UpdateBudgetActionResponse",
-}) as any as S.Schema<UpdateBudgetActionResponse>;
 export interface UpdateNotificationRequest {
   AccountId: string;
   BudgetName: string;
   OldNotification: Notification;
   NewNotification: Notification;
 }
-export const UpdateNotificationRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountId: S.String,
-    BudgetName: S.String,
-    OldNotification: Notification,
-    NewNotification: Notification,
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "UpdateNotificationRequest",
-}) as any as S.Schema<UpdateNotificationRequest>;
 export interface UpdateNotificationResponse {}
-export const UpdateNotificationResponse = /*@__PURE__*/ S.suspend(() => S.Struct({})).annotate({
-  identifier: "UpdateNotificationResponse",
-}) as any as S.Schema<UpdateNotificationResponse>;
 export interface UpdateSubscriberRequest {
   AccountId: string;
   BudgetName: string;
@@ -1353,19 +939,7 @@ export interface UpdateSubscriberRequest {
   OldSubscriber: Subscriber;
   NewSubscriber: Subscriber;
 }
-export const UpdateSubscriberRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    AccountId: S.String,
-    BudgetName: S.String,
-    Notification: Notification,
-    OldSubscriber: Subscriber,
-    NewSubscriber: Subscriber,
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "UpdateSubscriberRequest" }) as any as S.Schema<UpdateSubscriberRequest>;
 export interface UpdateSubscriberResponse {}
-export const UpdateSubscriberResponse = /*@__PURE__*/ S.suspend(() => S.Struct({})).annotate({
-  identifier: "UpdateSubscriberResponse",
-}) as any as S.Schema<UpdateSubscriberResponse>;
 export type ErrorMessage = string;
 export type CreateBudgetError =
   | AccessDeniedException
@@ -1394,13 +968,13 @@ export type CreateBudgetError =
  * section shows the `FilterExpression`/`Metrics` syntax.
  */
 export const createBudget: API.OperationMethod<
-  CreateBudgetRequest,
+  CreateBudgetRequest & RegionInput,
   CreateBudgetResponse,
   CreateBudgetError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateBudgetRequest,
-  output: CreateBudgetResponse,
+  input: __S(2, __c0, 2) as any as S.Schema<CreateBudgetRequest>,
+  output: __S(40, __c5, 0) as any as S.Schema<CreateBudgetResponse>,
   errors: [
     AccessDeniedException,
     BillingViewHealthStatusException,
@@ -1412,9 +986,12 @@ export const createBudget: API.OperationMethod<
     ServiceQuotaExceededException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateBudget",
+  telemetry: TELEMETRY,
+  span: "CreateBudget",
 }));
 
 export type CreateBudgetActionError =
@@ -1431,13 +1008,13 @@ export type CreateBudgetActionError =
  * Creates a budget action.
  */
 export const createBudgetAction: API.OperationMethod<
-  CreateBudgetActionRequest,
+  CreateBudgetActionRequest & RegionInput,
   CreateBudgetActionResponse,
   CreateBudgetActionError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateBudgetActionRequest,
-  output: CreateBudgetActionResponse,
+  input: __S(112, __c14, 0) as any as S.Schema<CreateBudgetActionRequest>,
+  output: __S(113, __c14, 1) as any as S.Schema<CreateBudgetActionResponse>,
   errors: [
     AccessDeniedException,
     CreationLimitExceededException,
@@ -1448,9 +1025,12 @@ export const createBudgetAction: API.OperationMethod<
     ServiceQuotaExceededException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateBudgetAction",
+  telemetry: TELEMETRY,
+  span: "CreateBudgetAction",
 }));
 
 export type CreateNotificationError =
@@ -1466,13 +1046,13 @@ export type CreateNotificationError =
  * Creates a notification. You must create the budget before you create the associated notification.
  */
 export const createNotification: API.OperationMethod<
-  CreateNotificationRequest,
+  CreateNotificationRequest & RegionInput,
   CreateNotificationResponse,
   CreateNotificationError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateNotificationRequest,
-  output: CreateNotificationResponse,
+  input: __S(128, __c16, 0) as any as S.Schema<CreateNotificationRequest>,
+  output: __S(40, __c5, 0) as any as S.Schema<CreateNotificationResponse>,
   errors: [
     AccessDeniedException,
     CreationLimitExceededException,
@@ -1482,9 +1062,12 @@ export const createNotification: API.OperationMethod<
     NotFoundException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateNotification",
+  telemetry: TELEMETRY,
+  span: "CreateNotification",
 }));
 
 export type CreateSubscriberError =
@@ -1500,13 +1083,13 @@ export type CreateSubscriberError =
  * Creates a subscriber. You must create the associated budget and notification before you create the subscriber.
  */
 export const createSubscriber: API.OperationMethod<
-  CreateSubscriberRequest,
+  CreateSubscriberRequest & RegionInput,
   CreateSubscriberResponse,
   CreateSubscriberError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateSubscriberRequest,
-  output: CreateSubscriberResponse,
+  input: __S(136, __c17, 0) as any as S.Schema<CreateSubscriberRequest>,
+  output: __S(40, __c5, 0) as any as S.Schema<CreateSubscriberResponse>,
   errors: [
     AccessDeniedException,
     CreationLimitExceededException,
@@ -1516,9 +1099,12 @@ export const createSubscriber: API.OperationMethod<
     NotFoundException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateSubscriber",
+  telemetry: TELEMETRY,
+  span: "CreateSubscriber",
 }));
 
 export type DeleteBudgetError =
@@ -1534,13 +1120,13 @@ export type DeleteBudgetError =
  * Deleting a budget also deletes the notifications and subscribers that are associated with that budget.
  */
 export const deleteBudget: API.OperationMethod<
-  DeleteBudgetRequest,
+  DeleteBudgetRequest & RegionInput,
   DeleteBudgetResponse,
   DeleteBudgetError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteBudgetRequest,
-  output: DeleteBudgetResponse,
+  input: __S(144, __c18, 0) as any as S.Schema<DeleteBudgetRequest>,
+  output: __S(40, __c5, 0) as any as S.Schema<DeleteBudgetResponse>,
   errors: [
     AccessDeniedException,
     InternalErrorException,
@@ -1548,9 +1134,12 @@ export const deleteBudget: API.OperationMethod<
     NotFoundException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteBudget",
+  telemetry: TELEMETRY,
+  span: "DeleteBudget",
 }));
 
 export type DeleteBudgetActionError =
@@ -1565,13 +1154,13 @@ export type DeleteBudgetActionError =
  * Deletes a budget action.
  */
 export const deleteBudgetAction: API.OperationMethod<
-  DeleteBudgetActionRequest,
+  DeleteBudgetActionRequest & RegionInput,
   DeleteBudgetActionResponse,
   DeleteBudgetActionError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteBudgetActionRequest,
-  output: DeleteBudgetActionResponse,
+  input: __S(152, __c19, 0) as any as S.Schema<DeleteBudgetActionRequest>,
+  output: __S(160, __c20, 0) as any as S.Schema<DeleteBudgetActionResponse>,
   errors: [
     AccessDeniedException,
     InternalErrorException,
@@ -1580,9 +1169,12 @@ export const deleteBudgetAction: API.OperationMethod<
     ResourceLockedException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteBudgetAction",
+  telemetry: TELEMETRY,
+  span: "DeleteBudgetAction",
 }));
 
 export type DeleteNotificationError =
@@ -1598,13 +1190,13 @@ export type DeleteNotificationError =
  * Deleting a notification also deletes the subscribers that are associated with the notification.
  */
 export const deleteNotification: API.OperationMethod<
-  DeleteNotificationRequest,
+  DeleteNotificationRequest & RegionInput,
   DeleteNotificationResponse,
   DeleteNotificationError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteNotificationRequest,
-  output: DeleteNotificationResponse,
+  input: __S(176, __c22, 0) as any as S.Schema<DeleteNotificationRequest>,
+  output: __S(40, __c5, 0) as any as S.Schema<DeleteNotificationResponse>,
   errors: [
     AccessDeniedException,
     InternalErrorException,
@@ -1612,9 +1204,12 @@ export const deleteNotification: API.OperationMethod<
     NotFoundException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteNotification",
+  telemetry: TELEMETRY,
+  span: "DeleteNotification",
 }));
 
 export type DeleteSubscriberError =
@@ -1630,13 +1225,13 @@ export type DeleteSubscriberError =
  * Deleting the last subscriber to a notification also deletes the notification.
  */
 export const deleteSubscriber: API.OperationMethod<
-  DeleteSubscriberRequest,
+  DeleteSubscriberRequest & RegionInput,
   DeleteSubscriberResponse,
   DeleteSubscriberError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteSubscriberRequest,
-  output: DeleteSubscriberResponse,
+  input: __S(184, __c23, 0) as any as S.Schema<DeleteSubscriberRequest>,
+  output: __S(40, __c5, 0) as any as S.Schema<DeleteSubscriberResponse>,
   errors: [
     AccessDeniedException,
     InternalErrorException,
@@ -1644,9 +1239,12 @@ export const deleteSubscriber: API.OperationMethod<
     NotFoundException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteSubscriber",
+  telemetry: TELEMETRY,
+  span: "DeleteSubscriber",
 }));
 
 export type DescribeBudgetError =
@@ -1663,13 +1261,13 @@ export type DescribeBudgetError =
  * `PlannedBudgetLimits`, see the Examples section.
  */
 export const describeBudget: API.OperationMethod<
-  DescribeBudgetRequest,
+  DescribeBudgetRequest & RegionInput,
   DescribeBudgetResponse,
   DescribeBudgetError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DescribeBudgetRequest,
-  output: DescribeBudgetResponse,
+  input: __S(192, __c24, 0) as any as S.Schema<DescribeBudgetRequest>,
+  output: __S(193, __c24, 1) as any as S.Schema<DescribeBudgetResponse>,
   errors: [
     AccessDeniedException,
     InternalErrorException,
@@ -1677,9 +1275,12 @@ export const describeBudget: API.OperationMethod<
     NotFoundException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DescribeBudget",
+  telemetry: TELEMETRY,
+  span: "DescribeBudget",
 }));
 
 export type DescribeBudgetActionError =
@@ -1693,13 +1294,13 @@ export type DescribeBudgetActionError =
  * Describes a budget action detail.
  */
 export const describeBudgetAction: API.OperationMethod<
-  DescribeBudgetActionRequest,
+  DescribeBudgetActionRequest & RegionInput,
   DescribeBudgetActionResponse,
   DescribeBudgetActionError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DescribeBudgetActionRequest,
-  output: DescribeBudgetActionResponse,
+  input: __S(200, __c25, 0) as any as S.Schema<DescribeBudgetActionRequest>,
+  output: __S(160, __c20, 0) as any as S.Schema<DescribeBudgetActionResponse>,
   errors: [
     AccessDeniedException,
     InternalErrorException,
@@ -1707,9 +1308,12 @@ export const describeBudgetAction: API.OperationMethod<
     NotFoundException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DescribeBudgetAction",
+  telemetry: TELEMETRY,
+  span: "DescribeBudgetAction",
 }));
 
 export type DescribeBudgetActionHistoriesError =
@@ -1724,14 +1328,14 @@ export type DescribeBudgetActionHistoriesError =
  * Describes a budget action history detail.
  */
 export const describeBudgetActionHistories: API.PaginatedOperationMethod<
-  DescribeBudgetActionHistoriesRequest,
+  DescribeBudgetActionHistoriesRequest & RegionInput,
   DescribeBudgetActionHistoriesResponse,
   DescribeBudgetActionHistoriesError,
   Credentials | HttpClient.HttpClient,
   ActionHistory
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: DescribeBudgetActionHistoriesRequest,
-  output: DescribeBudgetActionHistoriesResponse,
+  input: __S(208, __c26, 0) as any as S.Schema<DescribeBudgetActionHistoriesRequest>,
+  output: __S(212, __c26, 4) as any as S.Schema<DescribeBudgetActionHistoriesResponse>,
   errors: [
     AccessDeniedException,
     InternalErrorException,
@@ -1740,6 +1344,7 @@ export const describeBudgetActionHistories: API.PaginatedOperationMethod<
     NotFoundException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DescribeBudgetActionHistories",
@@ -1749,6 +1354,8 @@ export const describeBudgetActionHistories: API.PaginatedOperationMethod<
     items: "ActionHistories",
     pageSize: "MaxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "DescribeBudgetActionHistories",
 })) as any;
 
 export type DescribeBudgetActionsForAccountError =
@@ -1762,14 +1369,14 @@ export type DescribeBudgetActionsForAccountError =
  * Describes all of the budget actions for an account.
  */
 export const describeBudgetActionsForAccount: API.PaginatedOperationMethod<
-  DescribeBudgetActionsForAccountRequest,
+  DescribeBudgetActionsForAccountRequest & RegionInput,
   DescribeBudgetActionsForAccountResponse,
   DescribeBudgetActionsForAccountError,
   Credentials | HttpClient.HttpClient,
   Action
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: DescribeBudgetActionsForAccountRequest,
-  output: DescribeBudgetActionsForAccountResponse,
+  input: __S(216, __c27, 0) as any as S.Schema<DescribeBudgetActionsForAccountRequest>,
+  output: __S(225, __c28, 1) as any as S.Schema<DescribeBudgetActionsForAccountResponse>,
   errors: [
     AccessDeniedException,
     InternalErrorException,
@@ -1777,6 +1384,7 @@ export const describeBudgetActionsForAccount: API.PaginatedOperationMethod<
     InvalidParameterException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DescribeBudgetActionsForAccount",
@@ -1786,6 +1394,8 @@ export const describeBudgetActionsForAccount: API.PaginatedOperationMethod<
     items: "Actions",
     pageSize: "MaxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "DescribeBudgetActionsForAccount",
 })) as any;
 
 export type DescribeBudgetActionsForBudgetError =
@@ -1800,14 +1410,14 @@ export type DescribeBudgetActionsForBudgetError =
  * Describes all of the budget actions for a budget.
  */
 export const describeBudgetActionsForBudget: API.PaginatedOperationMethod<
-  DescribeBudgetActionsForBudgetRequest,
+  DescribeBudgetActionsForBudgetRequest & RegionInput,
   DescribeBudgetActionsForBudgetResponse,
   DescribeBudgetActionsForBudgetError,
   Credentials | HttpClient.HttpClient,
   Action
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: DescribeBudgetActionsForBudgetRequest,
-  output: DescribeBudgetActionsForBudgetResponse,
+  input: __S(232, __c29, 0) as any as S.Schema<DescribeBudgetActionsForBudgetRequest>,
+  output: __S(225, __c28, 1) as any as S.Schema<DescribeBudgetActionsForBudgetResponse>,
   errors: [
     AccessDeniedException,
     InternalErrorException,
@@ -1816,6 +1426,7 @@ export const describeBudgetActionsForBudget: API.PaginatedOperationMethod<
     NotFoundException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DescribeBudgetActionsForBudget",
@@ -1825,6 +1436,8 @@ export const describeBudgetActionsForBudget: API.PaginatedOperationMethod<
     items: "Actions",
     pageSize: "MaxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "DescribeBudgetActionsForBudget",
 })) as any;
 
 export type DescribeBudgetNotificationsForAccountError =
@@ -1840,14 +1453,14 @@ export type DescribeBudgetNotificationsForAccountError =
  * Lists the budget names and notifications that are associated with an account.
  */
 export const describeBudgetNotificationsForAccount: API.PaginatedOperationMethod<
-  DescribeBudgetNotificationsForAccountRequest,
+  DescribeBudgetNotificationsForAccountRequest & RegionInput,
   DescribeBudgetNotificationsForAccountResponse,
   DescribeBudgetNotificationsForAccountError,
   Credentials | HttpClient.HttpClient,
   BudgetNotificationsForAccount
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: DescribeBudgetNotificationsForAccountRequest,
-  output: DescribeBudgetNotificationsForAccountResponse,
+  input: __S(240, __c30, 0) as any as S.Schema<DescribeBudgetNotificationsForAccountRequest>,
+  output: __S(243, __c30, 3) as any as S.Schema<DescribeBudgetNotificationsForAccountResponse>,
   errors: [
     AccessDeniedException,
     ExpiredNextTokenException,
@@ -1857,6 +1470,7 @@ export const describeBudgetNotificationsForAccount: API.PaginatedOperationMethod
     NotFoundException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DescribeBudgetNotificationsForAccount",
@@ -1866,6 +1480,8 @@ export const describeBudgetNotificationsForAccount: API.PaginatedOperationMethod
     items: "BudgetNotificationsForAccount",
     pageSize: "MaxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "DescribeBudgetNotificationsForAccount",
 })) as any;
 
 export type DescribeBudgetPerformanceHistoryError =
@@ -1882,14 +1498,14 @@ export type DescribeBudgetPerformanceHistoryError =
  * Describes the history for `DAILY`, `MONTHLY`, and `QUARTERLY` budgets. Budget history isn't available for `ANNUAL` budgets.
  */
 export const describeBudgetPerformanceHistory: API.PaginatedOperationMethod<
-  DescribeBudgetPerformanceHistoryRequest,
+  DescribeBudgetPerformanceHistoryRequest & RegionInput,
   DescribeBudgetPerformanceHistoryResponse,
   DescribeBudgetPerformanceHistoryError,
   Credentials | HttpClient.HttpClient,
   unknown
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: DescribeBudgetPerformanceHistoryRequest,
-  output: DescribeBudgetPerformanceHistoryResponse,
+  input: __S(256, __c32, 0) as any as S.Schema<DescribeBudgetPerformanceHistoryRequest>,
+  output: __S(260, __c32, 4) as any as S.Schema<DescribeBudgetPerformanceHistoryResponse>,
   errors: [
     AccessDeniedException,
     BillingViewHealthStatusException,
@@ -1900,6 +1516,7 @@ export const describeBudgetPerformanceHistory: API.PaginatedOperationMethod<
     NotFoundException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DescribeBudgetPerformanceHistory",
@@ -1908,6 +1525,8 @@ export const describeBudgetPerformanceHistory: API.PaginatedOperationMethod<
     outputToken: "NextToken",
     pageSize: "MaxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "DescribeBudgetPerformanceHistory",
 })) as any;
 
 export type DescribeBudgetsError =
@@ -1926,14 +1545,14 @@ export type DescribeBudgetsError =
  * `PlannedBudgetLimits`, see the Examples section.
  */
 export const describeBudgets: API.PaginatedOperationMethod<
-  DescribeBudgetsRequest,
+  DescribeBudgetsRequest & RegionInput,
   DescribeBudgetsResponse,
   DescribeBudgetsError,
   Credentials | HttpClient.HttpClient,
   Budget
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: DescribeBudgetsRequest,
-  output: DescribeBudgetsResponse,
+  input: __S(264, __c33, 0) as any as S.Schema<DescribeBudgetsRequest>,
+  output: __S(266, __c33, 2) as any as S.Schema<DescribeBudgetsResponse>,
   errors: [
     AccessDeniedException,
     ExpiredNextTokenException,
@@ -1943,6 +1562,7 @@ export const describeBudgets: API.PaginatedOperationMethod<
     NotFoundException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DescribeBudgets",
@@ -1952,6 +1572,110 @@ export const describeBudgets: API.PaginatedOperationMethod<
     items: "Budgets",
     pageSize: "MaxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "DescribeBudgets",
+})) as any;
+
+export type DescribeBudgetSpendError =
+  | AccessDeniedException
+  | ExpiredNextTokenException
+  | InternalErrorException
+  | InvalidNextTokenException
+  | InvalidParameterException
+  | NotFoundException
+  | ThrottlingException
+  | CommonErrors;
+/**
+ * Describes the spend of a budget for the budget's current period. Use this operation
+ * with a budget that uses the `PublicOnDemandCost` or
+ * `EstimatedContractedCost` metric.
+ *
+ * By default, the response has one row for each budget limit. If the budget has
+ * `BudgetLimitDimensions`, set `GroupBy` to the budget's
+ * `SpendAttributions` key to get one row for each principal instead. Use
+ * `FilterExpression` to return only some principals. Rows are sorted by
+ * spend, from highest to lowest.
+ *
+ * Results are paginated. Use the `NextToken` parameter to retrieve additional
+ * results.
+ */
+export const describeBudgetSpend: API.PaginatedOperationMethod<
+  DescribeBudgetSpendRequest & RegionInput,
+  DescribeBudgetSpendResponse,
+  DescribeBudgetSpendError,
+  Credentials | HttpClient.HttpClient,
+  SpendGroup
+> = /*@__PURE__*/ API.makePaginated(() => ({
+  input: __S(272, __c34, 0) as any as S.Schema<DescribeBudgetSpendRequest>,
+  output: __S(275, __c34, 3) as any as S.Schema<DescribeBudgetSpendResponse>,
+  errors: [
+    AccessDeniedException,
+    ExpiredNextTokenException,
+    InternalErrorException,
+    InvalidNextTokenException,
+    InvalidParameterException,
+    NotFoundException,
+    ThrottlingException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "DescribeBudgetSpend",
+  pagination: {
+    inputToken: "NextToken",
+    outputToken: "NextToken",
+    items: "SpendByGroup",
+    pageSize: "MaxResults",
+  } as const,
+  telemetry: TELEMETRY,
+  span: "DescribeBudgetSpend",
+})) as any;
+
+export type DescribeBudgetSpendForPrincipalError =
+  | AccessDeniedException
+  | ExpiredNextTokenException
+  | InternalErrorException
+  | InvalidNextTokenException
+  | InvalidParameterException
+  | ThrottlingException
+  | CommonErrors;
+/**
+ * Describes one principal's spend in each user-based budget in the account, for each
+ * budget's current period. A user-based budget uses the `PublicOnDemandCost` or
+ * `EstimatedContractedCost` metric.
+ *
+ * Results are paginated. Use the `NextToken` parameter to retrieve additional
+ * results.
+ */
+export const describeBudgetSpendForPrincipal: API.PaginatedOperationMethod<
+  DescribeBudgetSpendForPrincipalRequest & RegionInput,
+  DescribeBudgetSpendForPrincipalResponse,
+  DescribeBudgetSpendForPrincipalError,
+  Credentials | HttpClient.HttpClient,
+  PerBudgetSpendItem
+> = /*@__PURE__*/ API.makePaginated(() => ({
+  input: __S(281, __c35, 1) as any as S.Schema<DescribeBudgetSpendForPrincipalRequest>,
+  output: __S(284, __c35, 4) as any as S.Schema<DescribeBudgetSpendForPrincipalResponse>,
+  errors: [
+    AccessDeniedException,
+    ExpiredNextTokenException,
+    InternalErrorException,
+    InvalidNextTokenException,
+    InvalidParameterException,
+    ThrottlingException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "DescribeBudgetSpendForPrincipal",
+  pagination: {
+    inputToken: "NextToken",
+    outputToken: "NextToken",
+    items: "SpendByBudget",
+    pageSize: "MaxResults",
+  } as const,
+  telemetry: TELEMETRY,
+  span: "DescribeBudgetSpendForPrincipal",
 })) as any;
 
 export type DescribeNotificationsForBudgetError =
@@ -1967,14 +1691,14 @@ export type DescribeNotificationsForBudgetError =
  * Lists the notifications that are associated with a budget.
  */
 export const describeNotificationsForBudget: API.PaginatedOperationMethod<
-  DescribeNotificationsForBudgetRequest,
+  DescribeNotificationsForBudgetRequest & RegionInput,
   DescribeNotificationsForBudgetResponse,
   DescribeNotificationsForBudgetError,
   Credentials | HttpClient.HttpClient,
   Notification
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: DescribeNotificationsForBudgetRequest,
-  output: DescribeNotificationsForBudgetResponse,
+  input: __S(288, __c36, 0) as any as S.Schema<DescribeNotificationsForBudgetRequest>,
+  output: __S(289, __c36, 1) as any as S.Schema<DescribeNotificationsForBudgetResponse>,
   errors: [
     AccessDeniedException,
     ExpiredNextTokenException,
@@ -1984,6 +1708,7 @@ export const describeNotificationsForBudget: API.PaginatedOperationMethod<
     NotFoundException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DescribeNotificationsForBudget",
@@ -1993,6 +1718,8 @@ export const describeNotificationsForBudget: API.PaginatedOperationMethod<
     items: "Notifications",
     pageSize: "MaxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "DescribeNotificationsForBudget",
 })) as any;
 
 export type DescribeSubscribersForNotificationError =
@@ -2008,14 +1735,14 @@ export type DescribeSubscribersForNotificationError =
  * Lists the subscribers that are associated with a notification.
  */
 export const describeSubscribersForNotification: API.PaginatedOperationMethod<
-  DescribeSubscribersForNotificationRequest,
+  DescribeSubscribersForNotificationRequest & RegionInput,
   DescribeSubscribersForNotificationResponse,
   DescribeSubscribersForNotificationError,
   Credentials | HttpClient.HttpClient,
   Subscriber
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: DescribeSubscribersForNotificationRequest,
-  output: DescribeSubscribersForNotificationResponse,
+  input: __S(296, __c37, 0) as any as S.Schema<DescribeSubscribersForNotificationRequest>,
+  output: __S(297, __c37, 1) as any as S.Schema<DescribeSubscribersForNotificationResponse>,
   errors: [
     AccessDeniedException,
     ExpiredNextTokenException,
@@ -2025,6 +1752,7 @@ export const describeSubscribersForNotification: API.PaginatedOperationMethod<
     NotFoundException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DescribeSubscribersForNotification",
@@ -2034,6 +1762,8 @@ export const describeSubscribersForNotification: API.PaginatedOperationMethod<
     items: "Subscribers",
     pageSize: "MaxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "DescribeSubscribersForNotification",
 })) as any;
 
 export type ExecuteBudgetActionError =
@@ -2048,13 +1778,13 @@ export type ExecuteBudgetActionError =
  * Executes a budget action.
  */
 export const executeBudgetAction: API.OperationMethod<
-  ExecuteBudgetActionRequest,
+  ExecuteBudgetActionRequest & RegionInput,
   ExecuteBudgetActionResponse,
   ExecuteBudgetActionError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: ExecuteBudgetActionRequest,
-  output: ExecuteBudgetActionResponse,
+  input: __S(304, __c38, 0) as any as S.Schema<ExecuteBudgetActionRequest>,
+  output: __S(305, __c38, 1) as any as S.Schema<ExecuteBudgetActionResponse>,
   errors: [
     AccessDeniedException,
     InternalErrorException,
@@ -2063,9 +1793,12 @@ export const executeBudgetAction: API.OperationMethod<
     ResourceLockedException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ExecuteBudgetAction",
+  telemetry: TELEMETRY,
+  span: "ExecuteBudgetAction",
 }));
 
 export type ListTagsForResourceError =
@@ -2079,13 +1812,13 @@ export type ListTagsForResourceError =
  * Lists tags associated with a budget or budget action resource.
  */
 export const listTagsForResource: API.OperationMethod<
-  ListTagsForResourceRequest,
+  ListTagsForResourceRequest & RegionInput,
   ListTagsForResourceResponse,
   ListTagsForResourceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: ListTagsForResourceRequest,
-  output: ListTagsForResourceResponse,
+  input: __S(312, __c39, 0) as any as S.Schema<ListTagsForResourceRequest>,
+  output: __S(313, __c39, 1) as any as S.Schema<ListTagsForResourceResponse>,
   errors: [
     AccessDeniedException,
     InternalErrorException,
@@ -2093,9 +1826,12 @@ export const listTagsForResource: API.OperationMethod<
     NotFoundException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListTagsForResource",
+  telemetry: TELEMETRY,
+  span: "ListTagsForResource",
 }));
 
 export type TagResourceError =
@@ -2110,13 +1846,13 @@ export type TagResourceError =
  * Creates tags for a budget or budget action resource.
  */
 export const tagResource: API.OperationMethod<
-  TagResourceRequest,
+  TagResourceRequest & RegionInput,
   TagResourceResponse,
   TagResourceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: TagResourceRequest,
-  output: TagResourceResponse,
+  input: __S(320, __c40, 0) as any as S.Schema<TagResourceRequest>,
+  output: __S(40, __c5, 0) as any as S.Schema<TagResourceResponse>,
   errors: [
     AccessDeniedException,
     InternalErrorException,
@@ -2125,9 +1861,12 @@ export const tagResource: API.OperationMethod<
     ServiceQuotaExceededException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "TagResource",
+  telemetry: TELEMETRY,
+  span: "TagResource",
 }));
 
 export type UntagResourceError =
@@ -2141,13 +1880,13 @@ export type UntagResourceError =
  * Deletes tags associated with a budget or budget action resource.
  */
 export const untagResource: API.OperationMethod<
-  UntagResourceRequest,
+  UntagResourceRequest & RegionInput,
   UntagResourceResponse,
   UntagResourceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UntagResourceRequest,
-  output: UntagResourceResponse,
+  input: __S(328, __c41, 0) as any as S.Schema<UntagResourceRequest>,
+  output: __S(40, __c5, 0) as any as S.Schema<UntagResourceResponse>,
   errors: [
     AccessDeniedException,
     InternalErrorException,
@@ -2155,9 +1894,12 @@ export const untagResource: API.OperationMethod<
     NotFoundException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UntagResource",
+  telemetry: TELEMETRY,
+  span: "UntagResource",
 }));
 
 export type UpdateBudgetError =
@@ -2185,13 +1927,13 @@ export type UpdateBudgetError =
  * section shows the `FilterExpression`/`Metrics` syntax.
  */
 export const updateBudget: API.OperationMethod<
-  UpdateBudgetRequest,
+  UpdateBudgetRequest & RegionInput,
   UpdateBudgetResponse,
   UpdateBudgetError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateBudgetRequest,
-  output: UpdateBudgetResponse,
+  input: __S(336, __c42, 0) as any as S.Schema<UpdateBudgetRequest>,
+  output: __S(40, __c5, 0) as any as S.Schema<UpdateBudgetResponse>,
   errors: [
     AccessDeniedException,
     BillingViewHealthStatusException,
@@ -2201,9 +1943,12 @@ export const updateBudget: API.OperationMethod<
     ServiceQuotaExceededException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateBudget",
+  telemetry: TELEMETRY,
+  span: "UpdateBudget",
 }));
 
 export type UpdateBudgetActionError =
@@ -2218,13 +1963,13 @@ export type UpdateBudgetActionError =
  * Updates a budget action.
  */
 export const updateBudgetAction: API.OperationMethod<
-  UpdateBudgetActionRequest,
+  UpdateBudgetActionRequest & RegionInput,
   UpdateBudgetActionResponse,
   UpdateBudgetActionError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateBudgetActionRequest,
-  output: UpdateBudgetActionResponse,
+  input: __S(344, __c43, 0) as any as S.Schema<UpdateBudgetActionRequest>,
+  output: __S(345, __c43, 1) as any as S.Schema<UpdateBudgetActionResponse>,
   errors: [
     AccessDeniedException,
     InternalErrorException,
@@ -2233,9 +1978,12 @@ export const updateBudgetAction: API.OperationMethod<
     ResourceLockedException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateBudgetAction",
+  telemetry: TELEMETRY,
+  span: "UpdateBudgetAction",
 }));
 
 export type UpdateNotificationError =
@@ -2250,13 +1998,13 @@ export type UpdateNotificationError =
  * Updates a notification.
  */
 export const updateNotification: API.OperationMethod<
-  UpdateNotificationRequest,
+  UpdateNotificationRequest & RegionInput,
   UpdateNotificationResponse,
   UpdateNotificationError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateNotificationRequest,
-  output: UpdateNotificationResponse,
+  input: __S(352, __c44, 0) as any as S.Schema<UpdateNotificationRequest>,
+  output: __S(40, __c5, 0) as any as S.Schema<UpdateNotificationResponse>,
   errors: [
     AccessDeniedException,
     DuplicateRecordException,
@@ -2265,9 +2013,12 @@ export const updateNotification: API.OperationMethod<
     NotFoundException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateNotification",
+  telemetry: TELEMETRY,
+  span: "UpdateNotification",
 }));
 
 export type UpdateSubscriberError =
@@ -2282,13 +2033,13 @@ export type UpdateSubscriberError =
  * Updates a subscriber.
  */
 export const updateSubscriber: API.OperationMethod<
-  UpdateSubscriberRequest,
+  UpdateSubscriberRequest & RegionInput,
   UpdateSubscriberResponse,
   UpdateSubscriberError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateSubscriberRequest,
-  output: UpdateSubscriberResponse,
+  input: __S(360, __c45, 0) as any as S.Schema<UpdateSubscriberRequest>,
+  output: __S(40, __c5, 0) as any as S.Schema<UpdateSubscriberResponse>,
   errors: [
     AccessDeniedException,
     DuplicateRecordException,
@@ -2297,7 +2048,861 @@ export const updateSubscriber: API.OperationMethod<
     NotFoundException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateSubscriber",
+  telemetry: TELEMETRY,
+  span: "UpdateSubscriber",
 }));
+
+// Schema builders: each runs one schema initializer, on that schema's first use.
+function __c0(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ Notification: __S(48, __c6, 0), Subscribers: __S(16, __c2, 0) }),
+      ).annotate({ identifier: "NotificationWithSubscribers" });
+    case 1:
+      return S.Array(__S(0, __c0, 0));
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          Budget: __S(110, __c13, 6),
+          NotificationsWithSubscribers: S.optional(__S(1, __c0, 1)),
+          ResourceTags: S.optional(__S(33, __c4, 1)),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateBudgetRequest" });
+  }
+}
+function __c1(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ SubscriptionType: S.String, Address: SensitiveString }),
+      ).annotate({ identifier: "Subscriber" });
+  }
+}
+function __c2(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(__S(8, __c1, 0));
+  }
+}
+function __c3(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+  }
+}
+function __c4(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ Key: S.String, Value: S.String })).annotate({
+        identifier: "ResourceTag",
+      });
+    case 1:
+      return S.Array(__S(32, __c4, 0));
+  }
+}
+function __c5(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({})).annotate({ identifier: "CreateBudgetResponse" });
+  }
+}
+function __c6(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          NotificationType: S.String,
+          ComparisonOperator: S.String,
+          Threshold: S.Number,
+          ThresholdType: S.optional(S.String),
+          NotificationState: S.optional(S.String),
+          InAlarmCount: S.optional(S.Number),
+        }),
+      ).annotate({ identifier: "Notification" });
+  }
+}
+function __c7(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Start: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          End: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+        }),
+      ).annotate({ identifier: "TimePeriod" });
+  }
+}
+function __c8(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+  }
+}
+function __c9(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ Amount: S.String, Unit: S.String })).annotate({
+        identifier: "Spend",
+      });
+    case 1:
+      return S.Array(SensitiveString);
+  }
+}
+function __c10(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(
+        /*@__PURE__*/ S.suspend((): S.Schema<Expression> => __S(85, __c10, 5)).annotate({
+          identifier: "Expression",
+        }),
+      );
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Key: S.String,
+          Values: __S(24, __c3, 0),
+          MatchOptions: S.optional(__S(64, __c8, 0)),
+        }),
+      ).annotate({ identifier: "ExpressionDimensionValues" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          Key: S.String,
+          Values: S.optional(__S(73, __c9, 1)),
+          MatchOptions: S.optional(__S(64, __c8, 0)),
+        }),
+      ).annotate({ identifier: "IdentityCenterAttributeValues" });
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          Key: S.optional(S.String),
+          Values: S.optional(__S(24, __c3, 0)),
+          MatchOptions: S.optional(__S(64, __c8, 0)),
+        }),
+      ).annotate({ identifier: "TagValues" });
+    case 4:
+      return S.suspend(() =>
+        S.Struct({
+          Key: S.String,
+          Values: S.optional(__S(24, __c3, 0)),
+          MatchOptions: S.optional(__S(64, __c8, 0)),
+        }),
+      ).annotate({ identifier: "ProductAttributeValues" });
+    case 5:
+      return S.suspend(() =>
+        S.Struct({
+          Or: S.optional(
+            S.suspend(() => __S(80, __c10, 0)).annotate({ identifier: "Expressions" }),
+          ),
+          And: S.optional(
+            S.suspend(() => __S(80, __c10, 0)).annotate({ identifier: "Expressions" }),
+          ),
+          Not: S.optional(
+            S.suspend((): S.Schema<Expression> => __S(85, __c10, 5)).annotate({
+              identifier: "Expression",
+            }),
+          ),
+          Dimensions: S.optional(__S(81, __c10, 1)),
+          IdentityCenterAttributes: S.optional(__S(82, __c10, 2)),
+          Tags: S.optional(__S(83, __c10, 3)),
+          CostCategories: S.optional(__S(83, __c10, 3)),
+          ProductAttributes: S.optional(__S(84, __c10, 4)),
+        }),
+      ).annotate({ identifier: "Expression" });
+  }
+}
+function __c11(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Record(S.String, /*@__PURE__*/ __S(24, __c3, 0).pipe(S.optional));
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          IncludeTax: S.optional(S.Boolean),
+          IncludeSubscription: S.optional(S.Boolean),
+          UseBlended: S.optional(S.Boolean),
+          IncludeRefund: S.optional(S.Boolean),
+          IncludeCredit: S.optional(S.Boolean),
+          IncludeUpfront: S.optional(S.Boolean),
+          IncludeRecurring: S.optional(S.Boolean),
+          IncludeOtherSubscription: S.optional(S.Boolean),
+          IncludeSupport: S.optional(S.Boolean),
+          IncludeDiscount: S.optional(S.Boolean),
+          UseAmortized: S.optional(S.Boolean),
+        }),
+      ).annotate({ identifier: "CostTypes" });
+  }
+}
+function __c12(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ Type: S.String, Key: S.String })).annotate({
+        identifier: "BudgetLimitDimension",
+      });
+    case 1:
+      return S.Array(__S(96, __c12, 0));
+  }
+}
+function __c13(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Record(S.String, /*@__PURE__*/ __S(72, __c9, 0).pipe(S.optional));
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ ActualSpend: __S(72, __c9, 0), ForecastedSpend: S.optional(__S(72, __c9, 0)) }),
+      ).annotate({ identifier: "CalculatedSpend" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          BudgetAdjustmentPeriod: S.Number,
+          LookBackAvailablePeriods: S.optional(S.Number),
+        }),
+      ).annotate({ identifier: "HistoricalOptions" });
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          AutoAdjustType: S.String,
+          HistoricalOptions: S.optional(__S(106, __c13, 2)),
+          LastAutoAdjustTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+        }),
+      ).annotate({ identifier: "AutoAdjustData" });
+    case 4:
+      return S.suspend(() =>
+        S.Struct({
+          Status: S.optional(S.String),
+          StatusReason: S.optional(S.String),
+          LastUpdatedTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+        }),
+      ).annotate({ identifier: "HealthStatus" });
+    case 5:
+      return S.suspend(() =>
+        S.Struct({
+          PrincipalsWithSpend: S.optional(S.Number),
+          LimitsReached: S.optional(S.Number),
+          TotalSpend: S.optional(__S(72, __c9, 0)),
+          LastUpdatedTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+        }),
+      ).annotate({ identifier: "SpendSummary" });
+    case 6:
+      return S.suspend(() =>
+        S.Struct({
+          BudgetName: S.String,
+          BudgetLimit: S.optional(__S(72, __c9, 0)),
+          BudgetLimitDimensions: S.optional(__S(97, __c12, 1)),
+          SpendAttributions: S.optional(__S(64, __c8, 0)),
+          PlannedBudgetLimits: S.optional(__S(104, __c13, 0)),
+          CostFilters: S.optional(__S(88, __c11, 0)),
+          CostTypes: S.optional(__S(89, __c11, 1)),
+          TimeUnit: S.String,
+          TimePeriod: S.optional(__S(56, __c7, 0)),
+          CalculatedSpend: S.optional(__S(105, __c13, 1)),
+          BudgetType: S.String,
+          LastUpdatedTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          AutoAdjustData: S.optional(__S(107, __c13, 3)),
+          FilterExpression: S.optional(__S(85, __c10, 5)),
+          Metrics: S.optional(__S(64, __c8, 0)),
+          BillingViewArn: S.optional(S.String),
+          HealthStatus: S.optional(__S(108, __c13, 4)),
+          SpendSummary: S.optional(__S(109, __c13, 5)),
+        }),
+      ).annotate({ identifier: "Budget" });
+  }
+}
+function __c14(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          BudgetName: S.String,
+          NotificationType: S.String,
+          ActionType: S.String,
+          ActionThreshold: __S(120, __c15, 0),
+          Definition: __S(125, __c15, 5),
+          ExecutionRoleArn: S.String,
+          ApprovalModel: S.String,
+          Subscribers: __S(16, __c2, 0),
+          ResourceTags: S.optional(__S(33, __c4, 1)),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateBudgetActionRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ AccountId: S.String, BudgetName: S.String, ActionId: S.String }),
+      ).annotate({ identifier: "CreateBudgetActionResponse" });
+  }
+}
+function __c15(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ActionThresholdValue: S.Number, ActionThresholdType: S.String }),
+      ).annotate({ identifier: "ActionThreshold" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          PolicyArn: S.String,
+          Roles: S.optional(__S(24, __c3, 0)),
+          Groups: S.optional(__S(24, __c3, 0)),
+          Users: S.optional(__S(24, __c3, 0)),
+        }),
+      ).annotate({ identifier: "IamActionDefinition" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({ PolicyId: S.String, TargetIds: __S(24, __c3, 0) }),
+      ).annotate({ identifier: "ScpActionDefinition" });
+    case 3:
+      return S.suspend(() =>
+        S.Struct({ ActionSubType: S.String, Region: S.String, InstanceIds: __S(24, __c3, 0) }),
+      ).annotate({ identifier: "SsmActionDefinition" });
+    case 4:
+      return S.suspend(() => S.Struct({ Service: S.String })).annotate({
+        identifier: "BlockServiceActionDefinition",
+      });
+    case 5:
+      return S.suspend(() =>
+        S.Struct({
+          IamActionDefinition: S.optional(__S(121, __c15, 1)),
+          ScpActionDefinition: S.optional(__S(122, __c15, 2)),
+          SsmActionDefinition: S.optional(__S(123, __c15, 3)),
+          BlockServiceActionDefinition: S.optional(__S(124, __c15, 4)),
+        }),
+      ).annotate({ identifier: "Definition" });
+  }
+}
+function __c16(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          BudgetName: S.String,
+          Notification: __S(48, __c6, 0),
+          Subscribers: __S(16, __c2, 0),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateNotificationRequest" });
+  }
+}
+function __c17(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          BudgetName: S.String,
+          Notification: __S(48, __c6, 0),
+          Subscriber: __S(8, __c1, 0),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateSubscriberRequest" });
+  }
+}
+function __c18(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ AccountId: S.String, BudgetName: S.String }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteBudgetRequest" });
+  }
+}
+function __c19(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ AccountId: S.String, BudgetName: S.String, ActionId: S.String }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DeleteBudgetActionRequest" });
+  }
+}
+function __c20(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ AccountId: S.String, BudgetName: S.String, Action: __S(168, __c21, 0) }),
+      ).annotate({ identifier: "DeleteBudgetActionResponse" });
+  }
+}
+function __c21(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ActionId: S.String,
+          BudgetName: S.String,
+          NotificationType: S.String,
+          ActionType: S.String,
+          ActionThreshold: __S(120, __c15, 0),
+          Definition: __S(125, __c15, 5),
+          ExecutionRoleArn: S.String,
+          ApprovalModel: S.String,
+          Status: S.String,
+          Subscribers: __S(16, __c2, 0),
+        }),
+      ).annotate({ identifier: "Action" });
+  }
+}
+function __c22(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          BudgetName: S.String,
+          Notification: __S(48, __c6, 0),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "DeleteNotificationRequest" });
+  }
+}
+function __c23(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          BudgetName: S.String,
+          Notification: __S(48, __c6, 0),
+          Subscriber: __S(8, __c1, 0),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "DeleteSubscriberRequest" });
+  }
+}
+function __c24(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          BudgetName: S.String,
+          ShowFilterExpression: S.optional(S.Boolean),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "DescribeBudgetRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ Budget: S.optional(__S(110, __c13, 6)) })).annotate({
+        identifier: "DescribeBudgetResponse",
+      });
+  }
+}
+function __c25(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ AccountId: S.String, BudgetName: S.String, ActionId: S.String }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "DescribeBudgetActionRequest" });
+  }
+}
+function __c26(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          BudgetName: S.String,
+          ActionId: S.String,
+          TimePeriod: S.optional(__S(56, __c7, 0)),
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "DescribeBudgetActionHistoriesRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ Message: S.String, Action: __S(168, __c21, 0) })).annotate({
+        identifier: "ActionHistoryDetails",
+      });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          Timestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+          Status: S.String,
+          EventType: S.String,
+          ActionHistoryDetails: __S(209, __c26, 1),
+        }),
+      ).annotate({ identifier: "ActionHistory" });
+    case 3:
+      return S.Array(__S(210, __c26, 2));
+    case 4:
+      return S.suspend(() =>
+        S.Struct({ ActionHistories: __S(211, __c26, 3), NextToken: S.optional(S.String) }),
+      ).annotate({ identifier: "DescribeBudgetActionHistoriesResponse" });
+  }
+}
+function __c27(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(S.String),
+          Metrics: S.optional(__S(64, __c8, 0)),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "DescribeBudgetActionsForAccountRequest" });
+  }
+}
+function __c28(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(__S(168, __c21, 0));
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ Actions: __S(224, __c28, 0), NextToken: S.optional(S.String) }),
+      ).annotate({ identifier: "DescribeBudgetActionsForAccountResponse" });
+  }
+}
+function __c29(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          BudgetName: S.String,
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "DescribeBudgetActionsForBudgetRequest" });
+  }
+}
+function __c30(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(S.String),
+          Metrics: S.optional(__S(64, __c8, 0)),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "DescribeBudgetNotificationsForAccountRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Notifications: S.optional(__S(248, __c31, 0)),
+          BudgetName: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "BudgetNotificationsForAccount" });
+    case 2:
+      return S.Array(__S(241, __c30, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          BudgetNotificationsForAccount: S.optional(__S(242, __c30, 2)),
+          NextToken: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "DescribeBudgetNotificationsForAccountResponse" });
+  }
+}
+function __c31(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(__S(48, __c6, 0));
+  }
+}
+function __c32(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          BudgetName: S.String,
+          TimePeriod: S.optional(__S(56, __c7, 0)),
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "DescribeBudgetPerformanceHistoryRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          BudgetedAmount: S.optional(__S(72, __c9, 0)),
+          ActualAmount: S.optional(__S(72, __c9, 0)),
+          TimePeriod: S.optional(__S(56, __c7, 0)),
+        }),
+      ).annotate({ identifier: "BudgetedAndActualAmounts" });
+    case 2:
+      return S.Array(__S(257, __c32, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          BudgetName: S.optional(S.String),
+          BudgetType: S.optional(S.String),
+          CostFilters: S.optional(__S(88, __c11, 0)),
+          CostTypes: S.optional(__S(89, __c11, 1)),
+          TimeUnit: S.optional(S.String),
+          BillingViewArn: S.optional(S.String),
+          BudgetedAndActualAmountsList: S.optional(__S(258, __c32, 2)),
+          FilterExpression: S.optional(__S(85, __c10, 5)),
+          Metrics: S.optional(__S(64, __c8, 0)),
+        }),
+      ).annotate({ identifier: "BudgetPerformanceHistory" });
+    case 4:
+      return S.suspend(() =>
+        S.Struct({
+          BudgetPerformanceHistory: S.optional(__S(259, __c32, 3)),
+          NextToken: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "DescribeBudgetPerformanceHistoryResponse" });
+  }
+}
+function __c33(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(S.String),
+          ShowFilterExpression: S.optional(S.Boolean),
+          Metrics: S.optional(__S(64, __c8, 0)),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "DescribeBudgetsRequest" });
+    case 1:
+      return S.Array(__S(110, __c13, 6));
+    case 2:
+      return S.suspend(() =>
+        S.Struct({ Budgets: S.optional(__S(265, __c33, 1)), NextToken: S.optional(S.String) }),
+      ).annotate({ identifier: "DescribeBudgetsResponse" });
+  }
+}
+function __c34(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          BudgetName: S.String,
+          GroupBy: S.optional(__S(97, __c12, 1)),
+          FilterExpression: S.optional(__S(85, __c10, 5)),
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(SensitiveString),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "DescribeBudgetSpendRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Keys: S.optional(__S(73, __c9, 1)),
+          Spend: S.optional(__S(72, __c9, 0)),
+          LimitStatus: S.optional(S.String),
+          LastUsageTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+        }),
+      ).annotate({ identifier: "SpendGroup" });
+    case 2:
+      return S.Array(__S(273, __c34, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          BudgetLimit: S.optional(__S(72, __c9, 0)),
+          BudgetLimitDimensions: S.optional(__S(97, __c12, 1)),
+          GroupDefinitions: S.optional(__S(97, __c12, 1)),
+          SpendByGroup: S.optional(__S(274, __c34, 2)),
+          TimePeriod: S.optional(__S(56, __c7, 0)),
+          LastUpdatedTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          NextToken: S.optional(SensitiveString),
+        }),
+      ).annotate({ identifier: "DescribeBudgetSpendResponse" });
+  }
+}
+function __c35(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ Type: S.String, Id: SensitiveString })).annotate({
+        identifier: "SpendPrincipal",
+      });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          Principal: __S(280, __c35, 0),
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(SensitiveString),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "DescribeBudgetSpendForPrincipalRequest" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          BudgetName: S.optional(S.String),
+          BudgetLimit: S.optional(__S(72, __c9, 0)),
+          TimePeriod: S.optional(__S(56, __c7, 0)),
+          Spend: S.optional(__S(72, __c9, 0)),
+          LimitStatus: S.optional(S.String),
+          LastUsageTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          BudgetLimitDimensions: S.optional(__S(97, __c12, 1)),
+          LastUpdatedTime: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          Keys: S.optional(__S(73, __c9, 1)),
+        }),
+      ).annotate({ identifier: "PerBudgetSpendItem" });
+    case 3:
+      return S.Array(__S(282, __c35, 2));
+    case 4:
+      return S.suspend(() =>
+        S.Struct({ SpendByBudget: __S(283, __c35, 3), NextToken: S.optional(SensitiveString) }),
+      ).annotate({ identifier: "DescribeBudgetSpendForPrincipalResponse" });
+  }
+}
+function __c36(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          BudgetName: S.String,
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "DescribeNotificationsForBudgetRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Notifications: S.optional(__S(248, __c31, 0)),
+          NextToken: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "DescribeNotificationsForBudgetResponse" });
+  }
+}
+function __c37(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          BudgetName: S.String,
+          Notification: __S(48, __c6, 0),
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "DescribeSubscribersForNotificationRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ Subscribers: S.optional(__S(16, __c2, 0)), NextToken: S.optional(S.String) }),
+      ).annotate({ identifier: "DescribeSubscribersForNotificationResponse" });
+  }
+}
+function __c38(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          BudgetName: S.String,
+          ActionId: S.String,
+          ExecutionType: S.String,
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ExecuteBudgetActionRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          BudgetName: S.String,
+          ActionId: S.String,
+          ExecutionType: S.String,
+        }),
+      ).annotate({ identifier: "ExecuteBudgetActionResponse" });
+  }
+}
+function __c39(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ResourceARN: S.String }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "ListTagsForResourceRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ ResourceTags: S.optional(__S(33, __c4, 1)) })).annotate({
+        identifier: "ListTagsForResourceResponse",
+      });
+  }
+}
+function __c40(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ResourceARN: S.String, ResourceTags: __S(33, __c4, 1) }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "TagResourceRequest" });
+  }
+}
+function __c41(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ResourceARN: S.String, ResourceTagKeys: __S(24, __c3, 0) }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UntagResourceRequest" });
+  }
+}
+function __c42(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ AccountId: S.String, NewBudget: __S(110, __c13, 6) }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "UpdateBudgetRequest" });
+  }
+}
+function __c43(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          BudgetName: S.String,
+          ActionId: S.String,
+          NotificationType: S.optional(S.String),
+          ActionThreshold: S.optional(__S(120, __c15, 0)),
+          Definition: S.optional(__S(125, __c15, 5)),
+          ExecutionRoleArn: S.optional(S.String),
+          ApprovalModel: S.optional(S.String),
+          Subscribers: S.optional(__S(16, __c2, 0)),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UpdateBudgetActionRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          BudgetName: S.String,
+          OldAction: __S(168, __c21, 0),
+          NewAction: __S(168, __c21, 0),
+        }),
+      ).annotate({ identifier: "UpdateBudgetActionResponse" });
+  }
+}
+function __c44(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          BudgetName: S.String,
+          OldNotification: __S(48, __c6, 0),
+          NewNotification: __S(48, __c6, 0),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UpdateNotificationRequest" });
+  }
+}
+function __c45(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          AccountId: S.String,
+          BudgetName: S.String,
+          Notification: __S(48, __c6, 0),
+          OldSubscriber: __S(8, __c1, 0),
+          NewSubscriber: __S(8, __c1, 0),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UpdateSubscriberRequest" });
+  }
+}
+// Schema table: entry i is schema j of builder f, made on first reach.
+function __S(i: number, f: (j: number) => unknown, j: number): any {
+  return (__s[i] ??= __L.at(f, j));
+}

@@ -1,20 +1,26 @@
 import * as API from "@distilled.cloud/core/api";
-import * as S from "@distilled.cloud/core/schema";
-import * as HttpClient from "effect/http/HttpClient";
+import * as S from "@distilled.cloud/core/schema-lite";
+import * as __L from "@distilled.cloud/core/schema-lite";
+import * as TxXray from "@distilled.cloud/core/telemetry-xray";
+import type * as HttpClient from "effect/http/HttpClient";
 import * as C from "../category.ts";
 import type { Credentials } from "../credentials.ts";
 import type { CommonErrors } from "../errors.ts";
+import { AwsServiceErrors } from "../errors.ts";
 import { AwsProtocol } from "../protocol.ts";
+import type { RegionInput } from "../region.ts";
 import { Retry } from "../retry.ts";
 import * as T from "../traits.ts";
-const svc = T.AwsApiService({
+// Schema table, filled on first reach (see __S at the end).
+const __s: any[] = [];
+const svc = /*@__PURE__*/ T.AwsApiService({
   sdkId: "Compute Optimizer Automation",
   serviceShapeName: "ComputeOptimizerAutomationService",
 });
-const auth = T.AwsAuthSigv4({ name: "aco-automation" });
-const ver = T.ServiceVersion("2025-09-22");
-const proto = T.AwsProtocolsAwsJson1_0();
-const rules = T.EndpointResolver((p, _) => {
+const auth = /*@__PURE__*/ T.AwsAuthSigv4({ name: "aco-automation" });
+const ver = /*@__PURE__*/ T.ServiceVersion("2025-09-22");
+const proto = /*@__PURE__*/ T.AwsProtocolsAwsJson1_0();
+const rules = /*@__PURE__*/ T.EndpointResolver((p, _) => {
   const { Region, UseDualStack = false, UseFIPS = false, Endpoint } = p;
   const e = (u: unknown, p = {}, h = {}): T.EndpointResolverResult => ({
     type: "endpoint" as const,
@@ -71,135 +77,132 @@ const rules = T.EndpointResolver((p, _) => {
     }
   }
   return err("Invalid Configuration: Missing Region");
-});
+}, '{"url":"https://aco-automation.{R}.{D}","properties":{},"headers":{}}');
+
+/** Span facts shared by every operation (com.distilled.telemetry#service). */
+const TELEMETRY = {
+  system: "aws-api",
+  responseHeaders: [
+    { header: "x-amzn-requestid", name: "aws.request_id" },
+    { header: "x-amz-request-id", name: "aws.request_id" },
+    { header: "x-amzn-request-id", name: "aws.request_id" },
+    { header: "x-amz-id-2", name: "aws.extended_request_id" },
+  ],
+  prefix: "ComputeOptimizerAutomation",
+  service: "ComputeOptimizerAutomation",
+  templates: false,
+  propagate: TxXray.propagate,
+} as const;
 
 export class AccessDeniedException
   extends /*@__PURE__*/ S.TaggedError<AccessDeniedException>()(
     "AccessDeniedException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(403),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(403),
   ).pipe(C.withAuthError) {}
+export class ConflictException
+  extends /*@__PURE__*/ S.TaggedError<ConflictException>()(
+    "ConflictException",
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(409),
+  ).pipe(C.withConflictError) {}
 export class ForbiddenException
   extends /*@__PURE__*/ S.TaggedError<ForbiddenException>()(
     "ForbiddenException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(403),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(403),
   ).pipe(C.withAuthError) {}
 export class IdempotencyTokenInUseException
   extends /*@__PURE__*/ S.TaggedError<IdempotencyTokenInUseException>()(
     "IdempotencyTokenInUseException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(409),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(409),
   ).pipe(C.withConflictError) {}
 export class IdempotentParameterMismatchException
   extends /*@__PURE__*/ S.TaggedError<IdempotentParameterMismatchException>()(
     "IdempotentParameterMismatchException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(409),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(409),
   ).pipe(C.withConflictError) {}
 export class InternalServerException
   extends /*@__PURE__*/ S.TaggedError<InternalServerException>()(
     "InternalServerException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(500),
-  ).pipe(C.withServerError) {}
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(500),
+  ).pipe(C.withServerError, C.withRetryableError) {}
 export class InvalidParameterValueException
   extends /*@__PURE__*/ S.TaggedError<InvalidParameterValueException>()(
     "InvalidParameterValueException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(400),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(400),
   ).pipe(C.withBadRequestError) {}
 export class NotManagementAccountException
   extends /*@__PURE__*/ S.TaggedError<NotManagementAccountException>()(
     "NotManagementAccountException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(400),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(400),
   ).pipe(C.withBadRequestError) {}
 export class OptInRequiredException
   extends /*@__PURE__*/ S.TaggedError<OptInRequiredException>()(
     "OptInRequiredException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(403),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(403),
   ).pipe(C.withAuthError) {}
 export class ResourceNotFoundException
   extends /*@__PURE__*/ S.TaggedError<ResourceNotFoundException>()(
     "ResourceNotFoundException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(404),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(404),
   ).pipe(C.withBadRequestError) {}
 export class ServiceQuotaExceededException
   extends /*@__PURE__*/ S.TaggedError<ServiceQuotaExceededException>()(
     "ServiceQuotaExceededException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(402),
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(402),
   ).pipe(C.withQuotaError) {}
 export class ServiceUnavailableException
   extends /*@__PURE__*/ S.TaggedError<ServiceUnavailableException>()(
     "ServiceUnavailableException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(503),
-  ).pipe(C.withServerError) {}
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(503),
+  ).pipe(C.withServerError, C.withRetryableError) {}
 export class ThrottlingException
   extends /*@__PURE__*/ S.TaggedError<ThrottlingException>()(
     "ThrottlingException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
-    T.HttpError(429),
-  ).pipe(C.withThrottlingError) {}
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
+    /*@__PURE__*/ T.HttpError(429),
+  ).pipe(C.withThrottlingError, C.withRetryableError) {}
 export type AccountId = string;
 export type AccountIdList = string[];
-export const AccountIdList = /*@__PURE__*/ S.Array(S.String);
 export type ClientToken = string;
 export interface AssociateAccountsRequest {
   accountIds: string[];
-  clientToken?: string;
+  clientToken?: string | undefined;
 }
-export const AssociateAccountsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    accountIds: AccountIdList,
-    clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "AssociateAccountsRequest" }) as any as S.Schema<AssociateAccountsRequest>;
 export type StringList = string[];
-export const StringList = /*@__PURE__*/ S.Array(S.String);
 export interface AssociateAccountsResponse {
-  accountIds?: string[];
-  errors?: string[];
+  accountIds?: string[] | undefined;
+  errors?: string[] | undefined;
 }
-export const AssociateAccountsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ accountIds: S.optional(AccountIdList), errors: S.optional(StringList) }),
-).annotate({
-  identifier: "AssociateAccountsResponse",
-}) as any as S.Schema<AssociateAccountsResponse>;
 export type RuleName = string;
 export type RuleDescription = string;
 export type RuleType = "OrganizationRule" | "AccountRule" | (string & {});
-export const RuleType = S.String;
-
 export type RuleApplyOrder = "BeforeAccountRules" | "AfterAccountRules" | (string & {});
-export const RuleApplyOrder = S.String;
-
 export type OrganizationConfigurationAccountIds = string[];
-export const OrganizationConfigurationAccountIds = /*@__PURE__*/ S.Array(S.String);
+export type OrganizationalUnitId = string;
+export type OrganizationConfigurationOrganizationalUnitIds = string[];
 export interface OrganizationConfiguration {
-  ruleApplyOrder?: RuleApplyOrder;
-  accountIds?: string[];
+  ruleApplyOrder?: RuleApplyOrder | undefined;
+  accountIds?: string[] | undefined;
+  organizationalUnitIds?: string[] | undefined;
+  excludedOrganizationalUnitIds?: string[] | undefined;
+  excludedAccountIds?: string[] | undefined;
 }
-export const OrganizationConfiguration = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ruleApplyOrder: S.optional(RuleApplyOrder),
-    accountIds: S.optional(OrganizationConfigurationAccountIds),
-  }),
-).annotate({
-  identifier: "OrganizationConfiguration",
-}) as any as S.Schema<OrganizationConfiguration>;
 export type RecommendedActionType =
   | "SnapshotAndDeleteUnattachedEbsVolume"
   | "UpgradeEbsVolumeType"
   | (string & {});
-export const RecommendedActionType = S.String;
-
 export type RecommendedActionTypeList = RecommendedActionType[];
-export const RecommendedActionTypeList = /*@__PURE__*/ S.Array(RecommendedActionType);
 export type ComparisonOperator =
   | "StringEquals"
   | "StringNotEquals"
@@ -226,235 +229,118 @@ export type ComparisonOperator =
   | "NumericGreaterThanIfExists"
   | "NumericGreaterThanEqualsIfExists"
   | (string & {});
-export const ComparisonOperator = S.String;
-
 export type StringCriteriaValue = string;
 export type StringCriteriaValues = string[];
-export const StringCriteriaValues = /*@__PURE__*/ S.Array(S.String);
 export interface StringCriteriaCondition {
-  comparison?: ComparisonOperator;
-  values?: string[];
+  comparison?: ComparisonOperator | undefined;
+  values?: string[] | undefined;
 }
-export const StringCriteriaCondition = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    comparison: S.optional(ComparisonOperator),
-    values: S.optional(StringCriteriaValues),
-  }),
-).annotate({ identifier: "StringCriteriaCondition" }) as any as S.Schema<StringCriteriaCondition>;
 export type StringCriteriaConditionList = StringCriteriaCondition[];
-export const StringCriteriaConditionList = /*@__PURE__*/ S.Array(StringCriteriaCondition);
 export type IntegerList = number[];
-export const IntegerList = /*@__PURE__*/ S.Array(S.Number);
 export interface IntegerCriteriaCondition {
-  comparison?: ComparisonOperator;
-  values?: number[];
+  comparison?: ComparisonOperator | undefined;
+  values?: number[] | undefined;
 }
-export const IntegerCriteriaCondition = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ comparison: S.optional(ComparisonOperator), values: S.optional(IntegerList) }),
-).annotate({ identifier: "IntegerCriteriaCondition" }) as any as S.Schema<IntegerCriteriaCondition>;
 export type IntegerCriteriaConditionList = IntegerCriteriaCondition[];
-export const IntegerCriteriaConditionList = /*@__PURE__*/ S.Array(IntegerCriteriaCondition);
 export type DoubleList = number[];
-export const DoubleList = /*@__PURE__*/ S.Array(S.Number);
 export interface DoubleCriteriaCondition {
-  comparison?: ComparisonOperator;
-  values?: number[];
+  comparison?: ComparisonOperator | undefined;
+  values?: number[] | undefined;
 }
-export const DoubleCriteriaCondition = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ comparison: S.optional(ComparisonOperator), values: S.optional(DoubleList) }),
-).annotate({ identifier: "DoubleCriteriaCondition" }) as any as S.Schema<DoubleCriteriaCondition>;
 export type DoubleCriteriaConditionList = DoubleCriteriaCondition[];
-export const DoubleCriteriaConditionList = /*@__PURE__*/ S.Array(DoubleCriteriaCondition);
 export interface ResourceTagsCriteriaCondition {
-  comparison?: ComparisonOperator;
-  key?: string;
-  values?: string[];
+  comparison?: ComparisonOperator | undefined;
+  key?: string | undefined;
+  values?: string[] | undefined;
 }
-export const ResourceTagsCriteriaCondition = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    comparison: S.optional(ComparisonOperator),
-    key: S.optional(S.String),
-    values: S.optional(StringCriteriaValues),
-  }),
-).annotate({
-  identifier: "ResourceTagsCriteriaCondition",
-}) as any as S.Schema<ResourceTagsCriteriaCondition>;
 export type ResourceTagsCriteriaConditionList = ResourceTagsCriteriaCondition[];
-export const ResourceTagsCriteriaConditionList = /*@__PURE__*/ S.Array(
-  ResourceTagsCriteriaCondition,
-);
 export interface Criteria {
-  region?: StringCriteriaCondition[];
-  resourceArn?: StringCriteriaCondition[];
-  ebsVolumeType?: StringCriteriaCondition[];
-  ebsVolumeSizeInGib?: IntegerCriteriaCondition[];
-  estimatedMonthlySavings?: DoubleCriteriaCondition[];
-  resourceTag?: ResourceTagsCriteriaCondition[];
-  lookBackPeriodInDays?: IntegerCriteriaCondition[];
-  restartNeeded?: StringCriteriaCondition[];
+  region?: StringCriteriaCondition[] | undefined;
+  resourceArn?: StringCriteriaCondition[] | undefined;
+  ebsVolumeType?: StringCriteriaCondition[] | undefined;
+  ebsVolumeSizeInGib?: IntegerCriteriaCondition[] | undefined;
+  estimatedMonthlySavings?: DoubleCriteriaCondition[] | undefined;
+  resourceTag?: ResourceTagsCriteriaCondition[] | undefined;
+  lookBackPeriodInDays?: IntegerCriteriaCondition[] | undefined;
+  restartNeeded?: StringCriteriaCondition[] | undefined;
 }
-export const Criteria = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    region: S.optional(StringCriteriaConditionList),
-    resourceArn: S.optional(StringCriteriaConditionList),
-    ebsVolumeType: S.optional(StringCriteriaConditionList),
-    ebsVolumeSizeInGib: S.optional(IntegerCriteriaConditionList),
-    estimatedMonthlySavings: S.optional(DoubleCriteriaConditionList),
-    resourceTag: S.optional(ResourceTagsCriteriaConditionList),
-    lookBackPeriodInDays: S.optional(IntegerCriteriaConditionList),
-    restartNeeded: S.optional(StringCriteriaConditionList),
-  }),
-).annotate({ identifier: "Criteria" }) as any as S.Schema<Criteria>;
 export interface Schedule {
-  scheduleExpression?: string;
-  scheduleExpressionTimezone?: string;
-  executionWindowInMinutes?: number;
+  scheduleExpression?: string | undefined;
+  scheduleExpressionTimezone?: string | undefined;
+  executionWindowInMinutes?: number | undefined;
 }
-export const Schedule = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    scheduleExpression: S.optional(S.String),
-    scheduleExpressionTimezone: S.optional(S.String),
-    executionWindowInMinutes: S.optional(S.Number),
-  }),
-).annotate({ identifier: "Schedule" }) as any as S.Schema<Schedule>;
 export type RuleStatus = "Active" | "Inactive" | (string & {});
-export const RuleStatus = S.String;
-
 export type TagKey = string;
 export type TagValue = string;
 export interface Tag {
   key: string;
   value: string;
 }
-export const Tag = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ key: S.String, value: S.String }),
-).annotate({ identifier: "Tag" }) as any as S.Schema<Tag>;
 export type TagList = Tag[];
-export const TagList = /*@__PURE__*/ S.Array(Tag);
 export interface CreateAutomationRuleRequest {
   name: string;
-  description?: string;
+  description?: string | undefined;
   ruleType: RuleType;
-  organizationConfiguration?: OrganizationConfiguration;
-  priority?: string;
+  organizationConfiguration?: OrganizationConfiguration | undefined;
+  priority?: string | undefined;
   recommendedActionTypes: RecommendedActionType[];
-  criteria?: Criteria;
+  criteria?: Criteria | undefined;
   schedule: Schedule;
   status: RuleStatus;
-  tags?: Tag[];
-  clientToken?: string;
+  tags?: Tag[] | undefined;
+  clientToken?: string | undefined;
 }
-export const CreateAutomationRuleRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    name: S.String,
-    description: S.optional(S.String),
-    ruleType: RuleType,
-    organizationConfiguration: S.optional(OrganizationConfiguration),
-    priority: S.optional(S.String),
-    recommendedActionTypes: RecommendedActionTypeList,
-    criteria: S.optional(Criteria),
-    schedule: Schedule,
-    status: RuleStatus,
-    tags: S.optional(TagList),
-    clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "CreateAutomationRuleRequest",
-}) as any as S.Schema<CreateAutomationRuleRequest>;
 export type RuleArn = string;
 export type RuleId = string;
 export interface CreateAutomationRuleResponse {
-  ruleArn?: string;
-  ruleId?: string;
-  name?: string;
-  description?: string;
-  ruleType?: RuleType;
-  ruleRevision?: number;
-  organizationConfiguration?: OrganizationConfiguration;
-  priority?: string;
-  recommendedActionTypes?: RecommendedActionType[];
-  criteria?: Criteria;
-  schedule?: Schedule;
-  status?: RuleStatus;
-  tags?: Tag[];
-  createdTimestamp?: Date;
+  ruleArn?: string | undefined;
+  ruleId?: string | undefined;
+  name?: string | undefined;
+  description?: string | undefined;
+  ruleType?: RuleType | undefined;
+  ruleRevision?: number | undefined;
+  organizationConfiguration?: OrganizationConfiguration | undefined;
+  priority?: string | undefined;
+  recommendedActionTypes?: RecommendedActionType[] | undefined;
+  criteria?: Criteria | undefined;
+  schedule?: Schedule | undefined;
+  status?: RuleStatus | undefined;
+  tags?: Tag[] | undefined;
+  createdTimestamp?: Date | undefined;
 }
-export const CreateAutomationRuleResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ruleArn: S.optional(S.String),
-    ruleId: S.optional(S.String),
-    name: S.optional(S.String),
-    description: S.optional(S.String),
-    ruleType: S.optional(RuleType),
-    ruleRevision: S.optional(S.Number),
-    organizationConfiguration: S.optional(OrganizationConfiguration),
-    priority: S.optional(S.String),
-    recommendedActionTypes: S.optional(RecommendedActionTypeList),
-    criteria: S.optional(Criteria),
-    schedule: S.optional(Schedule),
-    status: S.optional(RuleStatus),
-    tags: S.optional(TagList),
-    createdTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-  }),
-).annotate({
-  identifier: "CreateAutomationRuleResponse",
-}) as any as S.Schema<CreateAutomationRuleResponse>;
 export interface DeleteAutomationRuleRequest {
   ruleArn: string;
   ruleRevision: number;
-  clientToken?: string;
+  clientToken?: string | undefined;
 }
-export const DeleteAutomationRuleRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ruleArn: S.String,
-    ruleRevision: S.Number,
-    clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "DeleteAutomationRuleRequest",
-}) as any as S.Schema<DeleteAutomationRuleRequest>;
 export interface DeleteAutomationRuleResponse {}
-export const DeleteAutomationRuleResponse = /*@__PURE__*/ S.suspend(() => S.Struct({})).annotate({
-  identifier: "DeleteAutomationRuleResponse",
-}) as any as S.Schema<DeleteAutomationRuleResponse>;
+export type OrganizationTarget =
+  | { accountId: string; organizationalUnitId?: undefined }
+  | { accountId?: undefined; organizationalUnitId: string };
+export type OrganizationEnrollmentConfigurationType = "OrganizationRuleMode" | (string & {});
+export type OrganizationEnrollmentConfigurationTypes = OrganizationEnrollmentConfigurationType[];
+export interface DeleteOrganizationEnrollmentConfigurationRequest {
+  target: OrganizationTarget;
+  configurationTypes: OrganizationEnrollmentConfigurationType[];
+  clientToken?: string | undefined;
+}
+export interface DeleteOrganizationEnrollmentConfigurationResponse {}
 export interface DisassociateAccountsRequest {
   accountIds: string[];
-  clientToken?: string;
+  clientToken?: string | undefined;
 }
-export const DisassociateAccountsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    accountIds: AccountIdList,
-    clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "DisassociateAccountsRequest",
-}) as any as S.Schema<DisassociateAccountsRequest>;
 export interface DisassociateAccountsResponse {
-  accountIds?: string[];
-  errors?: string[];
+  accountIds?: string[] | undefined;
+  errors?: string[] | undefined;
 }
-export const DisassociateAccountsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ accountIds: S.optional(AccountIdList), errors: S.optional(StringList) }),
-).annotate({
-  identifier: "DisassociateAccountsResponse",
-}) as any as S.Schema<DisassociateAccountsResponse>;
 export type EventId = string;
 export interface GetAutomationEventRequest {
   eventId: string;
 }
-export const GetAutomationEventRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ eventId: S.String }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "GetAutomationEventRequest",
-}) as any as S.Schema<GetAutomationEventRequest>;
 export type EventType =
   | "SnapshotAndDeleteUnattachedEbsVolume"
   | "UpgradeEbsVolumeType"
   | (string & {});
-export const EventType = S.String;
-
 export type EventStatus =
   | "Ready"
   | "InProgress"
@@ -466,272 +352,138 @@ export type EventStatus =
   | "RollbackComplete"
   | "RollbackFailed"
   | (string & {});
-export const EventStatus = S.String;
-
 export type ResourceArn = string;
 export type ResourceId = string;
 export type RecommendedActionId = string;
 export type ResourceType = "EbsVolume" | (string & {});
-export const ResourceType = S.String;
-
 export type SavingsEstimationMode = "BeforeDiscount" | "AfterDiscount" | (string & {});
-export const SavingsEstimationMode = S.String;
-
 export interface EstimatedMonthlySavings {
   currency: string;
   beforeDiscountSavings: number;
   afterDiscountSavings: number;
   savingsEstimationMode: SavingsEstimationMode;
 }
-export const EstimatedMonthlySavings = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    currency: S.String,
-    beforeDiscountSavings: S.Number,
-    afterDiscountSavings: S.Number,
-    savingsEstimationMode: SavingsEstimationMode,
-  }),
-).annotate({ identifier: "EstimatedMonthlySavings" }) as any as S.Schema<EstimatedMonthlySavings>;
 export interface GetAutomationEventResponse {
-  eventId?: string;
-  eventDescription?: string;
-  eventType?: EventType;
-  eventStatus?: EventStatus;
-  eventStatusReason?: string;
-  resourceArn?: string;
-  resourceId?: string;
-  recommendedActionId?: string;
-  accountId?: string;
-  region?: string;
-  ruleId?: string;
-  resourceType?: ResourceType;
-  createdTimestamp?: Date;
-  completedTimestamp?: Date;
-  estimatedMonthlySavings?: EstimatedMonthlySavings;
+  eventId?: string | undefined;
+  eventDescription?: string | undefined;
+  eventType?: EventType | undefined;
+  eventStatus?: EventStatus | undefined;
+  eventStatusReason?: string | undefined;
+  resourceArn?: string | undefined;
+  resourceId?: string | undefined;
+  recommendedActionId?: string | undefined;
+  accountId?: string | undefined;
+  region?: string | undefined;
+  ruleId?: string | undefined;
+  resourceType?: ResourceType | undefined;
+  createdTimestamp?: Date | undefined;
+  completedTimestamp?: Date | undefined;
+  estimatedMonthlySavings?: EstimatedMonthlySavings | undefined;
 }
-export const GetAutomationEventResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    eventId: S.optional(S.String),
-    eventDescription: S.optional(S.String),
-    eventType: S.optional(EventType),
-    eventStatus: S.optional(EventStatus),
-    eventStatusReason: S.optional(S.String),
-    resourceArn: S.optional(S.String),
-    resourceId: S.optional(S.String),
-    recommendedActionId: S.optional(S.String),
-    accountId: S.optional(S.String),
-    region: S.optional(S.String),
-    ruleId: S.optional(S.String),
-    resourceType: S.optional(ResourceType),
-    createdTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    completedTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    estimatedMonthlySavings: S.optional(EstimatedMonthlySavings),
-  }),
-).annotate({
-  identifier: "GetAutomationEventResponse",
-}) as any as S.Schema<GetAutomationEventResponse>;
 export interface GetAutomationRuleRequest {
   ruleArn: string;
 }
-export const GetAutomationRuleRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ruleArn: S.String }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "GetAutomationRuleRequest" }) as any as S.Schema<GetAutomationRuleRequest>;
 export interface GetAutomationRuleResponse {
-  ruleArn?: string;
-  ruleId?: string;
-  name?: string;
-  description?: string;
-  ruleType?: RuleType;
-  ruleRevision?: number;
-  accountId?: string;
-  organizationConfiguration?: OrganizationConfiguration;
-  priority?: string;
-  recommendedActionTypes?: RecommendedActionType[];
-  criteria?: Criteria;
-  schedule?: Schedule;
-  status?: RuleStatus;
-  tags?: Tag[];
-  createdTimestamp?: Date;
-  lastUpdatedTimestamp?: Date;
+  ruleArn?: string | undefined;
+  ruleId?: string | undefined;
+  name?: string | undefined;
+  description?: string | undefined;
+  ruleType?: RuleType | undefined;
+  ruleRevision?: number | undefined;
+  accountId?: string | undefined;
+  organizationConfiguration?: OrganizationConfiguration | undefined;
+  priority?: string | undefined;
+  recommendedActionTypes?: RecommendedActionType[] | undefined;
+  criteria?: Criteria | undefined;
+  schedule?: Schedule | undefined;
+  status?: RuleStatus | undefined;
+  tags?: Tag[] | undefined;
+  createdTimestamp?: Date | undefined;
+  lastUpdatedTimestamp?: Date | undefined;
 }
-export const GetAutomationRuleResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ruleArn: S.optional(S.String),
-    ruleId: S.optional(S.String),
-    name: S.optional(S.String),
-    description: S.optional(S.String),
-    ruleType: S.optional(RuleType),
-    ruleRevision: S.optional(S.Number),
-    accountId: S.optional(S.String),
-    organizationConfiguration: S.optional(OrganizationConfiguration),
-    priority: S.optional(S.String),
-    recommendedActionTypes: S.optional(RecommendedActionTypeList),
-    criteria: S.optional(Criteria),
-    schedule: S.optional(Schedule),
-    status: S.optional(RuleStatus),
-    tags: S.optional(TagList),
-    createdTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    lastUpdatedTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-  }),
-).annotate({
-  identifier: "GetAutomationRuleResponse",
-}) as any as S.Schema<GetAutomationRuleResponse>;
 export interface GetEnrollmentConfigurationRequest {}
-export const GetEnrollmentConfigurationRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "GetEnrollmentConfigurationRequest",
-}) as any as S.Schema<GetEnrollmentConfigurationRequest>;
 export type EnrollmentStatus = "Active" | "Inactive" | "Pending" | "Failed" | (string & {});
-export const EnrollmentStatus = S.String;
-
 export type OrganizationRuleMode = "AnyAllowed" | "NoneAllowed" | (string & {});
-export const OrganizationRuleMode = S.String;
-
+export type OrganizationEnrollmentConfigurationStatus = "Active" | "Inactive" | (string & {});
 export interface GetEnrollmentConfigurationResponse {
   status: EnrollmentStatus;
-  statusReason?: string;
-  organizationRuleMode?: OrganizationRuleMode;
-  lastUpdatedTimestamp?: Date;
+  statusReason?: string | undefined;
+  organizationRuleMode?: OrganizationRuleMode | undefined;
+  lastUpdatedTimestamp?: Date | undefined;
+  organizationEnrollmentConfigurationStatus?: OrganizationEnrollmentConfigurationStatus | undefined;
 }
-export const GetEnrollmentConfigurationResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    status: EnrollmentStatus,
-    statusReason: S.optional(S.String),
-    organizationRuleMode: S.optional(OrganizationRuleMode),
-    lastUpdatedTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-  }),
-).annotate({
-  identifier: "GetEnrollmentConfigurationResponse",
-}) as any as S.Schema<GetEnrollmentConfigurationResponse>;
 export type NextToken = string;
 export interface ListAccountsRequest {
-  maxResults?: number;
-  nextToken?: string;
+  maxResults?: number | undefined;
+  nextToken?: string | undefined;
 }
-export const ListAccountsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ maxResults: S.optional(S.Number), nextToken: S.optional(S.String) }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({ identifier: "ListAccountsRequest" }) as any as S.Schema<ListAccountsRequest>;
+export type OrganizationRuleModeSourceType =
+  | "Applied"
+  | "Inherited"
+  | "Direct"
+  | "Default"
+  | (string & {});
+export interface OrganizationRuleModeSource {
+  sourceType: OrganizationRuleModeSourceType;
+  sourceTargetId?: string | undefined;
+}
 export interface AccountInfo {
   accountId: string;
   status: EnrollmentStatus;
   organizationRuleMode: OrganizationRuleMode;
-  statusReason?: string;
+  organizationRuleModeSource?: OrganizationRuleModeSource | undefined;
+  statusReason?: string | undefined;
   lastUpdatedTimestamp: Date;
 }
-export const AccountInfo = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    accountId: S.String,
-    status: EnrollmentStatus,
-    organizationRuleMode: OrganizationRuleMode,
-    statusReason: S.optional(S.String),
-    lastUpdatedTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
-  }),
-).annotate({ identifier: "AccountInfo" }) as any as S.Schema<AccountInfo>;
 export type AccountInfoList = AccountInfo[];
-export const AccountInfoList = /*@__PURE__*/ S.Array(AccountInfo);
 export interface ListAccountsResponse {
   accounts: AccountInfo[];
-  nextToken?: string;
+  nextToken?: string | undefined;
 }
-export const ListAccountsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ accounts: AccountInfoList, nextToken: S.optional(S.String) }),
-).annotate({ identifier: "ListAccountsResponse" }) as any as S.Schema<ListAccountsResponse>;
 export type AutomationEventFilterName = string;
 export type FilterValue = string;
 export type FilterValues = string[];
-export const FilterValues = /*@__PURE__*/ S.Array(S.String);
 export interface AutomationEventFilter {
   name: string;
   values: string[];
 }
-export const AutomationEventFilter = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ name: S.String, values: FilterValues }),
-).annotate({ identifier: "AutomationEventFilter" }) as any as S.Schema<AutomationEventFilter>;
 export type AutomationEventFilterList = AutomationEventFilter[];
-export const AutomationEventFilterList = /*@__PURE__*/ S.Array(AutomationEventFilter);
+export type OrganizationalUnitIds = string[];
 export interface ListAutomationEventsRequest {
-  filters?: AutomationEventFilter[];
-  startTimeInclusive?: Date;
-  endTimeExclusive?: Date;
-  maxResults?: number;
-  nextToken?: string;
+  filters?: AutomationEventFilter[] | undefined;
+  organizationalUnitIds?: string[] | undefined;
+  startTimeInclusive?: Date | undefined;
+  endTimeExclusive?: Date | undefined;
+  maxResults?: number | undefined;
+  nextToken?: string | undefined;
 }
-export const ListAutomationEventsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    filters: S.optional(AutomationEventFilterList),
-    startTimeInclusive: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    endTimeExclusive: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    maxResults: S.optional(S.Number),
-    nextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListAutomationEventsRequest",
-}) as any as S.Schema<ListAutomationEventsRequest>;
 export interface AutomationEvent {
-  eventId?: string;
-  eventDescription?: string;
-  eventType?: EventType;
-  eventStatus?: EventStatus;
-  eventStatusReason?: string;
-  resourceArn?: string;
-  resourceId?: string;
-  recommendedActionId?: string;
-  accountId?: string;
-  region?: string;
-  ruleId?: string;
-  resourceType?: ResourceType;
-  createdTimestamp?: Date;
-  completedTimestamp?: Date;
-  estimatedMonthlySavings?: EstimatedMonthlySavings;
+  eventId?: string | undefined;
+  eventDescription?: string | undefined;
+  eventType?: EventType | undefined;
+  eventStatus?: EventStatus | undefined;
+  eventStatusReason?: string | undefined;
+  resourceArn?: string | undefined;
+  resourceId?: string | undefined;
+  recommendedActionId?: string | undefined;
+  accountId?: string | undefined;
+  region?: string | undefined;
+  ruleId?: string | undefined;
+  resourceType?: ResourceType | undefined;
+  createdTimestamp?: Date | undefined;
+  completedTimestamp?: Date | undefined;
+  estimatedMonthlySavings?: EstimatedMonthlySavings | undefined;
 }
-export const AutomationEvent = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    eventId: S.optional(S.String),
-    eventDescription: S.optional(S.String),
-    eventType: S.optional(EventType),
-    eventStatus: S.optional(EventStatus),
-    eventStatusReason: S.optional(S.String),
-    resourceArn: S.optional(S.String),
-    resourceId: S.optional(S.String),
-    recommendedActionId: S.optional(S.String),
-    accountId: S.optional(S.String),
-    region: S.optional(S.String),
-    ruleId: S.optional(S.String),
-    resourceType: S.optional(ResourceType),
-    createdTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    completedTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    estimatedMonthlySavings: S.optional(EstimatedMonthlySavings),
-  }),
-).annotate({ identifier: "AutomationEvent" }) as any as S.Schema<AutomationEvent>;
 export type AutomationEvents = AutomationEvent[];
-export const AutomationEvents = /*@__PURE__*/ S.Array(AutomationEvent);
 export interface ListAutomationEventsResponse {
-  automationEvents?: AutomationEvent[];
-  nextToken?: string;
+  automationEvents?: AutomationEvent[] | undefined;
+  nextToken?: string | undefined;
 }
-export const ListAutomationEventsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ automationEvents: S.optional(AutomationEvents), nextToken: S.optional(S.String) }),
-).annotate({
-  identifier: "ListAutomationEventsResponse",
-}) as any as S.Schema<ListAutomationEventsResponse>;
 export interface ListAutomationEventStepsRequest {
   eventId: string;
-  maxResults?: number;
-  nextToken?: string;
+  maxResults?: number | undefined;
+  nextToken?: string | undefined;
 }
-export const ListAutomationEventStepsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    eventId: S.String,
-    maxResults: S.optional(S.Number),
-    nextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListAutomationEventStepsRequest",
-}) as any as S.Schema<ListAutomationEventStepsRequest>;
 export type StepId = string;
 export type StepType =
   | "CreateEbsSnapshot"
@@ -739,643 +491,322 @@ export type StepType =
   | "ModifyEbsVolume"
   | "CreateEbsVolume"
   | (string & {});
-export const StepType = S.String;
-
 export type StepStatus = "Ready" | "InProgress" | "Complete" | "Failed" | (string & {});
-export const StepStatus = S.String;
-
 export interface AutomationEventStep {
-  eventId?: string;
-  stepId?: string;
-  stepType?: StepType;
-  stepStatus?: StepStatus;
-  resourceId?: string;
-  startTimestamp?: Date;
-  completedTimestamp?: Date;
-  estimatedMonthlySavings?: EstimatedMonthlySavings;
+  eventId?: string | undefined;
+  stepId?: string | undefined;
+  stepType?: StepType | undefined;
+  stepStatus?: StepStatus | undefined;
+  resourceId?: string | undefined;
+  startTimestamp?: Date | undefined;
+  completedTimestamp?: Date | undefined;
+  estimatedMonthlySavings?: EstimatedMonthlySavings | undefined;
 }
-export const AutomationEventStep = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    eventId: S.optional(S.String),
-    stepId: S.optional(S.String),
-    stepType: S.optional(StepType),
-    stepStatus: S.optional(StepStatus),
-    resourceId: S.optional(S.String),
-    startTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    completedTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    estimatedMonthlySavings: S.optional(EstimatedMonthlySavings),
-  }),
-).annotate({ identifier: "AutomationEventStep" }) as any as S.Schema<AutomationEventStep>;
 export type AutomationEventSteps = AutomationEventStep[];
-export const AutomationEventSteps = /*@__PURE__*/ S.Array(AutomationEventStep);
 export interface ListAutomationEventStepsResponse {
-  automationEventSteps?: AutomationEventStep[];
-  nextToken?: string;
+  automationEventSteps?: AutomationEventStep[] | undefined;
+  nextToken?: string | undefined;
 }
-export const ListAutomationEventStepsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    automationEventSteps: S.optional(AutomationEventSteps),
-    nextToken: S.optional(S.String),
-  }),
-).annotate({
-  identifier: "ListAutomationEventStepsResponse",
-}) as any as S.Schema<ListAutomationEventStepsResponse>;
 export interface ListAutomationEventSummariesRequest {
-  filters?: AutomationEventFilter[];
-  startDateInclusive?: string;
-  endDateExclusive?: string;
-  maxResults?: number;
-  nextToken?: string;
+  filters?: AutomationEventFilter[] | undefined;
+  organizationalUnitIds?: string[] | undefined;
+  startDateInclusive?: string | undefined;
+  endDateExclusive?: string | undefined;
+  maxResults?: number | undefined;
+  nextToken?: string | undefined;
 }
-export const ListAutomationEventSummariesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    filters: S.optional(AutomationEventFilterList),
-    startDateInclusive: S.optional(S.String),
-    endDateExclusive: S.optional(S.String),
-    maxResults: S.optional(S.Number),
-    nextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListAutomationEventSummariesRequest",
-}) as any as S.Schema<ListAutomationEventSummariesRequest>;
 export type SummaryDimensionKey = string;
 export interface SummaryDimension {
   key: string;
   value: string;
 }
-export const SummaryDimension = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ key: S.String, value: S.String }),
-).annotate({ identifier: "SummaryDimension" }) as any as S.Schema<SummaryDimension>;
 export type SummaryDimensions = SummaryDimension[];
-export const SummaryDimensions = /*@__PURE__*/ S.Array(SummaryDimension);
 export interface TimePeriod {
-  startTimeInclusive?: Date;
-  endTimeExclusive?: Date;
+  startTimeInclusive?: Date | undefined;
+  endTimeExclusive?: Date | undefined;
 }
-export const TimePeriod = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    startTimeInclusive: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    endTimeExclusive: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-  }),
-).annotate({ identifier: "TimePeriod" }) as any as S.Schema<TimePeriod>;
 export interface SummaryTotals {
-  automationEventCount?: number;
-  estimatedMonthlySavings?: EstimatedMonthlySavings;
+  automationEventCount?: number | undefined;
+  estimatedMonthlySavings?: EstimatedMonthlySavings | undefined;
 }
-export const SummaryTotals = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    automationEventCount: S.optional(S.Number),
-    estimatedMonthlySavings: S.optional(EstimatedMonthlySavings),
-  }),
-).annotate({ identifier: "SummaryTotals" }) as any as S.Schema<SummaryTotals>;
 export interface AutomationEventSummary {
-  key?: string;
-  dimensions?: SummaryDimension[];
-  timePeriod?: TimePeriod;
-  total?: SummaryTotals;
+  key?: string | undefined;
+  dimensions?: SummaryDimension[] | undefined;
+  timePeriod?: TimePeriod | undefined;
+  total?: SummaryTotals | undefined;
 }
-export const AutomationEventSummary = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    key: S.optional(S.String),
-    dimensions: S.optional(SummaryDimensions),
-    timePeriod: S.optional(TimePeriod),
-    total: S.optional(SummaryTotals),
-  }),
-).annotate({ identifier: "AutomationEventSummary" }) as any as S.Schema<AutomationEventSummary>;
 export type AutomationEventSummaryList = AutomationEventSummary[];
-export const AutomationEventSummaryList = /*@__PURE__*/ S.Array(AutomationEventSummary);
 export interface ListAutomationEventSummariesResponse {
-  automationEventSummaries?: AutomationEventSummary[];
-  nextToken?: string;
+  automationEventSummaries?: AutomationEventSummary[] | undefined;
+  nextToken?: string | undefined;
 }
-export const ListAutomationEventSummariesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    automationEventSummaries: S.optional(AutomationEventSummaryList),
-    nextToken: S.optional(S.String),
-  }),
-).annotate({
-  identifier: "ListAutomationEventSummariesResponse",
-}) as any as S.Schema<ListAutomationEventSummariesResponse>;
 export interface OrganizationScope {
-  accountIds?: string[];
+  accountIds?: string[] | undefined;
+  organizationalUnitIds?: string[] | undefined;
+  excludedOrganizationalUnitIds?: string[] | undefined;
+  excludedAccountIds?: string[] | undefined;
 }
-export const OrganizationScope = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ accountIds: S.optional(OrganizationConfigurationAccountIds) }),
-).annotate({ identifier: "OrganizationScope" }) as any as S.Schema<OrganizationScope>;
 export interface ListAutomationRulePreviewRequest {
   ruleType: RuleType;
-  organizationScope?: OrganizationScope;
+  organizationScope?: OrganizationScope | undefined;
   recommendedActionTypes: RecommendedActionType[];
-  criteria?: Criteria;
-  maxResults?: number;
-  nextToken?: string;
+  criteria?: Criteria | undefined;
+  maxResults?: number | undefined;
+  nextToken?: string | undefined;
 }
-export const ListAutomationRulePreviewRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ruleType: RuleType,
-    organizationScope: S.optional(OrganizationScope),
-    recommendedActionTypes: RecommendedActionTypeList,
-    criteria: S.optional(Criteria),
-    maxResults: S.optional(S.Number),
-    nextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListAutomationRulePreviewRequest",
-}) as any as S.Schema<ListAutomationRulePreviewRequest>;
 export interface EbsVolumeConfiguration {
-  type?: string;
-  sizeInGib?: number;
-  iops?: number;
-  throughput?: number;
+  type?: string | undefined;
+  sizeInGib?: number | undefined;
+  iops?: number | undefined;
+  throughput?: number | undefined;
 }
-export const EbsVolumeConfiguration = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    type: S.optional(S.String),
-    sizeInGib: S.optional(S.Number),
-    iops: S.optional(S.Number),
-    throughput: S.optional(S.Number),
-  }),
-).annotate({ identifier: "EbsVolumeConfiguration" }) as any as S.Schema<EbsVolumeConfiguration>;
 export interface EbsVolume {
-  configuration?: EbsVolumeConfiguration;
+  configuration?: EbsVolumeConfiguration | undefined;
 }
-export const EbsVolume = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ configuration: S.optional(EbsVolumeConfiguration) }),
-).annotate({ identifier: "EbsVolume" }) as any as S.Schema<EbsVolume>;
 export type ResourceDetails = { ebsVolume: EbsVolume };
-export const ResourceDetails = /*@__PURE__*/ S.Union([S.Struct({ ebsVolume: EbsVolume })]);
 export interface PreviewResult {
-  recommendedActionId?: string;
-  resourceArn?: string;
-  resourceId?: string;
-  accountId?: string;
-  region?: string;
-  resourceType?: ResourceType;
-  lookBackPeriodInDays?: number;
-  recommendedActionType?: RecommendedActionType;
-  currentResourceSummary?: string;
-  currentResourceDetails?: ResourceDetails;
-  recommendedResourceSummary?: string;
-  recommendedResourceDetails?: ResourceDetails;
-  restartNeeded?: boolean;
-  estimatedMonthlySavings?: EstimatedMonthlySavings;
-  resourceTags?: Tag[];
+  recommendedActionId?: string | undefined;
+  resourceArn?: string | undefined;
+  resourceId?: string | undefined;
+  accountId?: string | undefined;
+  region?: string | undefined;
+  resourceType?: ResourceType | undefined;
+  lookBackPeriodInDays?: number | undefined;
+  recommendedActionType?: RecommendedActionType | undefined;
+  currentResourceSummary?: string | undefined;
+  currentResourceDetails?: ResourceDetails | undefined;
+  recommendedResourceSummary?: string | undefined;
+  recommendedResourceDetails?: ResourceDetails | undefined;
+  restartNeeded?: boolean | undefined;
+  estimatedMonthlySavings?: EstimatedMonthlySavings | undefined;
+  resourceTags?: Tag[] | undefined;
 }
-export const PreviewResult = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    recommendedActionId: S.optional(S.String),
-    resourceArn: S.optional(S.String),
-    resourceId: S.optional(S.String),
-    accountId: S.optional(S.String),
-    region: S.optional(S.String),
-    resourceType: S.optional(ResourceType),
-    lookBackPeriodInDays: S.optional(S.Number),
-    recommendedActionType: S.optional(RecommendedActionType),
-    currentResourceSummary: S.optional(S.String),
-    currentResourceDetails: S.optional(ResourceDetails),
-    recommendedResourceSummary: S.optional(S.String),
-    recommendedResourceDetails: S.optional(ResourceDetails),
-    restartNeeded: S.optional(S.Boolean),
-    estimatedMonthlySavings: S.optional(EstimatedMonthlySavings),
-    resourceTags: S.optional(TagList),
-  }),
-).annotate({ identifier: "PreviewResult" }) as any as S.Schema<PreviewResult>;
 export type PreviewResults = PreviewResult[];
-export const PreviewResults = /*@__PURE__*/ S.Array(PreviewResult);
 export interface ListAutomationRulePreviewResponse {
-  previewResults?: PreviewResult[];
-  nextToken?: string;
+  previewResults?: PreviewResult[] | undefined;
+  nextToken?: string | undefined;
 }
-export const ListAutomationRulePreviewResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ previewResults: S.optional(PreviewResults), nextToken: S.optional(S.String) }),
-).annotate({
-  identifier: "ListAutomationRulePreviewResponse",
-}) as any as S.Schema<ListAutomationRulePreviewResponse>;
 export interface ListAutomationRulePreviewSummariesRequest {
   ruleType: RuleType;
-  organizationScope?: OrganizationScope;
+  organizationScope?: OrganizationScope | undefined;
   recommendedActionTypes: RecommendedActionType[];
-  criteria?: Criteria;
-  maxResults?: number;
-  nextToken?: string;
+  criteria?: Criteria | undefined;
+  maxResults?: number | undefined;
+  nextToken?: string | undefined;
 }
-export const ListAutomationRulePreviewSummariesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ruleType: RuleType,
-    organizationScope: S.optional(OrganizationScope),
-    recommendedActionTypes: RecommendedActionTypeList,
-    criteria: S.optional(Criteria),
-    maxResults: S.optional(S.Number),
-    nextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListAutomationRulePreviewSummariesRequest",
-}) as any as S.Schema<ListAutomationRulePreviewSummariesRequest>;
 export interface RulePreviewTotal {
   recommendedActionCount: number;
   estimatedMonthlySavings: EstimatedMonthlySavings;
 }
-export const RulePreviewTotal = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ recommendedActionCount: S.Number, estimatedMonthlySavings: EstimatedMonthlySavings }),
-).annotate({ identifier: "RulePreviewTotal" }) as any as S.Schema<RulePreviewTotal>;
 export interface PreviewResultSummary {
   key: string;
   total: RulePreviewTotal;
 }
-export const PreviewResultSummary = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ key: S.String, total: RulePreviewTotal }),
-).annotate({ identifier: "PreviewResultSummary" }) as any as S.Schema<PreviewResultSummary>;
 export type PreviewResultSummaries = PreviewResultSummary[];
-export const PreviewResultSummaries = /*@__PURE__*/ S.Array(PreviewResultSummary);
 export interface ListAutomationRulePreviewSummariesResponse {
-  previewResultSummaries?: PreviewResultSummary[];
-  nextToken?: string;
+  previewResultSummaries?: PreviewResultSummary[] | undefined;
+  nextToken?: string | undefined;
 }
-export const ListAutomationRulePreviewSummariesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    previewResultSummaries: S.optional(PreviewResultSummaries),
-    nextToken: S.optional(S.String),
-  }),
-).annotate({
-  identifier: "ListAutomationRulePreviewSummariesResponse",
-}) as any as S.Schema<ListAutomationRulePreviewSummariesResponse>;
 export type AutomationRuleFilterName = string;
 export interface Filter {
   name: string;
   values: string[];
 }
-export const Filter = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ name: S.String, values: FilterValues }),
-).annotate({ identifier: "Filter" }) as any as S.Schema<Filter>;
 export type FilterList = Filter[];
-export const FilterList = /*@__PURE__*/ S.Array(Filter);
 export interface ListAutomationRulesRequest {
-  filters?: Filter[];
-  maxResults?: number;
-  nextToken?: string;
+  filters?: Filter[] | undefined;
+  maxResults?: number | undefined;
+  nextToken?: string | undefined;
 }
-export const ListAutomationRulesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    filters: S.optional(FilterList),
-    maxResults: S.optional(S.Number),
-    nextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListAutomationRulesRequest",
-}) as any as S.Schema<ListAutomationRulesRequest>;
 export interface AutomationRule {
-  ruleArn?: string;
-  ruleId?: string;
-  name?: string;
-  description?: string;
-  ruleType?: RuleType;
-  ruleRevision?: number;
-  accountId?: string;
-  organizationConfiguration?: OrganizationConfiguration;
-  priority?: string;
-  recommendedActionTypes?: RecommendedActionType[];
-  schedule?: Schedule;
-  status?: RuleStatus;
-  createdTimestamp?: Date;
-  lastUpdatedTimestamp?: Date;
+  ruleArn?: string | undefined;
+  ruleId?: string | undefined;
+  name?: string | undefined;
+  description?: string | undefined;
+  ruleType?: RuleType | undefined;
+  ruleRevision?: number | undefined;
+  accountId?: string | undefined;
+  organizationConfiguration?: OrganizationConfiguration | undefined;
+  priority?: string | undefined;
+  recommendedActionTypes?: RecommendedActionType[] | undefined;
+  schedule?: Schedule | undefined;
+  status?: RuleStatus | undefined;
+  createdTimestamp?: Date | undefined;
+  lastUpdatedTimestamp?: Date | undefined;
 }
-export const AutomationRule = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ruleArn: S.optional(S.String),
-    ruleId: S.optional(S.String),
-    name: S.optional(S.String),
-    description: S.optional(S.String),
-    ruleType: S.optional(RuleType),
-    ruleRevision: S.optional(S.Number),
-    accountId: S.optional(S.String),
-    organizationConfiguration: S.optional(OrganizationConfiguration),
-    priority: S.optional(S.String),
-    recommendedActionTypes: S.optional(RecommendedActionTypeList),
-    schedule: S.optional(Schedule),
-    status: S.optional(RuleStatus),
-    createdTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    lastUpdatedTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-  }),
-).annotate({ identifier: "AutomationRule" }) as any as S.Schema<AutomationRule>;
 export type AutomationRules = AutomationRule[];
-export const AutomationRules = /*@__PURE__*/ S.Array(AutomationRule);
 export interface ListAutomationRulesResponse {
-  automationRules?: AutomationRule[];
-  nextToken?: string;
+  automationRules?: AutomationRule[] | undefined;
+  nextToken?: string | undefined;
 }
-export const ListAutomationRulesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ automationRules: S.optional(AutomationRules), nextToken: S.optional(S.String) }),
-).annotate({
-  identifier: "ListAutomationRulesResponse",
-}) as any as S.Schema<ListAutomationRulesResponse>;
+export interface ListOrganizationalUnitsRequest {
+  organizationalUnitIds?: string[] | undefined;
+  maxResults?: number | undefined;
+  nextToken?: string | undefined;
+}
+export type AutoEnrollMemberAccounts = "All" | "None" | (string & {});
+export interface OrganizationalUnitInfo {
+  organizationalUnitId: string;
+  autoEnrollMemberAccounts: AutoEnrollMemberAccounts;
+  organizationRuleMode: OrganizationRuleMode;
+  organizationRuleModeSource: OrganizationRuleModeSource;
+}
+export type OrganizationalUnitInfoList = OrganizationalUnitInfo[];
+export interface ListOrganizationalUnitsResponse {
+  organizationalUnits: OrganizationalUnitInfo[];
+  nextToken?: string | undefined;
+}
+export type OrganizationTargetType = "Account" | "OrganizationalUnit" | (string & {});
+export interface ListOrganizationEnrollmentConfigurationsRequest {
+  targetType?: OrganizationTargetType | undefined;
+  maxResults?: number | undefined;
+  nextToken?: string | undefined;
+}
+export interface OrganizationEnrollmentConfiguration {
+  targetId: string;
+  targetType: OrganizationTargetType;
+  organizationRuleMode?: OrganizationRuleMode | undefined;
+}
+export type OrganizationEnrollmentConfigurations = OrganizationEnrollmentConfiguration[];
+export interface ListOrganizationEnrollmentConfigurationsResponse {
+  organizationEnrollmentConfigurations: OrganizationEnrollmentConfiguration[];
+  nextToken?: string | undefined;
+}
 export type RecommendedActionFilterName = string;
 export interface RecommendedActionFilter {
   name: string;
   values: string[];
 }
-export const RecommendedActionFilter = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ name: S.String, values: FilterValues }),
-).annotate({ identifier: "RecommendedActionFilter" }) as any as S.Schema<RecommendedActionFilter>;
 export type RecommendedActionFilterList = RecommendedActionFilter[];
-export const RecommendedActionFilterList = /*@__PURE__*/ S.Array(RecommendedActionFilter);
 export interface ListRecommendedActionsRequest {
-  filters?: RecommendedActionFilter[];
-  maxResults?: number;
-  nextToken?: string;
+  filters?: RecommendedActionFilter[] | undefined;
+  organizationalUnitIds?: string[] | undefined;
+  maxResults?: number | undefined;
+  nextToken?: string | undefined;
 }
-export const ListRecommendedActionsRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    filters: S.optional(RecommendedActionFilterList),
-    maxResults: S.optional(S.Number),
-    nextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListRecommendedActionsRequest",
-}) as any as S.Schema<ListRecommendedActionsRequest>;
 export interface RecommendedAction {
-  recommendedActionId?: string;
-  resourceArn?: string;
-  resourceId?: string;
-  accountId?: string;
-  region?: string;
-  resourceType?: ResourceType;
-  lookBackPeriodInDays?: number;
-  recommendedActionType?: RecommendedActionType;
-  currentResourceSummary?: string;
-  currentResourceDetails?: ResourceDetails;
-  recommendedResourceSummary?: string;
-  recommendedResourceDetails?: ResourceDetails;
-  restartNeeded?: boolean;
-  estimatedMonthlySavings?: EstimatedMonthlySavings;
-  resourceTags?: Tag[];
+  recommendedActionId?: string | undefined;
+  resourceArn?: string | undefined;
+  resourceId?: string | undefined;
+  accountId?: string | undefined;
+  region?: string | undefined;
+  resourceType?: ResourceType | undefined;
+  lookBackPeriodInDays?: number | undefined;
+  recommendedActionType?: RecommendedActionType | undefined;
+  currentResourceSummary?: string | undefined;
+  currentResourceDetails?: ResourceDetails | undefined;
+  recommendedResourceSummary?: string | undefined;
+  recommendedResourceDetails?: ResourceDetails | undefined;
+  restartNeeded?: boolean | undefined;
+  estimatedMonthlySavings?: EstimatedMonthlySavings | undefined;
+  resourceTags?: Tag[] | undefined;
 }
-export const RecommendedAction = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    recommendedActionId: S.optional(S.String),
-    resourceArn: S.optional(S.String),
-    resourceId: S.optional(S.String),
-    accountId: S.optional(S.String),
-    region: S.optional(S.String),
-    resourceType: S.optional(ResourceType),
-    lookBackPeriodInDays: S.optional(S.Number),
-    recommendedActionType: S.optional(RecommendedActionType),
-    currentResourceSummary: S.optional(S.String),
-    currentResourceDetails: S.optional(ResourceDetails),
-    recommendedResourceSummary: S.optional(S.String),
-    recommendedResourceDetails: S.optional(ResourceDetails),
-    restartNeeded: S.optional(S.Boolean),
-    estimatedMonthlySavings: S.optional(EstimatedMonthlySavings),
-    resourceTags: S.optional(TagList),
-  }),
-).annotate({ identifier: "RecommendedAction" }) as any as S.Schema<RecommendedAction>;
 export type RecommendedActions = RecommendedAction[];
-export const RecommendedActions = /*@__PURE__*/ S.Array(RecommendedAction);
 export interface ListRecommendedActionsResponse {
-  recommendedActions?: RecommendedAction[];
-  nextToken?: string;
+  recommendedActions?: RecommendedAction[] | undefined;
+  nextToken?: string | undefined;
 }
-export const ListRecommendedActionsResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ recommendedActions: S.optional(RecommendedActions), nextToken: S.optional(S.String) }),
-).annotate({
-  identifier: "ListRecommendedActionsResponse",
-}) as any as S.Schema<ListRecommendedActionsResponse>;
 export interface ListRecommendedActionSummariesRequest {
-  filters?: RecommendedActionFilter[];
-  maxResults?: number;
-  nextToken?: string;
+  filters?: RecommendedActionFilter[] | undefined;
+  organizationalUnitIds?: string[] | undefined;
+  maxResults?: number | undefined;
+  nextToken?: string | undefined;
 }
-export const ListRecommendedActionSummariesRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    filters: S.optional(RecommendedActionFilterList),
-    maxResults: S.optional(S.Number),
-    nextToken: S.optional(S.String),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "ListRecommendedActionSummariesRequest",
-}) as any as S.Schema<ListRecommendedActionSummariesRequest>;
 export interface RecommendedActionTotal {
   recommendedActionCount: number;
   estimatedMonthlySavings: EstimatedMonthlySavings;
 }
-export const RecommendedActionTotal = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ recommendedActionCount: S.Number, estimatedMonthlySavings: EstimatedMonthlySavings }),
-).annotate({ identifier: "RecommendedActionTotal" }) as any as S.Schema<RecommendedActionTotal>;
 export interface RecommendedActionSummary {
   key: string;
   total: RecommendedActionTotal;
 }
-export const RecommendedActionSummary = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ key: S.String, total: RecommendedActionTotal }),
-).annotate({ identifier: "RecommendedActionSummary" }) as any as S.Schema<RecommendedActionSummary>;
 export type RecommendedActionSummaries = RecommendedActionSummary[];
-export const RecommendedActionSummaries = /*@__PURE__*/ S.Array(RecommendedActionSummary);
 export interface ListRecommendedActionSummariesResponse {
-  recommendedActionSummaries?: RecommendedActionSummary[];
-  nextToken?: string;
+  recommendedActionSummaries?: RecommendedActionSummary[] | undefined;
+  nextToken?: string | undefined;
 }
-export const ListRecommendedActionSummariesResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    recommendedActionSummaries: S.optional(RecommendedActionSummaries),
-    nextToken: S.optional(S.String),
-  }),
-).annotate({
-  identifier: "ListRecommendedActionSummariesResponse",
-}) as any as S.Schema<ListRecommendedActionSummariesResponse>;
 export interface ListTagsForResourceRequest {
   resourceArn: string;
 }
-export const ListTagsForResourceRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ resourceArn: S.String }).pipe(
-    T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
-  ),
-).annotate({
-  identifier: "ListTagsForResourceRequest",
-}) as any as S.Schema<ListTagsForResourceRequest>;
 export interface ListTagsForResourceResponse {
-  tags?: Tag[];
+  tags?: Tag[] | undefined;
 }
-export const ListTagsForResourceResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ tags: S.optional(TagList) }),
-).annotate({
-  identifier: "ListTagsForResourceResponse",
-}) as any as S.Schema<ListTagsForResourceResponse>;
+export interface PutOrganizationEnrollmentConfigurationRequest {
+  target: OrganizationTarget;
+  organizationRuleMode?: OrganizationRuleMode | undefined;
+  clientToken?: string | undefined;
+}
+export interface PutOrganizationEnrollmentConfigurationResponse {}
 export interface RollbackAutomationEventRequest {
   eventId: string;
-  clientToken?: string;
+  clientToken?: string | undefined;
 }
-export const RollbackAutomationEventRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    eventId: S.String,
-    clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "RollbackAutomationEventRequest",
-}) as any as S.Schema<RollbackAutomationEventRequest>;
 export interface RollbackAutomationEventResponse {
-  eventId?: string;
-  eventStatus?: EventStatus;
+  eventId?: string | undefined;
+  eventStatus?: EventStatus | undefined;
 }
-export const RollbackAutomationEventResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ eventId: S.optional(S.String), eventStatus: S.optional(EventStatus) }),
-).annotate({
-  identifier: "RollbackAutomationEventResponse",
-}) as any as S.Schema<RollbackAutomationEventResponse>;
 export interface StartAutomationEventRequest {
   recommendedActionId: string;
-  clientToken?: string;
+  clientToken?: string | undefined;
 }
-export const StartAutomationEventRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    recommendedActionId: S.String,
-    clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "StartAutomationEventRequest",
-}) as any as S.Schema<StartAutomationEventRequest>;
 export interface StartAutomationEventResponse {
-  recommendedActionId?: string;
-  eventId?: string;
-  eventStatus?: EventStatus;
+  recommendedActionId?: string | undefined;
+  eventId?: string | undefined;
+  eventStatus?: EventStatus | undefined;
 }
-export const StartAutomationEventResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    recommendedActionId: S.optional(S.String),
-    eventId: S.optional(S.String),
-    eventStatus: S.optional(EventStatus),
-  }),
-).annotate({
-  identifier: "StartAutomationEventResponse",
-}) as any as S.Schema<StartAutomationEventResponse>;
 export interface TagResourceRequest {
   resourceArn: string;
   ruleRevision: number;
   tags: Tag[];
-  clientToken?: string;
+  clientToken?: string | undefined;
 }
-export const TagResourceRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    resourceArn: S.String,
-    ruleRevision: S.Number,
-    tags: TagList,
-    clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "TagResourceRequest" }) as any as S.Schema<TagResourceRequest>;
 export interface TagResourceResponse {}
-export const TagResourceResponse = /*@__PURE__*/ S.suspend(() => S.Struct({})).annotate({
-  identifier: "TagResourceResponse",
-}) as any as S.Schema<TagResourceResponse>;
 export type TagKeyList = string[];
-export const TagKeyList = /*@__PURE__*/ S.Array(S.String);
 export interface UntagResourceRequest {
   resourceArn: string;
   ruleRevision: number;
   tagKeys: string[];
-  clientToken?: string;
+  clientToken?: string | undefined;
 }
-export const UntagResourceRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    resourceArn: S.String,
-    ruleRevision: S.Number,
-    tagKeys: TagKeyList,
-    clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({ identifier: "UntagResourceRequest" }) as any as S.Schema<UntagResourceRequest>;
 export interface UntagResourceResponse {}
-export const UntagResourceResponse = /*@__PURE__*/ S.suspend(() => S.Struct({})).annotate({
-  identifier: "UntagResourceResponse",
-}) as any as S.Schema<UntagResourceResponse>;
 export interface UpdateAutomationRuleRequest {
   ruleArn: string;
   ruleRevision: number;
-  name?: string;
-  description?: string;
-  ruleType?: RuleType;
-  organizationConfiguration?: OrganizationConfiguration;
-  priority?: string;
-  recommendedActionTypes?: RecommendedActionType[];
-  criteria?: Criteria;
-  schedule?: Schedule;
-  status?: RuleStatus;
-  clientToken?: string;
+  name?: string | undefined;
+  description?: string | undefined;
+  ruleType?: RuleType | undefined;
+  organizationConfiguration?: OrganizationConfiguration | undefined;
+  priority?: string | undefined;
+  recommendedActionTypes?: RecommendedActionType[] | undefined;
+  criteria?: Criteria | undefined;
+  schedule?: Schedule | undefined;
+  status?: RuleStatus | undefined;
+  clientToken?: string | undefined;
 }
-export const UpdateAutomationRuleRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ruleArn: S.String,
-    ruleRevision: S.Number,
-    name: S.optional(S.String),
-    description: S.optional(S.String),
-    ruleType: S.optional(RuleType),
-    organizationConfiguration: S.optional(OrganizationConfiguration),
-    priority: S.optional(S.String),
-    recommendedActionTypes: S.optional(RecommendedActionTypeList),
-    criteria: S.optional(Criteria),
-    schedule: S.optional(Schedule),
-    status: S.optional(RuleStatus),
-    clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "UpdateAutomationRuleRequest",
-}) as any as S.Schema<UpdateAutomationRuleRequest>;
 export interface UpdateAutomationRuleResponse {
-  ruleArn?: string;
-  ruleRevision?: number;
-  name?: string;
-  description?: string;
-  ruleType?: RuleType;
-  organizationConfiguration?: OrganizationConfiguration;
-  priority?: string;
-  recommendedActionTypes?: RecommendedActionType[];
-  criteria?: Criteria;
-  schedule?: Schedule;
-  status?: RuleStatus;
-  createdTimestamp?: Date;
-  lastUpdatedTimestamp?: Date;
+  ruleArn?: string | undefined;
+  ruleRevision?: number | undefined;
+  name?: string | undefined;
+  description?: string | undefined;
+  ruleType?: RuleType | undefined;
+  organizationConfiguration?: OrganizationConfiguration | undefined;
+  priority?: string | undefined;
+  recommendedActionTypes?: RecommendedActionType[] | undefined;
+  criteria?: Criteria | undefined;
+  schedule?: Schedule | undefined;
+  status?: RuleStatus | undefined;
+  createdTimestamp?: Date | undefined;
+  lastUpdatedTimestamp?: Date | undefined;
 }
-export const UpdateAutomationRuleResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ruleArn: S.optional(S.String),
-    ruleRevision: S.optional(S.Number),
-    name: S.optional(S.String),
-    description: S.optional(S.String),
-    ruleType: S.optional(RuleType),
-    organizationConfiguration: S.optional(OrganizationConfiguration),
-    priority: S.optional(S.String),
-    recommendedActionTypes: S.optional(RecommendedActionTypeList),
-    criteria: S.optional(Criteria),
-    schedule: S.optional(Schedule),
-    status: S.optional(RuleStatus),
-    createdTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    lastUpdatedTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-  }),
-).annotate({
-  identifier: "UpdateAutomationRuleResponse",
-}) as any as S.Schema<UpdateAutomationRuleResponse>;
 export interface UpdateEnrollmentConfigurationRequest {
   status: EnrollmentStatus;
-  clientToken?: string;
+  clientToken?: string | undefined;
 }
-export const UpdateEnrollmentConfigurationRequest = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    status: EnrollmentStatus,
-    clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
-  }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
-).annotate({
-  identifier: "UpdateEnrollmentConfigurationRequest",
-}) as any as S.Schema<UpdateEnrollmentConfigurationRequest>;
 export interface UpdateEnrollmentConfigurationResponse {
   status: EnrollmentStatus;
-  statusReason?: string;
+  statusReason?: string | undefined;
   lastUpdatedTimestamp: Date;
 }
-export const UpdateEnrollmentConfigurationResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    status: EnrollmentStatus,
-    statusReason: S.optional(S.String),
-    lastUpdatedTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
-  }),
-).annotate({
-  identifier: "UpdateEnrollmentConfigurationResponse",
-}) as any as S.Schema<UpdateEnrollmentConfigurationResponse>;
 export type AssociateAccountsError =
   | AccessDeniedException
   | ForbiddenException
@@ -1391,16 +822,18 @@ export type AssociateAccountsError =
 /**
  * Associates one or more member accounts with your organization's management account, enabling centralized implementation of optimization actions across those accounts. Once associated, the management account (or a delegated administrator) can apply recommended actions to the member account. When you associate a member account, its organization rule mode is automatically set to "Any allowed," which permits the management account to create Automation rules that automatically apply actions to that account. If the member account has not previously enabled the Automation feature, the association process automatically enables it.
  *
+ * Requests that include an account to which an organization enrollment configuration applies are rejected.
+ *
  * Only the management account or a delegated administrator can perform this action.
  */
 export const associateAccounts: API.OperationMethod<
-  AssociateAccountsRequest,
+  AssociateAccountsRequest & RegionInput,
   AssociateAccountsResponse,
   AssociateAccountsError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: AssociateAccountsRequest,
-  output: AssociateAccountsResponse,
+  input: __S(0, __c0, 0) as any as S.Schema<AssociateAccountsRequest>,
+  output: __S(16, __c2, 0) as any as S.Schema<AssociateAccountsResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -1413,9 +846,12 @@ export const associateAccounts: API.OperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "AssociateAccounts",
+  telemetry: TELEMETRY,
+  span: "AssociateAccounts",
 }));
 
 export type CreateAutomationRuleError =
@@ -1435,13 +871,13 @@ export type CreateAutomationRuleError =
  * Creates a new automation rule to apply recommended actions to resources based on specified criteria.
  */
 export const createAutomationRule: API.OperationMethod<
-  CreateAutomationRuleRequest,
+  CreateAutomationRuleRequest & RegionInput,
   CreateAutomationRuleResponse,
   CreateAutomationRuleError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateAutomationRuleRequest,
-  output: CreateAutomationRuleResponse,
+  input: __S(24, __c3, 0) as any as S.Schema<CreateAutomationRuleRequest>,
+  output: __S(25, __c3, 1) as any as S.Schema<CreateAutomationRuleResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -1455,9 +891,12 @@ export const createAutomationRule: API.OperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateAutomationRule",
+  telemetry: TELEMETRY,
+  span: "CreateAutomationRule",
 }));
 
 export type DeleteAutomationRuleError =
@@ -1476,13 +915,13 @@ export type DeleteAutomationRuleError =
  * Deletes an existing automation rule.
  */
 export const deleteAutomationRule: API.OperationMethod<
-  DeleteAutomationRuleRequest,
+  DeleteAutomationRuleRequest & RegionInput,
   DeleteAutomationRuleResponse,
   DeleteAutomationRuleError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteAutomationRuleRequest,
-  output: DeleteAutomationRuleResponse,
+  input: __S(64, __c8, 0) as any as S.Schema<DeleteAutomationRuleRequest>,
+  output: __S(72, __c9, 0) as any as S.Schema<DeleteAutomationRuleResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -1495,9 +934,57 @@ export const deleteAutomationRule: API.OperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteAutomationRule",
+  telemetry: TELEMETRY,
+  span: "DeleteAutomationRule",
+}));
+
+export type DeleteOrganizationEnrollmentConfigurationError =
+  | AccessDeniedException
+  | ConflictException
+  | ForbiddenException
+  | IdempotencyTokenInUseException
+  | IdempotentParameterMismatchException
+  | InternalServerException
+  | InvalidParameterValueException
+  | OptInRequiredException
+  | ServiceUnavailableException
+  | ThrottlingException
+  | CommonErrors;
+/**
+ * Deletes the specified configuration types from an organization enrollment configuration. After deletion, Automation stays enabled for affected accounts and earlier account associations aren't restored. Affected accounts inherit the organization rule mode from the closest parent that has an organization enrollment configuration, or get None allowed if no parent has one.
+ *
+ * Only the management account or a delegated administrator can perform this action.
+ */
+export const deleteOrganizationEnrollmentConfiguration: API.OperationMethod<
+  DeleteOrganizationEnrollmentConfigurationRequest & RegionInput,
+  DeleteOrganizationEnrollmentConfigurationResponse,
+  DeleteOrganizationEnrollmentConfigurationError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(80, __c10, 0) as any as S.Schema<DeleteOrganizationEnrollmentConfigurationRequest>,
+  output: __S(72, __c9, 0) as any as S.Schema<DeleteOrganizationEnrollmentConfigurationResponse>,
+  errors: [
+    AccessDeniedException,
+    ConflictException,
+    ForbiddenException,
+    IdempotencyTokenInUseException,
+    IdempotentParameterMismatchException,
+    InternalServerException,
+    InvalidParameterValueException,
+    OptInRequiredException,
+    ServiceUnavailableException,
+    ThrottlingException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "DeleteOrganizationEnrollmentConfiguration",
+  telemetry: TELEMETRY,
+  span: "DeleteOrganizationEnrollmentConfiguration",
 }));
 
 export type DisassociateAccountsError =
@@ -1513,18 +1000,20 @@ export type DisassociateAccountsError =
   | ThrottlingException
   | CommonErrors;
 /**
- * Disassociates member accounts from your organization's management account, removing centralized automation capabilities. Once disassociated, organization rules no longer apply to the member account, and the management account (or delegated administrator) cannot create Automation rules for that account.
+ * Disassociates member accounts from your organization's management account, removing centralized automation capabilities. Once disassociated, organization rules no longer apply to the member account, and the management account (or delegated administrator) can't create automation rules for that account.
+ *
+ * Requests that include an account to which an organization enrollment configuration applies are rejected.
  *
  * Only the management account or a delegated administrator can perform this action.
  */
 export const disassociateAccounts: API.OperationMethod<
-  DisassociateAccountsRequest,
+  DisassociateAccountsRequest & RegionInput,
   DisassociateAccountsResponse,
   DisassociateAccountsError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DisassociateAccountsRequest,
-  output: DisassociateAccountsResponse,
+  input: __S(96, __c12, 0) as any as S.Schema<DisassociateAccountsRequest>,
+  output: __S(16, __c2, 0) as any as S.Schema<DisassociateAccountsResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -1537,9 +1026,12 @@ export const disassociateAccounts: API.OperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DisassociateAccounts",
+  telemetry: TELEMETRY,
+  span: "DisassociateAccounts",
 }));
 
 export type GetAutomationEventError =
@@ -1556,13 +1048,13 @@ export type GetAutomationEventError =
  * Retrieves details about a specific automation event.
  */
 export const getAutomationEvent: API.OperationMethod<
-  GetAutomationEventRequest,
+  GetAutomationEventRequest & RegionInput,
   GetAutomationEventResponse,
   GetAutomationEventError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetAutomationEventRequest,
-  output: GetAutomationEventResponse,
+  input: __S(104, __c13, 0) as any as S.Schema<GetAutomationEventRequest>,
+  output: __S(112, __c14, 0) as any as S.Schema<GetAutomationEventResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -1573,9 +1065,12 @@ export const getAutomationEvent: API.OperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetAutomationEvent",
+  telemetry: TELEMETRY,
+  span: "GetAutomationEvent",
 }));
 
 export type GetAutomationRuleError =
@@ -1592,13 +1087,13 @@ export type GetAutomationRuleError =
  * Retrieves details about a specific automation rule.
  */
 export const getAutomationRule: API.OperationMethod<
-  GetAutomationRuleRequest,
+  GetAutomationRuleRequest & RegionInput,
   GetAutomationRuleResponse,
   GetAutomationRuleError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetAutomationRuleRequest,
-  output: GetAutomationRuleResponse,
+  input: __S(128, __c16, 0) as any as S.Schema<GetAutomationRuleRequest>,
+  output: __S(129, __c16, 1) as any as S.Schema<GetAutomationRuleResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -1609,9 +1104,12 @@ export const getAutomationRule: API.OperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetAutomationRule",
+  telemetry: TELEMETRY,
+  span: "GetAutomationRule",
 }));
 
 export type GetEnrollmentConfigurationError =
@@ -1628,13 +1126,13 @@ export type GetEnrollmentConfigurationError =
  * Retrieves the current enrollment configuration for Compute Optimizer Automation.
  */
 export const getEnrollmentConfiguration: API.OperationMethod<
-  GetEnrollmentConfigurationRequest,
+  GetEnrollmentConfigurationRequest & RegionInput,
   GetEnrollmentConfigurationResponse,
   GetEnrollmentConfigurationError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetEnrollmentConfigurationRequest,
-  output: GetEnrollmentConfigurationResponse,
+  input: __S(136, __c17, 0) as any as S.Schema<GetEnrollmentConfigurationRequest>,
+  output: __S(137, __c17, 1) as any as S.Schema<GetEnrollmentConfigurationResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -1645,9 +1143,12 @@ export const getEnrollmentConfiguration: API.OperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetEnrollmentConfiguration",
+  telemetry: TELEMETRY,
+  span: "GetEnrollmentConfiguration",
 }));
 
 export type ListAccountsError =
@@ -1666,14 +1167,14 @@ export type ListAccountsError =
  * Only the management account or a delegated administrator can perform this action.
  */
 export const listAccounts: API.PaginatedOperationMethod<
-  ListAccountsRequest,
+  ListAccountsRequest & RegionInput,
   ListAccountsResponse,
   ListAccountsError,
   Credentials | HttpClient.HttpClient,
   AccountInfo
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListAccountsRequest,
-  output: ListAccountsResponse,
+  input: __S(144, __c18, 0) as any as S.Schema<ListAccountsRequest>,
+  output: __S(147, __c18, 3) as any as S.Schema<ListAccountsResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -1684,6 +1185,7 @@ export const listAccounts: API.PaginatedOperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListAccounts",
@@ -1693,6 +1195,8 @@ export const listAccounts: API.PaginatedOperationMethod<
     items: "accounts",
     pageSize: "maxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListAccounts",
 })) as any;
 
 export type ListAutomationEventsError =
@@ -1708,14 +1212,14 @@ export type ListAutomationEventsError =
  * Lists automation events based on specified filters. You can retrieve events that were created within the past year.
  */
 export const listAutomationEvents: API.PaginatedOperationMethod<
-  ListAutomationEventsRequest,
+  ListAutomationEventsRequest & RegionInput,
   ListAutomationEventsResponse,
   ListAutomationEventsError,
   Credentials | HttpClient.HttpClient,
   AutomationEvent
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListAutomationEventsRequest,
-  output: ListAutomationEventsResponse,
+  input: __S(160, __c20, 0) as any as S.Schema<ListAutomationEventsRequest>,
+  output: __S(162, __c20, 2) as any as S.Schema<ListAutomationEventsResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -1725,6 +1229,7 @@ export const listAutomationEvents: API.PaginatedOperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListAutomationEvents",
@@ -1734,6 +1239,8 @@ export const listAutomationEvents: API.PaginatedOperationMethod<
     items: "automationEvents",
     pageSize: "maxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListAutomationEvents",
 })) as any;
 
 export type ListAutomationEventStepsError =
@@ -1750,14 +1257,14 @@ export type ListAutomationEventStepsError =
  * Lists the steps for a specific automation event. You can only list steps for events created within the past year.
  */
 export const listAutomationEventSteps: API.PaginatedOperationMethod<
-  ListAutomationEventStepsRequest,
+  ListAutomationEventStepsRequest & RegionInput,
   ListAutomationEventStepsResponse,
   ListAutomationEventStepsError,
   Credentials | HttpClient.HttpClient,
   AutomationEventStep
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListAutomationEventStepsRequest,
-  output: ListAutomationEventStepsResponse,
+  input: __S(176, __c22, 0) as any as S.Schema<ListAutomationEventStepsRequest>,
+  output: __S(179, __c22, 3) as any as S.Schema<ListAutomationEventStepsResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -1768,6 +1275,7 @@ export const listAutomationEventSteps: API.PaginatedOperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListAutomationEventSteps",
@@ -1777,6 +1285,8 @@ export const listAutomationEventSteps: API.PaginatedOperationMethod<
     items: "automationEventSteps",
     pageSize: "maxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListAutomationEventSteps",
 })) as any;
 
 export type ListAutomationEventSummariesError =
@@ -1792,14 +1302,14 @@ export type ListAutomationEventSummariesError =
  * Provides a summary of automation events based on specified filters. Only events created within the past year will be included in the summary.
  */
 export const listAutomationEventSummaries: API.PaginatedOperationMethod<
-  ListAutomationEventSummariesRequest,
+  ListAutomationEventSummariesRequest & RegionInput,
   ListAutomationEventSummariesResponse,
   ListAutomationEventSummariesError,
   Credentials | HttpClient.HttpClient,
   AutomationEventSummary
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListAutomationEventSummariesRequest,
-  output: ListAutomationEventSummariesResponse,
+  input: __S(184, __c23, 0) as any as S.Schema<ListAutomationEventSummariesRequest>,
+  output: __S(189, __c23, 5) as any as S.Schema<ListAutomationEventSummariesResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -1809,6 +1319,7 @@ export const listAutomationEventSummaries: API.PaginatedOperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListAutomationEventSummaries",
@@ -1818,6 +1329,8 @@ export const listAutomationEventSummaries: API.PaginatedOperationMethod<
     items: "automationEventSummaries",
     pageSize: "maxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListAutomationEventSummaries",
 })) as any;
 
 export type ListAutomationRulePreviewError =
@@ -1833,14 +1346,14 @@ export type ListAutomationRulePreviewError =
  * Returns a preview of the recommended actions that match your Automation rule's configuration and criteria.
  */
 export const listAutomationRulePreview: API.PaginatedOperationMethod<
-  ListAutomationRulePreviewRequest,
+  ListAutomationRulePreviewRequest & RegionInput,
   ListAutomationRulePreviewResponse,
   ListAutomationRulePreviewError,
   Credentials | HttpClient.HttpClient,
   PreviewResult
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListAutomationRulePreviewRequest,
-  output: ListAutomationRulePreviewResponse,
+  input: __S(192, __c24, 0) as any as S.Schema<ListAutomationRulePreviewRequest>,
+  output: __S(193, __c24, 1) as any as S.Schema<ListAutomationRulePreviewResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -1850,6 +1363,7 @@ export const listAutomationRulePreview: API.PaginatedOperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListAutomationRulePreview",
@@ -1859,6 +1373,8 @@ export const listAutomationRulePreview: API.PaginatedOperationMethod<
     items: "previewResults",
     pageSize: "maxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListAutomationRulePreview",
 })) as any;
 
 export type ListAutomationRulePreviewSummariesError =
@@ -1874,14 +1390,14 @@ export type ListAutomationRulePreviewSummariesError =
  * Returns a summary of the recommended actions that match your rule preview configuration and criteria.
  */
 export const listAutomationRulePreviewSummaries: API.PaginatedOperationMethod<
-  ListAutomationRulePreviewSummariesRequest,
+  ListAutomationRulePreviewSummariesRequest & RegionInput,
   ListAutomationRulePreviewSummariesResponse,
   ListAutomationRulePreviewSummariesError,
   Credentials | HttpClient.HttpClient,
   PreviewResultSummary
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListAutomationRulePreviewSummariesRequest,
-  output: ListAutomationRulePreviewSummariesResponse,
+  input: __S(216, __c27, 0) as any as S.Schema<ListAutomationRulePreviewSummariesRequest>,
+  output: __S(217, __c27, 1) as any as S.Schema<ListAutomationRulePreviewSummariesResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -1891,6 +1407,7 @@ export const listAutomationRulePreviewSummaries: API.PaginatedOperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListAutomationRulePreviewSummaries",
@@ -1900,6 +1417,8 @@ export const listAutomationRulePreviewSummaries: API.PaginatedOperationMethod<
     items: "previewResultSummaries",
     pageSize: "maxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListAutomationRulePreviewSummaries",
 })) as any;
 
 export type ListAutomationRulesError =
@@ -1915,14 +1434,14 @@ export type ListAutomationRulesError =
  * Lists the automation rules that match specified filters.
  */
 export const listAutomationRules: API.PaginatedOperationMethod<
-  ListAutomationRulesRequest,
+  ListAutomationRulesRequest & RegionInput,
   ListAutomationRulesResponse,
   ListAutomationRulesError,
   Credentials | HttpClient.HttpClient,
   AutomationRule
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListAutomationRulesRequest,
-  output: ListAutomationRulesResponse,
+  input: __S(232, __c29, 0) as any as S.Schema<ListAutomationRulesRequest>,
+  output: __S(235, __c29, 3) as any as S.Schema<ListAutomationRulesResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -1932,6 +1451,7 @@ export const listAutomationRules: API.PaginatedOperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListAutomationRules",
@@ -1941,6 +1461,100 @@ export const listAutomationRules: API.PaginatedOperationMethod<
     items: "automationRules",
     pageSize: "maxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListAutomationRules",
+})) as any;
+
+export type ListOrganizationalUnitsError =
+  | AccessDeniedException
+  | ForbiddenException
+  | InternalServerException
+  | InvalidParameterValueException
+  | OptInRequiredException
+  | ServiceUnavailableException
+  | ThrottlingException
+  | CommonErrors;
+/**
+ * Lists the organization root and organizational units (OUs), including whether an applicable organization enrollment configuration enables Automation for member accounts and the effective organization rule mode for each root or OU.
+ *
+ * Only the management account or a delegated administrator can perform this action.
+ */
+export const listOrganizationalUnits: API.PaginatedOperationMethod<
+  ListOrganizationalUnitsRequest & RegionInput,
+  ListOrganizationalUnitsResponse,
+  ListOrganizationalUnitsError,
+  Credentials | HttpClient.HttpClient,
+  OrganizationalUnitInfo
+> = /*@__PURE__*/ API.makePaginated(() => ({
+  input: __S(240, __c30, 0) as any as S.Schema<ListOrganizationalUnitsRequest>,
+  output: __S(243, __c30, 3) as any as S.Schema<ListOrganizationalUnitsResponse>,
+  errors: [
+    AccessDeniedException,
+    ForbiddenException,
+    InternalServerException,
+    InvalidParameterValueException,
+    OptInRequiredException,
+    ServiceUnavailableException,
+    ThrottlingException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "ListOrganizationalUnits",
+  pagination: {
+    inputToken: "nextToken",
+    outputToken: "nextToken",
+    items: "organizationalUnits",
+    pageSize: "maxResults",
+  } as const,
+  telemetry: TELEMETRY,
+  span: "ListOrganizationalUnits",
+})) as any;
+
+export type ListOrganizationEnrollmentConfigurationsError =
+  | AccessDeniedException
+  | ForbiddenException
+  | InternalServerException
+  | InvalidParameterValueException
+  | OptInRequiredException
+  | ServiceUnavailableException
+  | ThrottlingException
+  | CommonErrors;
+/**
+ * Lists the organization enrollment configurations that are stored directly on accounts, organizational units (OUs), and the organization root.
+ *
+ * Only the management account or a delegated administrator can perform this action.
+ */
+export const listOrganizationEnrollmentConfigurations: API.PaginatedOperationMethod<
+  ListOrganizationEnrollmentConfigurationsRequest & RegionInput,
+  ListOrganizationEnrollmentConfigurationsResponse,
+  ListOrganizationEnrollmentConfigurationsError,
+  Credentials | HttpClient.HttpClient,
+  OrganizationEnrollmentConfiguration
+> = /*@__PURE__*/ API.makePaginated(() => ({
+  input: __S(248, __c31, 0) as any as S.Schema<ListOrganizationEnrollmentConfigurationsRequest>,
+  output: __S(251, __c31, 3) as any as S.Schema<ListOrganizationEnrollmentConfigurationsResponse>,
+  errors: [
+    AccessDeniedException,
+    ForbiddenException,
+    InternalServerException,
+    InvalidParameterValueException,
+    OptInRequiredException,
+    ServiceUnavailableException,
+    ThrottlingException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "ListOrganizationEnrollmentConfigurations",
+  pagination: {
+    inputToken: "nextToken",
+    outputToken: "nextToken",
+    items: "organizationEnrollmentConfigurations",
+    pageSize: "maxResults",
+  } as const,
+  telemetry: TELEMETRY,
+  span: "ListOrganizationEnrollmentConfigurations",
 })) as any;
 
 export type ListRecommendedActionsError =
@@ -1953,19 +1567,19 @@ export type ListRecommendedActionsError =
   | ThrottlingException
   | CommonErrors;
 /**
- * Lists the recommended actions based that match specified filters.
+ * Lists the recommended actions that match the specified filters.
  *
- * Management accounts and delegated administrators can retrieve recommended actions that include associated member accounts. You can associate a member account using `AssociateAccounts`.
+ * Management accounts and delegated administrators can retrieve recommended actions for member accounts that are associated using `AssociateAccounts` or have an applicable organization enrollment configuration with `organizationRuleMode` set to `AnyAllowed`.
  */
 export const listRecommendedActions: API.PaginatedOperationMethod<
-  ListRecommendedActionsRequest,
+  ListRecommendedActionsRequest & RegionInput,
   ListRecommendedActionsResponse,
   ListRecommendedActionsError,
   Credentials | HttpClient.HttpClient,
   RecommendedAction
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListRecommendedActionsRequest,
-  output: ListRecommendedActionsResponse,
+  input: __S(256, __c32, 0) as any as S.Schema<ListRecommendedActionsRequest>,
+  output: __S(257, __c32, 1) as any as S.Schema<ListRecommendedActionsResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -1975,6 +1589,7 @@ export const listRecommendedActions: API.PaginatedOperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListRecommendedActions",
@@ -1984,6 +1599,8 @@ export const listRecommendedActions: API.PaginatedOperationMethod<
     items: "recommendedActions",
     pageSize: "maxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListRecommendedActions",
 })) as any;
 
 export type ListRecommendedActionSummariesError =
@@ -1998,17 +1615,17 @@ export type ListRecommendedActionSummariesError =
 /**
  * Provides a summary of recommended actions based on specified filters.
  *
- * Management accounts and delegated administrators can retrieve recommended actions that include associated member accounts. You can associate a member account using `AssociateAccounts`.
+ * Management accounts and delegated administrators can retrieve recommended action summaries for member accounts that are associated using `AssociateAccounts` or have an applicable organization enrollment configuration with `organizationRuleMode` set to `AnyAllowed`.
  */
 export const listRecommendedActionSummaries: API.PaginatedOperationMethod<
-  ListRecommendedActionSummariesRequest,
+  ListRecommendedActionSummariesRequest & RegionInput,
   ListRecommendedActionSummariesResponse,
   ListRecommendedActionSummariesError,
   Credentials | HttpClient.HttpClient,
   RecommendedActionSummary
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListRecommendedActionSummariesRequest,
-  output: ListRecommendedActionSummariesResponse,
+  input: __S(264, __c33, 0) as any as S.Schema<ListRecommendedActionSummariesRequest>,
+  output: __S(265, __c33, 1) as any as S.Schema<ListRecommendedActionSummariesResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -2018,6 +1635,7 @@ export const listRecommendedActionSummaries: API.PaginatedOperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListRecommendedActionSummaries",
@@ -2027,6 +1645,8 @@ export const listRecommendedActionSummaries: API.PaginatedOperationMethod<
     items: "recommendedActionSummaries",
     pageSize: "maxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListRecommendedActionSummaries",
 })) as any;
 
 export type ListTagsForResourceError =
@@ -2043,13 +1663,13 @@ export type ListTagsForResourceError =
  * Lists the tags for a specified resource.
  */
 export const listTagsForResource: API.OperationMethod<
-  ListTagsForResourceRequest,
+  ListTagsForResourceRequest & RegionInput,
   ListTagsForResourceResponse,
   ListTagsForResourceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: ListTagsForResourceRequest,
-  output: ListTagsForResourceResponse,
+  input: __S(272, __c34, 0) as any as S.Schema<ListTagsForResourceRequest>,
+  output: __S(273, __c34, 1) as any as S.Schema<ListTagsForResourceResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -2060,9 +1680,59 @@ export const listTagsForResource: API.OperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListTagsForResource",
+  telemetry: TELEMETRY,
+  span: "ListTagsForResource",
+}));
+
+export type PutOrganizationEnrollmentConfigurationError =
+  | AccessDeniedException
+  | ConflictException
+  | ForbiddenException
+  | IdempotencyTokenInUseException
+  | IdempotentParameterMismatchException
+  | InternalServerException
+  | InvalidParameterValueException
+  | OptInRequiredException
+  | ServiceUnavailableException
+  | ThrottlingException
+  | CommonErrors;
+/**
+ * Creates or updates an organization enrollment configuration. The organization enrollment configuration sets the organization rule mode on the specified account, organizational unit (OU), or organization root and enables Automation for affected member accounts that have opted in to Compute Optimizer, including accounts that join later. Changes on an OU or the organization root can take up to 5 minutes. Organization enrollment configurations take precedence over settings made by `AssociateAccounts` and `DisassociateAccounts`. You must specify at least one configuration in the request.
+ *
+ * Only the management account or a delegated administrator can perform this action.
+ *
+ * Organization enrollment configurations can't be created for the management account.
+ */
+export const putOrganizationEnrollmentConfiguration: API.OperationMethod<
+  PutOrganizationEnrollmentConfigurationRequest & RegionInput,
+  PutOrganizationEnrollmentConfigurationResponse,
+  PutOrganizationEnrollmentConfigurationError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(280, __c35, 0) as any as S.Schema<PutOrganizationEnrollmentConfigurationRequest>,
+  output: __S(72, __c9, 0) as any as S.Schema<PutOrganizationEnrollmentConfigurationResponse>,
+  errors: [
+    AccessDeniedException,
+    ConflictException,
+    ForbiddenException,
+    IdempotencyTokenInUseException,
+    IdempotentParameterMismatchException,
+    InternalServerException,
+    InvalidParameterValueException,
+    OptInRequiredException,
+    ServiceUnavailableException,
+    ThrottlingException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "PutOrganizationEnrollmentConfiguration",
+  telemetry: TELEMETRY,
+  span: "PutOrganizationEnrollmentConfiguration",
 }));
 
 export type RollbackAutomationEventError =
@@ -2080,16 +1750,16 @@ export type RollbackAutomationEventError =
 /**
  * Initiates a rollback for a completed automation event.
  *
- * Management accounts and delegated administrators can only initiate a rollback for events belonging to associated member accounts. You can associate a member account using `AssociateAccounts`.
+ * Management accounts and delegated administrators can initiate a rollback for events belonging to member accounts that are associated using `AssociateAccounts` or have an applicable organization enrollment configuration with `organizationRuleMode` set to `AnyAllowed`.
  */
 export const rollbackAutomationEvent: API.OperationMethod<
-  RollbackAutomationEventRequest,
+  RollbackAutomationEventRequest & RegionInput,
   RollbackAutomationEventResponse,
   RollbackAutomationEventError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: RollbackAutomationEventRequest,
-  output: RollbackAutomationEventResponse,
+  input: __S(288, __c36, 0) as any as S.Schema<RollbackAutomationEventRequest>,
+  output: __S(289, __c36, 1) as any as S.Schema<RollbackAutomationEventResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -2102,9 +1772,12 @@ export const rollbackAutomationEvent: API.OperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "RollbackAutomationEvent",
+  telemetry: TELEMETRY,
+  span: "RollbackAutomationEvent",
 }));
 
 export type StartAutomationEventError =
@@ -2123,16 +1796,16 @@ export type StartAutomationEventError =
 /**
  * Initiates a one-time, on-demand automation for the specified recommended action.
  *
- * Management accounts and delegated administrators can only initiate recommended actions for associated member accounts. You can associate a member account using `AssociateAccounts`.
+ * Management accounts and delegated administrators can initiate recommended actions for member accounts that are associated using `AssociateAccounts` or have an applicable organization enrollment configuration with `organizationRuleMode` set to `AnyAllowed`.
  */
 export const startAutomationEvent: API.OperationMethod<
-  StartAutomationEventRequest,
+  StartAutomationEventRequest & RegionInput,
   StartAutomationEventResponse,
   StartAutomationEventError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: StartAutomationEventRequest,
-  output: StartAutomationEventResponse,
+  input: __S(296, __c37, 0) as any as S.Schema<StartAutomationEventRequest>,
+  output: __S(297, __c37, 1) as any as S.Schema<StartAutomationEventResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -2146,9 +1819,12 @@ export const startAutomationEvent: API.OperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "StartAutomationEvent",
+  telemetry: TELEMETRY,
+  span: "StartAutomationEvent",
 }));
 
 export type TagResourceError =
@@ -2167,13 +1843,13 @@ export type TagResourceError =
  * Adds tags to the specified resource.
  */
 export const tagResource: API.OperationMethod<
-  TagResourceRequest,
+  TagResourceRequest & RegionInput,
   TagResourceResponse,
   TagResourceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: TagResourceRequest,
-  output: TagResourceResponse,
+  input: __S(304, __c38, 0) as any as S.Schema<TagResourceRequest>,
+  output: __S(72, __c9, 0) as any as S.Schema<TagResourceResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -2186,9 +1862,12 @@ export const tagResource: API.OperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "TagResource",
+  telemetry: TELEMETRY,
+  span: "TagResource",
 }));
 
 export type UntagResourceError =
@@ -2207,13 +1886,13 @@ export type UntagResourceError =
  * Removes tags from the specified resource.
  */
 export const untagResource: API.OperationMethod<
-  UntagResourceRequest,
+  UntagResourceRequest & RegionInput,
   UntagResourceResponse,
   UntagResourceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UntagResourceRequest,
-  output: UntagResourceResponse,
+  input: __S(312, __c39, 0) as any as S.Schema<UntagResourceRequest>,
+  output: __S(72, __c9, 0) as any as S.Schema<UntagResourceResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -2226,9 +1905,12 @@ export const untagResource: API.OperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UntagResource",
+  telemetry: TELEMETRY,
+  span: "UntagResource",
 }));
 
 export type UpdateAutomationRuleError =
@@ -2247,13 +1929,13 @@ export type UpdateAutomationRuleError =
  * Updates an existing automation rule.
  */
 export const updateAutomationRule: API.OperationMethod<
-  UpdateAutomationRuleRequest,
+  UpdateAutomationRuleRequest & RegionInput,
   UpdateAutomationRuleResponse,
   UpdateAutomationRuleError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateAutomationRuleRequest,
-  output: UpdateAutomationRuleResponse,
+  input: __S(320, __c40, 0) as any as S.Schema<UpdateAutomationRuleRequest>,
+  output: __S(321, __c40, 1) as any as S.Schema<UpdateAutomationRuleResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -2266,9 +1948,12 @@ export const updateAutomationRule: API.OperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateAutomationRule",
+  telemetry: TELEMETRY,
+  span: "UpdateAutomationRule",
 }));
 
 export type UpdateEnrollmentConfigurationError =
@@ -2285,16 +1970,16 @@ export type UpdateEnrollmentConfigurationError =
   | ThrottlingException
   | CommonErrors;
 /**
- * Updates your account’s Compute Optimizer Automation enrollment configuration.
+ * Updates your account's Compute Optimizer Automation enrollment configuration.
  */
 export const updateEnrollmentConfiguration: API.OperationMethod<
-  UpdateEnrollmentConfigurationRequest,
+  UpdateEnrollmentConfigurationRequest & RegionInput,
   UpdateEnrollmentConfigurationResponse,
   UpdateEnrollmentConfigurationError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateEnrollmentConfigurationRequest,
-  output: UpdateEnrollmentConfigurationResponse,
+  input: __S(328, __c41, 0) as any as S.Schema<UpdateEnrollmentConfigurationRequest>,
+  output: __S(329, __c41, 1) as any as S.Schema<UpdateEnrollmentConfigurationResponse>,
   errors: [
     AccessDeniedException,
     ForbiddenException,
@@ -2308,7 +1993,849 @@ export const updateEnrollmentConfiguration: API.OperationMethod<
     ServiceUnavailableException,
     ThrottlingException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateEnrollmentConfiguration",
+  telemetry: TELEMETRY,
+  span: "UpdateEnrollmentConfiguration",
 }));
+
+// Schema builders: each runs one schema initializer, on that schema's first use.
+function __c0(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          accountIds: __S(8, __c1, 0),
+          clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "AssociateAccountsRequest" });
+  }
+}
+function __c1(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+  }
+}
+function __c2(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ accountIds: S.optional(__S(8, __c1, 0)), errors: S.optional(__S(8, __c1, 0)) }),
+      ).annotate({ identifier: "AssociateAccountsResponse" });
+  }
+}
+function __c3(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          name: S.String,
+          description: S.optional(S.String),
+          ruleType: S.String,
+          organizationConfiguration: S.optional(__S(56, __c7, 0)),
+          priority: S.optional(S.String),
+          recommendedActionTypes: __S(32, __c4, 0),
+          criteria: S.optional(__S(55, __c6, 7)),
+          schedule: __S(57, __c7, 1),
+          status: S.String,
+          tags: S.optional(__S(41, __c5, 1)),
+          clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "CreateAutomationRuleRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          ruleArn: S.optional(S.String),
+          ruleId: S.optional(S.String),
+          name: S.optional(S.String),
+          description: S.optional(S.String),
+          ruleType: S.optional(S.String),
+          ruleRevision: S.optional(S.Number),
+          organizationConfiguration: S.optional(__S(56, __c7, 0)),
+          priority: S.optional(S.String),
+          recommendedActionTypes: S.optional(__S(32, __c4, 0)),
+          criteria: S.optional(__S(55, __c6, 7)),
+          schedule: S.optional(__S(57, __c7, 1)),
+          status: S.optional(S.String),
+          tags: S.optional(__S(41, __c5, 1)),
+          createdTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+        }),
+      ).annotate({ identifier: "CreateAutomationRuleResponse" });
+  }
+}
+function __c4(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+  }
+}
+function __c5(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ key: S.String, value: S.String })).annotate({
+        identifier: "Tag",
+      });
+    case 1:
+      return S.Array(__S(40, __c5, 0));
+  }
+}
+function __c6(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ comparison: S.optional(S.String), values: S.optional(__S(8, __c1, 0)) }),
+      ).annotate({ identifier: "StringCriteriaCondition" });
+    case 1:
+      return S.Array(__S(48, __c6, 0));
+    case 2:
+      return S.Array(S.Number);
+    case 3:
+      return S.suspend(() =>
+        S.Struct({ comparison: S.optional(S.String), values: S.optional(__S(50, __c6, 2)) }),
+      ).annotate({ identifier: "IntegerCriteriaCondition" });
+    case 4:
+      return S.Array(__S(51, __c6, 3));
+    case 5:
+      return S.suspend(() =>
+        S.Struct({
+          comparison: S.optional(S.String),
+          key: S.optional(S.String),
+          values: S.optional(__S(8, __c1, 0)),
+        }),
+      ).annotate({ identifier: "ResourceTagsCriteriaCondition" });
+    case 6:
+      return S.Array(__S(53, __c6, 5));
+    case 7:
+      return S.suspend(() =>
+        S.Struct({
+          region: S.optional(__S(49, __c6, 1)),
+          resourceArn: S.optional(__S(49, __c6, 1)),
+          ebsVolumeType: S.optional(__S(49, __c6, 1)),
+          ebsVolumeSizeInGib: S.optional(__S(52, __c6, 4)),
+          estimatedMonthlySavings: S.optional(__S(52, __c6, 4)),
+          resourceTag: S.optional(__S(54, __c6, 6)),
+          lookBackPeriodInDays: S.optional(__S(52, __c6, 4)),
+          restartNeeded: S.optional(__S(49, __c6, 1)),
+        }),
+      ).annotate({ identifier: "Criteria" });
+  }
+}
+function __c7(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ruleApplyOrder: S.optional(S.String),
+          accountIds: S.optional(__S(8, __c1, 0)),
+          organizationalUnitIds: S.optional(__S(8, __c1, 0)),
+          excludedOrganizationalUnitIds: S.optional(__S(8, __c1, 0)),
+          excludedAccountIds: S.optional(__S(8, __c1, 0)),
+        }),
+      ).annotate({ identifier: "OrganizationConfiguration" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          scheduleExpression: S.optional(S.String),
+          scheduleExpressionTimezone: S.optional(S.String),
+          executionWindowInMinutes: S.optional(S.Number),
+        }),
+      ).annotate({ identifier: "Schedule" });
+  }
+}
+function __c8(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ruleArn: S.String,
+          ruleRevision: S.Number,
+          clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "DeleteAutomationRuleRequest" });
+  }
+}
+function __c9(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({})).annotate({ identifier: "DeleteAutomationRuleResponse" });
+  }
+}
+function __c10(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          target: __S(88, __c11, 0),
+          configurationTypes: __S(32, __c4, 0),
+          clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "DeleteOrganizationEnrollmentConfigurationRequest" });
+  }
+}
+function __c11(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Union([
+        /*@__PURE__*/ S.Struct({ accountId: S.String }),
+        /*@__PURE__*/ S.Struct({ organizationalUnitId: S.String }),
+      ]);
+  }
+}
+function __c12(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          accountIds: __S(8, __c1, 0),
+          clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "DisassociateAccountsRequest" });
+  }
+}
+function __c13(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ eventId: S.String }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetAutomationEventRequest" });
+  }
+}
+function __c14(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          eventId: S.optional(S.String),
+          eventDescription: S.optional(S.String),
+          eventType: S.optional(S.String),
+          eventStatus: S.optional(S.String),
+          eventStatusReason: S.optional(S.String),
+          resourceArn: S.optional(S.String),
+          resourceId: S.optional(S.String),
+          recommendedActionId: S.optional(S.String),
+          accountId: S.optional(S.String),
+          region: S.optional(S.String),
+          ruleId: S.optional(S.String),
+          resourceType: S.optional(S.String),
+          createdTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          completedTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          estimatedMonthlySavings: S.optional(__S(120, __c15, 0)),
+        }),
+      ).annotate({ identifier: "GetAutomationEventResponse" });
+  }
+}
+function __c15(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          currency: S.String,
+          beforeDiscountSavings: S.Number,
+          afterDiscountSavings: S.Number,
+          savingsEstimationMode: S.String,
+        }),
+      ).annotate({ identifier: "EstimatedMonthlySavings" });
+  }
+}
+function __c16(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ruleArn: S.String }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetAutomationRuleRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          ruleArn: S.optional(S.String),
+          ruleId: S.optional(S.String),
+          name: S.optional(S.String),
+          description: S.optional(S.String),
+          ruleType: S.optional(S.String),
+          ruleRevision: S.optional(S.Number),
+          accountId: S.optional(S.String),
+          organizationConfiguration: S.optional(__S(56, __c7, 0)),
+          priority: S.optional(S.String),
+          recommendedActionTypes: S.optional(__S(32, __c4, 0)),
+          criteria: S.optional(__S(55, __c6, 7)),
+          schedule: S.optional(__S(57, __c7, 1)),
+          status: S.optional(S.String),
+          tags: S.optional(__S(41, __c5, 1)),
+          createdTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          lastUpdatedTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+        }),
+      ).annotate({ identifier: "GetAutomationRuleResponse" });
+  }
+}
+function __c17(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "GetEnrollmentConfigurationRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          status: S.String,
+          statusReason: S.optional(S.String),
+          organizationRuleMode: S.optional(S.String),
+          lastUpdatedTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          organizationEnrollmentConfigurationStatus: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "GetEnrollmentConfigurationResponse" });
+  }
+}
+function __c18(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ maxResults: S.optional(S.Number), nextToken: S.optional(S.String) }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "ListAccountsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          accountId: S.String,
+          status: S.String,
+          organizationRuleMode: S.String,
+          organizationRuleModeSource: S.optional(__S(152, __c19, 0)),
+          statusReason: S.optional(S.String),
+          lastUpdatedTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+        }),
+      ).annotate({ identifier: "AccountInfo" });
+    case 2:
+      return S.Array(__S(145, __c18, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({ accounts: __S(146, __c18, 2), nextToken: S.optional(S.String) }),
+      ).annotate({ identifier: "ListAccountsResponse" });
+  }
+}
+function __c19(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ sourceType: S.String, sourceTargetId: S.optional(S.String) }),
+      ).annotate({ identifier: "OrganizationRuleModeSource" });
+  }
+}
+function __c20(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          filters: S.optional(__S(169, __c21, 1)),
+          organizationalUnitIds: S.optional(__S(8, __c1, 0)),
+          startTimeInclusive: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          endTimeExclusive: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          maxResults: S.optional(S.Number),
+          nextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListAutomationEventsRequest" });
+    case 1:
+      return S.Array(__S(112, __c14, 0));
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          automationEvents: S.optional(__S(161, __c20, 1)),
+          nextToken: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "ListAutomationEventsResponse" });
+  }
+}
+function __c21(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ name: S.String, values: __S(8, __c1, 0) })).annotate({
+        identifier: "AutomationEventFilter",
+      });
+    case 1:
+      return S.Array(__S(168, __c21, 0));
+  }
+}
+function __c22(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          eventId: S.String,
+          maxResults: S.optional(S.Number),
+          nextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListAutomationEventStepsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          eventId: S.optional(S.String),
+          stepId: S.optional(S.String),
+          stepType: S.optional(S.String),
+          stepStatus: S.optional(S.String),
+          resourceId: S.optional(S.String),
+          startTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          completedTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          estimatedMonthlySavings: S.optional(__S(120, __c15, 0)),
+        }),
+      ).annotate({ identifier: "AutomationEventStep" });
+    case 2:
+      return S.Array(__S(177, __c22, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          automationEventSteps: S.optional(__S(178, __c22, 2)),
+          nextToken: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "ListAutomationEventStepsResponse" });
+  }
+}
+function __c23(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          filters: S.optional(__S(169, __c21, 1)),
+          organizationalUnitIds: S.optional(__S(8, __c1, 0)),
+          startDateInclusive: S.optional(S.String),
+          endDateExclusive: S.optional(S.String),
+          maxResults: S.optional(S.Number),
+          nextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListAutomationEventSummariesRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          startTimeInclusive: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          endTimeExclusive: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+        }),
+      ).annotate({ identifier: "TimePeriod" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          automationEventCount: S.optional(S.Number),
+          estimatedMonthlySavings: S.optional(__S(120, __c15, 0)),
+        }),
+      ).annotate({ identifier: "SummaryTotals" });
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          key: S.optional(S.String),
+          dimensions: S.optional(__S(41, __c5, 1)),
+          timePeriod: S.optional(__S(185, __c23, 1)),
+          total: S.optional(__S(186, __c23, 2)),
+        }),
+      ).annotate({ identifier: "AutomationEventSummary" });
+    case 4:
+      return S.Array(__S(187, __c23, 3));
+    case 5:
+      return S.suspend(() =>
+        S.Struct({
+          automationEventSummaries: S.optional(__S(188, __c23, 4)),
+          nextToken: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "ListAutomationEventSummariesResponse" });
+  }
+}
+function __c24(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ruleType: S.String,
+          organizationScope: S.optional(__S(200, __c25, 0)),
+          recommendedActionTypes: __S(32, __c4, 0),
+          criteria: S.optional(__S(55, __c6, 7)),
+          maxResults: S.optional(S.Number),
+          nextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListAutomationRulePreviewRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          previewResults: S.optional(__S(212, __c26, 4)),
+          nextToken: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "ListAutomationRulePreviewResponse" });
+  }
+}
+function __c25(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          accountIds: S.optional(__S(8, __c1, 0)),
+          organizationalUnitIds: S.optional(__S(8, __c1, 0)),
+          excludedOrganizationalUnitIds: S.optional(__S(8, __c1, 0)),
+          excludedAccountIds: S.optional(__S(8, __c1, 0)),
+        }),
+      ).annotate({ identifier: "OrganizationScope" });
+  }
+}
+function __c26(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          type: S.optional(S.String),
+          sizeInGib: S.optional(S.Number),
+          iops: S.optional(S.Number),
+          throughput: S.optional(S.Number),
+        }),
+      ).annotate({ identifier: "EbsVolumeConfiguration" });
+    case 1:
+      return S.suspend(() => S.Struct({ configuration: S.optional(__S(208, __c26, 0)) })).annotate({
+        identifier: "EbsVolume",
+      });
+    case 2:
+      return S.Union([/*@__PURE__*/ S.Struct({ ebsVolume: __S(209, __c26, 1) })]);
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          recommendedActionId: S.optional(S.String),
+          resourceArn: S.optional(S.String),
+          resourceId: S.optional(S.String),
+          accountId: S.optional(S.String),
+          region: S.optional(S.String),
+          resourceType: S.optional(S.String),
+          lookBackPeriodInDays: S.optional(S.Number),
+          recommendedActionType: S.optional(S.String),
+          currentResourceSummary: S.optional(S.String),
+          currentResourceDetails: S.optional(__S(210, __c26, 2)),
+          recommendedResourceSummary: S.optional(S.String),
+          recommendedResourceDetails: S.optional(__S(210, __c26, 2)),
+          restartNeeded: S.optional(S.Boolean),
+          estimatedMonthlySavings: S.optional(__S(120, __c15, 0)),
+          resourceTags: S.optional(__S(41, __c5, 1)),
+        }),
+      ).annotate({ identifier: "PreviewResult" });
+    case 4:
+      return S.Array(__S(211, __c26, 3));
+  }
+}
+function __c27(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ruleType: S.String,
+          organizationScope: S.optional(__S(200, __c25, 0)),
+          recommendedActionTypes: __S(32, __c4, 0),
+          criteria: S.optional(__S(55, __c6, 7)),
+          maxResults: S.optional(S.Number),
+          nextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListAutomationRulePreviewSummariesRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          previewResultSummaries: S.optional(__S(226, __c28, 2)),
+          nextToken: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "ListAutomationRulePreviewSummariesResponse" });
+  }
+}
+function __c28(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ recommendedActionCount: S.Number, estimatedMonthlySavings: __S(120, __c15, 0) }),
+      ).annotate({ identifier: "RulePreviewTotal" });
+    case 1:
+      return S.suspend(() => S.Struct({ key: S.String, total: __S(224, __c28, 0) })).annotate({
+        identifier: "PreviewResultSummary",
+      });
+    case 2:
+      return S.Array(__S(225, __c28, 1));
+  }
+}
+function __c29(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          filters: S.optional(__S(169, __c21, 1)),
+          maxResults: S.optional(S.Number),
+          nextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListAutomationRulesRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          ruleArn: S.optional(S.String),
+          ruleId: S.optional(S.String),
+          name: S.optional(S.String),
+          description: S.optional(S.String),
+          ruleType: S.optional(S.String),
+          ruleRevision: S.optional(S.Number),
+          accountId: S.optional(S.String),
+          organizationConfiguration: S.optional(__S(56, __c7, 0)),
+          priority: S.optional(S.String),
+          recommendedActionTypes: S.optional(__S(32, __c4, 0)),
+          schedule: S.optional(__S(57, __c7, 1)),
+          status: S.optional(S.String),
+          createdTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          lastUpdatedTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+        }),
+      ).annotate({ identifier: "AutomationRule" });
+    case 2:
+      return S.Array(__S(233, __c29, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          automationRules: S.optional(__S(234, __c29, 2)),
+          nextToken: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "ListAutomationRulesResponse" });
+  }
+}
+function __c30(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          organizationalUnitIds: S.optional(__S(8, __c1, 0)),
+          maxResults: S.optional(S.Number),
+          nextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListOrganizationalUnitsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          organizationalUnitId: S.String,
+          autoEnrollMemberAccounts: S.String,
+          organizationRuleMode: S.String,
+          organizationRuleModeSource: __S(152, __c19, 0),
+        }),
+      ).annotate({ identifier: "OrganizationalUnitInfo" });
+    case 2:
+      return S.Array(__S(241, __c30, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({ organizationalUnits: __S(242, __c30, 2), nextToken: S.optional(S.String) }),
+      ).annotate({ identifier: "ListOrganizationalUnitsResponse" });
+  }
+}
+function __c31(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          targetType: S.optional(S.String),
+          maxResults: S.optional(S.Number),
+          nextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListOrganizationEnrollmentConfigurationsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          targetId: S.String,
+          targetType: S.String,
+          organizationRuleMode: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "OrganizationEnrollmentConfiguration" });
+    case 2:
+      return S.Array(__S(249, __c31, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          organizationEnrollmentConfigurations: __S(250, __c31, 2),
+          nextToken: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "ListOrganizationEnrollmentConfigurationsResponse" });
+  }
+}
+function __c32(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          filters: S.optional(__S(169, __c21, 1)),
+          organizationalUnitIds: S.optional(__S(8, __c1, 0)),
+          maxResults: S.optional(S.Number),
+          nextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListRecommendedActionsRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          recommendedActions: S.optional(__S(212, __c26, 4)),
+          nextToken: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "ListRecommendedActionsResponse" });
+  }
+}
+function __c33(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          filters: S.optional(__S(169, __c21, 1)),
+          organizationalUnitIds: S.optional(__S(8, __c1, 0)),
+          maxResults: S.optional(S.Number),
+          nextToken: S.optional(S.String),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "ListRecommendedActionSummariesRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          recommendedActionSummaries: S.optional(__S(226, __c28, 2)),
+          nextToken: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "ListRecommendedActionSummariesResponse" });
+  }
+}
+function __c34(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ resourceArn: S.String }).pipe(
+          T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules),
+        ),
+      ).annotate({ identifier: "ListTagsForResourceRequest" });
+    case 1:
+      return S.suspend(() => S.Struct({ tags: S.optional(__S(41, __c5, 1)) })).annotate({
+        identifier: "ListTagsForResourceResponse",
+      });
+  }
+}
+function __c35(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          target: __S(88, __c11, 0),
+          organizationRuleMode: S.optional(S.String),
+          clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "PutOrganizationEnrollmentConfigurationRequest" });
+  }
+}
+function __c36(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          eventId: S.String,
+          clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "RollbackAutomationEventRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ eventId: S.optional(S.String), eventStatus: S.optional(S.String) }),
+      ).annotate({ identifier: "RollbackAutomationEventResponse" });
+  }
+}
+function __c37(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          recommendedActionId: S.String,
+          clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "StartAutomationEventRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          recommendedActionId: S.optional(S.String),
+          eventId: S.optional(S.String),
+          eventStatus: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "StartAutomationEventResponse" });
+  }
+}
+function __c38(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          resourceArn: S.String,
+          ruleRevision: S.Number,
+          tags: __S(41, __c5, 1),
+          clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "TagResourceRequest" });
+  }
+}
+function __c39(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          resourceArn: S.String,
+          ruleRevision: S.Number,
+          tagKeys: __S(8, __c1, 0),
+          clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UntagResourceRequest" });
+  }
+}
+function __c40(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ruleArn: S.String,
+          ruleRevision: S.Number,
+          name: S.optional(S.String),
+          description: S.optional(S.String),
+          ruleType: S.optional(S.String),
+          organizationConfiguration: S.optional(__S(56, __c7, 0)),
+          priority: S.optional(S.String),
+          recommendedActionTypes: S.optional(__S(32, __c4, 0)),
+          criteria: S.optional(__S(55, __c6, 7)),
+          schedule: S.optional(__S(57, __c7, 1)),
+          status: S.optional(S.String),
+          clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UpdateAutomationRuleRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          ruleArn: S.optional(S.String),
+          ruleRevision: S.optional(S.Number),
+          name: S.optional(S.String),
+          description: S.optional(S.String),
+          ruleType: S.optional(S.String),
+          organizationConfiguration: S.optional(__S(56, __c7, 0)),
+          priority: S.optional(S.String),
+          recommendedActionTypes: S.optional(__S(32, __c4, 0)),
+          criteria: S.optional(__S(55, __c6, 7)),
+          schedule: S.optional(__S(57, __c7, 1)),
+          status: S.optional(S.String),
+          createdTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          lastUpdatedTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+        }),
+      ).annotate({ identifier: "UpdateAutomationRuleResponse" });
+  }
+}
+function __c41(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          status: S.String,
+          clientToken: S.optional(S.String).pipe(T.IdempotencyToken()),
+        }).pipe(T.all(T.Http({ method: "POST", uri: "/" }), svc, auth, proto, ver, rules)),
+      ).annotate({ identifier: "UpdateEnrollmentConfigurationRequest" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          status: S.String,
+          statusReason: S.optional(S.String),
+          lastUpdatedTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+        }),
+      ).annotate({ identifier: "UpdateEnrollmentConfigurationResponse" });
+  }
+}
+// Schema table: entry i is schema j of builder f, made on first reach.
+function __S(i: number, f: (j: number) => unknown, j: number): any {
+  return (__s[i] ??= __L.at(f, j));
+}

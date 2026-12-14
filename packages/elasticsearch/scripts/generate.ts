@@ -1,18 +1,21 @@
 #!/usr/bin/env -S node --conditions=bun
-import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
 /**
  * generate — turn the Smithy JSON model in .generated-specs into the
  * Elasticsearch Effect SDK.
  *
  * Input:  .generated-specs/elasticsearch.json  (written by scripts/convert.ts)
- * Output: src/services/elasticsearch.ts  +  src/services/index.ts
+ * Output: src/services/elasticsearch.ts  +  src/services/index.ts, and the
+ *         operations convert marks unstable in
+ *         src/unstable-services/elasticsearch.ts
  *
  * The smithy→SDK compiler and CLI pipeline live in
- * `@distilled.cloud/core/codegen`; this script is Elasticsearch's provider
+ * `@distilled.cloud/dev/codegen`; this script is Elasticsearch's provider
  * spec. Elasticsearch keeps the wire's snake_case member names on the TS
  * surface, so no member renaming or wire dictionaries appear here.
  */
-import type { SdkSpec } from "@distilled.cloud/core/codegen/generator";
+
+import { runGeneratorCli } from "@distilled.cloud/dev/codegen/cli";
+import type { SdkSpec } from "@distilled.cloud/dev/codegen/generator";
 
 const NULLABLE_TRAIT = "com.distilled.openapi#nullable";
 const ERROR_MATCHERS_TRAIT = "com.distilled.openapi#errorMatchers";
@@ -65,7 +68,7 @@ const elasticsearchSpec: SdkSpec = {
   operationDecl: {
     contextType: "ElasticsearchOpContext",
     commonErrorType: "ElasticsearchOpError",
-    commonErrorClasses: ["UnknownElasticsearchError"],
+    serviceErrors: "ElasticsearchServiceErrors",
     protocol: "ElasticsearchProtocol",
     retry: "Retry.Retry",
   },
@@ -76,17 +79,19 @@ const elasticsearchSpec: SdkSpec = {
   postProcess: (code) =>
     code.includes("Redacted.Redacted<")
       ? code.replace(
-          `import * as S from "@distilled.cloud/core/schema";\n`,
-          `import * as S from "@distilled.cloud/core/schema";\nimport * as Redacted from "effect/Redacted";\n`,
+          `import * as S from "@distilled.cloud/core/schema-lite";\n`,
+          `import * as S from "@distilled.cloud/core/schema-lite";\nimport * as Redacted from "effect/Redacted";\n`,
         )
       : code,
 };
 
 runGeneratorCli({
   description: "Generate the Elasticsearch Effect SDK from the Smithy model",
+  convert: () => import("./convert.ts"),
   root: `${import.meta.dirname}/..`,
   // patches/ holds OpenAPI-document patches consumed by scripts/convert.ts;
   // there is no smithy-model patch chain.
   patchesDir: false,
+  unstableOutDir: "src/unstable-services",
   spec: () => elasticsearchSpec,
 });

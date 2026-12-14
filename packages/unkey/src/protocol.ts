@@ -1,14 +1,11 @@
-import type * as API from "@distilled.cloud/core/api";
-import type { API_ERRORS, ConfigError } from "@distilled.cloud/core/errors";
-import { makeRestProtocol, type RestErrorEnvelope } from "@distilled.cloud/core/protocol-rest";
 /**
- * UnkeyProtocol — hand-written.
+ * UnkeyProtocol -- hand-written.
  *
  * Unkey speaks bearer-authenticated JSON REST. Success bodies keep the
  * `{ meta, data, pagination? }` envelope the OpenAPI document describes.
  * Failures nest under `{ error: { detail, status, title, type } }`.
  *
- *   request:  credentials → `Authorization: Bearer <rootKey>` + base URL
+ *   request:  credentials -> `Authorization: Bearer <rootKey>` + base URL
  *             (default https://api.unkey.com), resolved from the
  *             calling fiber on every request
  *
@@ -18,26 +15,27 @@ import { makeRestProtocol, type RestErrorEnvelope } from "@distilled.cloud/core/
  *             then the shared HTTP-status classes, then
  *             {@link UnknownUnkeyError}.
  */
+
+import type { ErrorOf } from "@distilled.cloud/core/protocol";
+import {
+  restProtocol,
+  type RestErrorEnvelope,
+  unknownErrorProps,
+} from "@distilled.cloud/core/protocol-rest";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
-import type * as HttpClientError from "effect/http/HttpClientError";
-import type * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { Credentials, type Config } from "./credentials.ts";
-import { UnknownUnkeyError, UnkeyParseError } from "./errors.ts";
+import { Credentials } from "./credentials.ts";
+import { UnknownUnkeyError, UnkeyParseError, type UnkeyServiceError } from "./errors.ts";
 
 /**
- * Error channel shared by every generated Unkey operation. Generated service
- * files annotate operations with `API.OperationMethod<I, O, UnkeyOpError,
- * UnkeyOpContext>` explicitly so the compiler never infers these back out of
- * the schema generics.
+ * What every generated Unkey operation fails with besides its own errors: the
+ * service's errors, the protocol's, and what resolving the credentials fails
+ * with. Generated service files annotate operations with
+ * `API.OperationMethod<I, O, UnkeyOpError, UnkeyOpContext>` explicitly so the
+ * compiler never infers these back out of the schema generics.
  */
-export type UnkeyOpError =
-  | InstanceType<(typeof API_ERRORS)[number]>
-  | UnknownUnkeyError
-  | ConfigError
-  | HttpClientError.HttpClientError
-  | UnkeyParseError;
+export type UnkeyOpError = UnkeyServiceError | ErrorOf<typeof UnkeyProtocol>;
 
 /** Context (requirements) shared by every generated Unkey operation. */
 export type UnkeyOpContext = Credentials | HttpClient.HttpClient;
@@ -72,23 +70,15 @@ const errorEnvelope = (body: unknown): RestErrorEnvelope | undefined => {
   return { code, message };
 };
 
-export const UnkeyProtocol: Layer.Layer<API.Protocol> = makeRestProtocol<Config>({
-  // The Credentials service holds an effect — resolving it here (per
+export const UnkeyProtocol = /*@__PURE__*/ restProtocol({
+  // The Credentials service holds an effect -- resolving it here (per
   // request, on the calling fiber) picks up context-provided credentials.
-  credentials: Effect.gen(function* () {
-    const resolve = yield* Credentials;
-    return yield* resolve;
-  }),
+  credentials: /*@__PURE__*/ Effect.flatten(Credentials),
   baseUrl: (creds) => creds.apiBaseUrl,
   headers: (creds) => ({
     Authorization: `Bearer ${Redacted.value(creds.apiKey)}`,
   }),
   errorEnvelope,
-  unknownError: ({ code, message, body }) =>
-    new UnknownUnkeyError({
-      code: typeof code === "string" ? code : code !== undefined ? String(code) : undefined,
-      message,
-      body,
-    }),
+  unknownError: (info) => new UnknownUnkeyError(unknownErrorProps(info)),
   parseError: ({ body, cause }) => new UnkeyParseError({ body, cause }),
 });

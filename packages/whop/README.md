@@ -14,16 +14,16 @@ npm install @distilled.cloud/whop effect
 import { Effect, Layer } from "effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Whop from "@distilled.cloud/whop";
+import * as Variants from "@distilled.cloud/whop/variants";
 
 const program = Effect.gen(function* () {
-  const result = yield* Whop.plans.createPlan({});
+  const result = yield* Variants.listVariants({});
   return result;
 });
 
 const Live = Layer.mergeAll(
   FetchHttpClient.layer,
   Whop.CredentialsFromEnv,
-  Whop.WhopProtocol,
 );
 
 program.pipe(Effect.provide(Live), Effect.runPromise);

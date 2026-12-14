@@ -1,7 +1,8 @@
-import * as Effect from "effect/Effect";
 /**
  * Credentials from the process environment.
  */
+
+import * as Effect from "effect/Effect";
 import type { AwsCredentialIdentity } from "../credentials-service.ts";
 import { createLazyProvider } from "../credentials-service.ts";
 import { type CredentialSource, CredentialSourceError, env } from "./credential-source.ts";
@@ -14,7 +15,7 @@ const ENV_CREDENTIAL_SCOPE = "AWS_CREDENTIAL_SCOPE";
 const ENV_ACCOUNT_ID = "AWS_ACCOUNT_ID";
 
 /** `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` and friends. */
-export const envSource: CredentialSource = Effect.suspend(() => {
+export const envSource: CredentialSource = /*@__PURE__*/ Effect.suspend(() => {
   const accessKeyId = env(ENV_KEY);
   const secretAccessKey = env(ENV_SECRET);
   const sessionToken = env(ENV_SESSION);

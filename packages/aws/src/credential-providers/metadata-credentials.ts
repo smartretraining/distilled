@@ -1,9 +1,10 @@
-import * as Effect from "effect/Effect";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
 /**
  * The credentials document the container, HTTP and instance metadata
  * endpoints all return, and the GET that fetches it.
  */
+
+import * as Effect from "effect/Effect";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import type { AwsCredentialIdentity } from "../credentials-service.ts";
 import { type CredentialSource, CredentialSourceError } from "./credential-source.ts";
 import { requestText } from "./http-client.ts";
@@ -88,7 +89,8 @@ export const getHttpCredentials = (
           if (body.Code || body.Message)
             detail = ` ${body.Code ?? ""} ${body.Message ?? ""}`.trimEnd();
         } catch {
-          // The body is optional and need not be JSON.
+          // The body is optional and need not be JSON: no detail.
+          detail = "";
         }
       }
       return Effect.fail(

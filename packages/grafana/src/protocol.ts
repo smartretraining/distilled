@@ -1,14 +1,11 @@
-import type * as API from "@distilled.cloud/core/api";
-import type { API_ERRORS, ConfigError } from "@distilled.cloud/core/errors";
-import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
 /**
- * GrafanaProtocol — hand-written.
+ * GrafanaProtocol -- hand-written.
  *
  * Grafana speaks bearer-authenticated JSON REST (no response envelope),
- * so the whole protocol is one `makeRestProtocol` call from
+ * so the whole protocol is one `restProtocol` call from
  * `core/protocol-rest`:
  *
- *   request:  credentials → `Authorization: Bearer <token>` + optional
+ *   request:  credentials -> `Authorization: Bearer <token>` + optional
  *             `X-Grafana-Org-Id`, resolved from the calling fiber on every
  *             request. Paths in the spec are relative to `/api`, so the
  *             instance origin is joined with that prefix.
@@ -18,26 +15,23 @@ import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
  *             operation's typed error classes by status, then the shared
  *             HTTP-status classes, then {@link UnknownGrafanaError}.
  */
+
+import type { ErrorOf } from "@distilled.cloud/core/protocol";
+import { restProtocol, unknownErrorProps } from "@distilled.cloud/core/protocol-rest";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
-import type * as HttpClientError from "effect/http/HttpClientError";
-import type * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { Credentials, type Config } from "./credentials.ts";
-import { UnknownGrafanaError, GrafanaParseError } from "./errors.ts";
+import { Credentials } from "./credentials.ts";
+import { UnknownGrafanaError, GrafanaParseError, type GrafanaServiceError } from "./errors.ts";
 
 /**
- * Error channel shared by every generated Grafana operation. Generated
- * service files annotate operations with `API.OperationMethod<I, O,
- * GrafanaOpError, GrafanaOpContext>` explicitly so the compiler never infers
- * these back out of the schema generics.
+ * What every generated Grafana operation fails with besides its own errors:
+ * the service's errors, the protocol's, and what resolving the credentials
+ * fails with. Generated service files annotate operations with
+ * `API.OperationMethod<I, O, GrafanaOpError, GrafanaOpContext>` explicitly so
+ * the compiler never infers these back out of the schema generics.
  */
-export type GrafanaOpError =
-  | InstanceType<(typeof API_ERRORS)[number]>
-  | UnknownGrafanaError
-  | ConfigError
-  | HttpClientError.HttpClientError
-  | GrafanaParseError;
+export type GrafanaOpError = GrafanaServiceError | ErrorOf<typeof GrafanaProtocol>;
 
 /** Context (requirements) shared by every generated Grafana operation. */
 export type GrafanaOpContext = Credentials | HttpClient.HttpClient;
@@ -48,13 +42,10 @@ const apiBaseUrl = (origin: string): string => {
   return trimmed.endsWith("/api") ? trimmed : `${trimmed}/api`;
 };
 
-export const GrafanaProtocol: Layer.Layer<API.Protocol> = makeRestProtocol<Config>({
-  // The Credentials service holds an effect — resolving it here (per
+export const GrafanaProtocol = /*@__PURE__*/ restProtocol({
+  // The Credentials service holds an effect -- resolving it here (per
   // request, on the calling fiber) picks up context-provided credentials.
-  credentials: Effect.gen(function* () {
-    const resolve = yield* Credentials;
-    return yield* resolve;
-  }),
+  credentials: /*@__PURE__*/ Effect.flatten(Credentials),
   baseUrl: (creds) => apiBaseUrl(creds.apiBaseUrl),
   headers: (creds) => {
     const headers: Record<string, string> = {
@@ -66,13 +57,8 @@ export const GrafanaProtocol: Layer.Layer<API.Protocol> = makeRestProtocol<Confi
     }
     return headers;
   },
-  // Grafana's error body is `{ message?: string, status?: string }` — the
+  // Grafana's error body is `{ message?: string, status?: string }` -- the
   // factory's default lenient envelope covers it.
-  unknownError: ({ code, message, body }) =>
-    new UnknownGrafanaError({
-      code: typeof code === "string" ? code : code !== undefined ? String(code) : undefined,
-      message,
-      body,
-    }),
+  unknownError: (info) => new UnknownGrafanaError(unknownErrorProps(info)),
   parseError: ({ body, cause }) => new GrafanaParseError({ body, cause }),
 });

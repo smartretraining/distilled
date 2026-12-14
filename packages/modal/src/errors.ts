@@ -24,26 +24,25 @@ export {
 } from "@distilled.cloud/core/errors";
 import * as Category from "@distilled.cloud/core/category";
 import type { DefaultErrors as CoreDefaultErrors } from "@distilled.cloud/core/errors";
-import * as Schema from "effect/Schema";
+import { API_ERRORS, UnknownErrorFields } from "@distilled.cloud/core/errors";
+import * as Schema from "@distilled.cloud/core/schema-lite-typed";
 
 /**
- * Unknown Modal error — returned when a failed response's HTTP status has no
+ * Unknown Modal error -- returned when a failed response's HTTP status has no
  * mapped error class. Carries the raw body for later cataloging.
  */
-export class UnknownModalError extends Schema.TaggedError<UnknownModalError>()(
-  "UnknownModalError",
-  {
-    code: Schema.optional(Schema.String),
-    message: Schema.optional(Schema.String),
-    body: Schema.Unknown,
-  },
-).pipe(Category.withServerError) {}
+export class UnknownModalError
+  extends /*@__PURE__*/ Schema.TaggedError<UnknownModalError>()(
+    "UnknownModalError",
+    UnknownErrorFields,
+  ) {}
 
 /** Schema parse error wrapper. */
-export class ModalParseError extends Schema.TaggedError<ModalParseError>()("ModalParseError", {
-  body: Schema.Unknown,
-  cause: Schema.Unknown,
-}).pipe(Category.withParseError) {}
+export class ModalParseError
+  extends /*@__PURE__*/ Schema.TaggedError<ModalParseError>()("ModalParseError", {
+    body: Schema.Unknown,
+    cause: Schema.Unknown,
+  }).pipe(Category.withParseError) {}
 
 /**
  * Errors any Modal operation may surface in addition to the per-operation
@@ -56,3 +55,13 @@ export type ClientErrors = UnknownModalError | ModalParseError;
  * plus the client-level fallback/decode errors.
  */
 export type DefaultErrors = CoreDefaultErrors | ClientErrors;
+
+/**
+ * The errors declared on the Modal service: any operation can return them,
+ * and every generated operation lists them as its `serviceErrors`. Each of
+ * core's status classes: a gRPC status is read by the HTTP status it maps
+ * to (`NOT_FOUND` is 404 `NotFound`, `UNAVAILABLE` is 503
+ * `ServiceUnavailable`, ...).
+ */
+export const ModalServiceErrors = API_ERRORS;
+export type ModalServiceError = InstanceType<(typeof ModalServiceErrors)[number]>;

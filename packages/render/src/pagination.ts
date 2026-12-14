@@ -1,6 +1,5 @@
-import * as Pagination from "@distilled.cloud/core/pagination";
 /**
- * Render pagination — hand-written.
+ * Render pagination -- hand-written.
  *
  * Render's list operations are cursor-mode (`cursor`/`limit` in). Most lists
  * return a bare array of `{ cursor, <resource> }` objects; the next page is
@@ -8,6 +7,8 @@ import * as Pagination from "@distilled.cloud/core/pagination";
  * those lists as paginated (that would un-collapse the raw-array wrapper),
  * so {@link paginateRender} is for callers that walk the cursor by hand.
  */
+
+import * as Pagination from "@distilled.cloud/core/pagination";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 
@@ -20,7 +21,7 @@ export { paginateCursor } from "@distilled.cloud/core/pagination";
 export const paginateRender: Pagination.PaginationStrategy = (operation, input, pagination) => {
   const inputToken = pagination.inputToken;
   if (!inputToken) {
-    return Stream.die(new Error("Render cursor pagination requires inputToken"));
+    return Pagination.missingPaginationConfig("Render cursor pagination requires inputToken");
   }
   const itemsPath = pagination.items ?? "body";
 

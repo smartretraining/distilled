@@ -1,19 +1,28 @@
 import * as API from "@distilled.cloud/core/api";
-import * as S from "@distilled.cloud/core/schema";
-import * as HttpClient from "effect/http/HttpClient";
-import * as stream from "effect/Stream";
+import * as S from "@distilled.cloud/core/schema-lite";
+import * as __L from "@distilled.cloud/core/schema-lite";
+import * as TxXray from "@distilled.cloud/core/telemetry-xray";
+import type * as HttpClient from "effect/http/HttpClient";
+import type * as stream from "effect/Stream";
 import * as C from "../category.ts";
 import type { Credentials } from "../credentials.ts";
 import type { CommonErrors } from "../errors.ts";
+import { AwsServiceErrors } from "../errors.ts";
 import { AwsProtocol } from "../protocol.ts";
+import type { RegionInput } from "../region.ts";
 import { Retry } from "../retry.ts";
 import * as T from "../traits.ts";
-const ns = T.XmlNamespace("http://kinesis.amazonaws.com/doc/2013-12-02");
-const svc = T.AwsApiService({ sdkId: "Kinesis", serviceShapeName: "Kinesis_20131202" });
-const auth = T.AwsAuthSigv4({ name: "kinesis" });
-const ver = T.ServiceVersion("2013-12-02");
-const proto = T.AwsProtocolsAwsJson1_1();
-const rules = T.EndpointResolver((p, _) => {
+// Schema table, filled on first reach (see __S at the end).
+const __s: any[] = [];
+const ns = /*@__PURE__*/ T.XmlNamespace("http://kinesis.amazonaws.com/doc/2013-12-02");
+const svc = /*@__PURE__*/ T.AwsApiService({
+  sdkId: "Kinesis",
+  serviceShapeName: "Kinesis_20131202",
+});
+const auth = /*@__PURE__*/ T.AwsAuthSigv4({ name: "kinesis" });
+const ver = /*@__PURE__*/ T.ServiceVersion("2013-12-02");
+const proto = /*@__PURE__*/ T.AwsProtocolsAwsJson1_1();
+const rules = /*@__PURE__*/ T.EndpointResolver((p, _) => {
   const {
     Region,
     UseDualStack = false,
@@ -25,6 +34,8 @@ const rules = T.EndpointResolver((p, _) => {
     ConsumerARN,
     ResourceARN,
     ChannelARN,
+    QueueARN,
+    ResourceType = "",
     AccountId,
     AccountIdEndpointMode,
   } = p;
@@ -380,9 +391,13 @@ const rules = T.EndpointResolver((p, _) => {
                 {
                   const arnType = _.getAttr(arn, "resourceId[0]");
                   if (arnType != null && arnType !== false && !(arnType === "")) {
-                    if (!(arnType === "stream") && !(arnType === "channel")) {
+                    if (
+                      !(arnType === "stream") &&
+                      !(arnType === "channel") &&
+                      !(arnType === "queue")
+                    ) {
                       return err(
-                        `Invalid ARN: Unsupported resource type \`${arnType}\`. Expected: stream or channel`,
+                        `Invalid ARN: Unsupported resource type \`${arnType}\`. Expected: stream, channel, or queue.`,
                       );
                     }
                     if (_.getAttr(PartitionResult, "name") === `${_.getAttr(arn, "partition")}`) {
@@ -474,6 +489,55 @@ const rules = T.EndpointResolver((p, _) => {
                           }
                           return err("Invalid ARN: Missing channel id.");
                         }
+                        if (arnType === "queue") {
+                          {
+                            const resourceId = _.getAttr(arn, "resourceId[1]");
+                            if (resourceId != null && resourceId !== false) {
+                              if (_.isValidHostLabel(resourceId, false)) {
+                                if (UseFIPS === true && UseDualStack === true) {
+                                  if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
+                                    if (_.getAttr(PartitionResult, "supportsDualStack") === true) {
+                                      return e(
+                                        `https://${resourceId}.${OperationType}-kinesis-queues-fips.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                                      );
+                                    }
+                                    return err(
+                                      "DualStack is enabled, but this partition does not support DualStack.",
+                                    );
+                                  }
+                                  return err(
+                                    "FIPS is enabled, but this partition does not support FIPS.",
+                                  );
+                                }
+                                if (UseFIPS === true) {
+                                  if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
+                                    return e(
+                                      `https://${resourceId}.${OperationType}-kinesis-queues-fips.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+                                    );
+                                  }
+                                  return err(
+                                    "FIPS is enabled but this partition does not support FIPS",
+                                  );
+                                }
+                                if (UseDualStack === true) {
+                                  if (_.getAttr(PartitionResult, "supportsDualStack") === true) {
+                                    return e(
+                                      `https://${resourceId}.${OperationType}-kinesis-queues.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                                    );
+                                  }
+                                  return err(
+                                    "DualStack is enabled but this partition does not support DualStack",
+                                  );
+                                }
+                                return e(
+                                  `https://${resourceId}.${OperationType}-kinesis-queues.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+                                );
+                              }
+                              return err("Invalid ARN: Invalid queue id.");
+                            }
+                          }
+                          return err("Invalid ARN: Missing queue id.");
+                        }
                       }
                       return err(
                         "Operation Type is not set. Please contact service team for resolution.",
@@ -496,6 +560,124 @@ const rules = T.EndpointResolver((p, _) => {
         }
       }
       return err("Invalid ARN: Failed to parse ARN.");
+    }
+  }
+  {
+    const PartitionResult = _.partition(Region);
+    const isoArn = _.parseArn(ResourceARN);
+    const isoArnType = _.getAttr(isoArn, "resourceId[0]");
+    if (
+      ResourceARN != null &&
+      !(Endpoint != null) &&
+      Region != null &&
+      PartitionResult != null &&
+      PartitionResult !== false &&
+      isoArn != null &&
+      isoArn !== false &&
+      isoArnType != null &&
+      isoArnType !== false &&
+      isoArnType === "queue"
+    ) {
+      if (_.isValidHostLabel(_.getAttr(isoArn, "accountId"), false)) {
+        if (_.isValidHostLabel(_.getAttr(isoArn, "region"), false)) {
+          if (_.getAttr(isoArn, "service") === "kinesis") {
+            if (_.getAttr(PartitionResult, "name") === `${_.getAttr(isoArn, "partition")}`) {
+              if (OperationType != null) {
+                {
+                  const isoResourceId = _.getAttr(isoArn, "resourceId[1]");
+                  if (isoResourceId != null && isoResourceId !== false) {
+                    if (_.isValidHostLabel(isoResourceId, false)) {
+                      if (_.getAttr(PartitionResult, "name") === "aws-iso") {
+                        if (UseFIPS === true && UseDualStack === true) {
+                          if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
+                            if (_.getAttr(PartitionResult, "supportsDualStack") === true) {
+                              return e(
+                                `https://kinesis-queues-fips.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                              );
+                            }
+                            return err(
+                              "DualStack is enabled, but this partition does not support DualStack.",
+                            );
+                          }
+                          return err("FIPS is enabled, but this partition does not support FIPS.");
+                        }
+                        if (UseFIPS === true) {
+                          if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
+                            return e(
+                              `https://kinesis-queues-fips.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+                            );
+                          }
+                          return err("FIPS is enabled but this partition does not support FIPS");
+                        }
+                        if (UseDualStack === true) {
+                          if (_.getAttr(PartitionResult, "supportsDualStack") === true) {
+                            return e(
+                              `https://kinesis-queues.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                            );
+                          }
+                          return err(
+                            "DualStack is enabled but this partition does not support DualStack",
+                          );
+                        }
+                        return e(
+                          `https://kinesis-queues.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+                        );
+                      }
+                      if (_.getAttr(PartitionResult, "name") === "aws-iso-b") {
+                        if (UseFIPS === true && UseDualStack === true) {
+                          if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
+                            if (_.getAttr(PartitionResult, "supportsDualStack") === true) {
+                              return e(
+                                `https://kinesis-queues-fips.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                              );
+                            }
+                            return err(
+                              "DualStack is enabled, but this partition does not support DualStack.",
+                            );
+                          }
+                          return err("FIPS is enabled, but this partition does not support FIPS.");
+                        }
+                        if (UseFIPS === true) {
+                          if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
+                            return e(
+                              `https://kinesis-queues-fips.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+                            );
+                          }
+                          return err("FIPS is enabled but this partition does not support FIPS");
+                        }
+                        if (UseDualStack === true) {
+                          if (_.getAttr(PartitionResult, "supportsDualStack") === true) {
+                            return e(
+                              `https://kinesis-queues.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                            );
+                          }
+                          return err(
+                            "DualStack is enabled but this partition does not support DualStack",
+                          );
+                        }
+                        return e(
+                          `https://kinesis-queues.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+                        );
+                      }
+                    }
+                    return err("Invalid ARN: Invalid queue id.");
+                  }
+                }
+                return err("Invalid ARN: Missing queue id.");
+              }
+              return err("Operation Type is not set. Please contact service team for resolution.");
+            }
+            return err(
+              `Partition: ${_.getAttr(isoArn, "partition")} from ARN doesn't match with partition name: ${_.getAttr(PartitionResult, "name")}.`,
+            );
+          }
+          return err(
+            `Invalid ARN: The ARN was not for the Kinesis service, found: ${_.getAttr(isoArn, "service")}.`,
+          );
+        }
+        return err("Invalid ARN: Invalid region.");
+      }
+      return err("Invalid ARN: Invalid account id.");
     }
   }
   {
@@ -606,6 +788,190 @@ const rules = T.EndpointResolver((p, _) => {
   {
     const PartitionResult = _.partition(Region);
     if (
+      QueueARN != null &&
+      !(Endpoint != null) &&
+      Region != null &&
+      PartitionResult != null &&
+      PartitionResult !== false &&
+      ResourceType === "queue"
+    ) {
+      {
+        const arn = _.parseArn(QueueARN);
+        if (arn != null && arn !== false) {
+          if (_.isValidHostLabel(_.getAttr(arn, "accountId"), false)) {
+            if (_.isValidHostLabel(_.getAttr(arn, "region"), false)) {
+              if (_.getAttr(arn, "service") === "kinesis") {
+                {
+                  const arnType = _.getAttr(arn, "resourceId[0]");
+                  if (arnType != null && arnType !== false && !(arnType === "")) {
+                    if (arnType === "queue") {
+                      if (_.getAttr(PartitionResult, "name") === `${_.getAttr(arn, "partition")}`) {
+                        if (OperationType != null) {
+                          {
+                            const queueId = _.getAttr(arn, "resourceId[1]");
+                            if (queueId != null && queueId !== false) {
+                              if (_.isValidHostLabel(queueId, false)) {
+                                if (_.getAttr(PartitionResult, "name") === "aws-iso") {
+                                  if (UseFIPS === true && UseDualStack === true) {
+                                    if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
+                                      if (
+                                        _.getAttr(PartitionResult, "supportsDualStack") === true
+                                      ) {
+                                        return e(
+                                          `https://kinesis-queues-fips.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                                        );
+                                      }
+                                      return err(
+                                        "DualStack is enabled, but this partition does not support DualStack.",
+                                      );
+                                    }
+                                    return err(
+                                      "FIPS is enabled, but this partition does not support FIPS.",
+                                    );
+                                  }
+                                  if (UseFIPS === true) {
+                                    if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
+                                      return e(
+                                        `https://kinesis-queues-fips.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+                                      );
+                                    }
+                                    return err(
+                                      "FIPS is enabled but this partition does not support FIPS",
+                                    );
+                                  }
+                                  if (UseDualStack === true) {
+                                    if (_.getAttr(PartitionResult, "supportsDualStack") === true) {
+                                      return e(
+                                        `https://kinesis-queues.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                                      );
+                                    }
+                                    return err(
+                                      "DualStack is enabled but this partition does not support DualStack",
+                                    );
+                                  }
+                                  return e(
+                                    `https://kinesis-queues.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+                                  );
+                                }
+                                if (_.getAttr(PartitionResult, "name") === "aws-iso-b") {
+                                  if (UseFIPS === true && UseDualStack === true) {
+                                    if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
+                                      if (
+                                        _.getAttr(PartitionResult, "supportsDualStack") === true
+                                      ) {
+                                        return e(
+                                          `https://kinesis-queues-fips.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                                        );
+                                      }
+                                      return err(
+                                        "DualStack is enabled, but this partition does not support DualStack.",
+                                      );
+                                    }
+                                    return err(
+                                      "FIPS is enabled, but this partition does not support FIPS.",
+                                    );
+                                  }
+                                  if (UseFIPS === true) {
+                                    if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
+                                      return e(
+                                        `https://kinesis-queues-fips.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+                                      );
+                                    }
+                                    return err(
+                                      "FIPS is enabled but this partition does not support FIPS",
+                                    );
+                                  }
+                                  if (UseDualStack === true) {
+                                    if (_.getAttr(PartitionResult, "supportsDualStack") === true) {
+                                      return e(
+                                        `https://kinesis-queues.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                                      );
+                                    }
+                                    return err(
+                                      "DualStack is enabled but this partition does not support DualStack",
+                                    );
+                                  }
+                                  return e(
+                                    `https://kinesis-queues.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+                                  );
+                                }
+                                if (UseFIPS === true && UseDualStack === true) {
+                                  if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
+                                    if (_.getAttr(PartitionResult, "supportsDualStack") === true) {
+                                      return e(
+                                        `https://${queueId}.${OperationType}-kinesis-queues-fips.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                                      );
+                                    }
+                                    return err(
+                                      "DualStack is enabled, but this partition does not support DualStack.",
+                                    );
+                                  }
+                                  return err(
+                                    "FIPS is enabled, but this partition does not support FIPS.",
+                                  );
+                                }
+                                if (UseFIPS === true) {
+                                  if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
+                                    return e(
+                                      `https://${queueId}.${OperationType}-kinesis-queues-fips.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+                                    );
+                                  }
+                                  return err(
+                                    "FIPS is enabled but this partition does not support FIPS",
+                                  );
+                                }
+                                if (UseDualStack === true) {
+                                  if (_.getAttr(PartitionResult, "supportsDualStack") === true) {
+                                    return e(
+                                      `https://${queueId}.${OperationType}-kinesis-queues.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                                    );
+                                  }
+                                  return err(
+                                    "DualStack is enabled but this partition does not support DualStack",
+                                  );
+                                }
+                                return e(
+                                  `https://${queueId}.${OperationType}-kinesis-queues.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+                                );
+                              }
+                              return err("Invalid ARN: Invalid queue id.");
+                            }
+                          }
+                          return err("Invalid ARN: Missing queue id.");
+                        }
+                        return err(
+                          "Operation Type is not set. Please contact service team for resolution.",
+                        );
+                      }
+                      return err(
+                        `Partition: ${_.getAttr(arn, "partition")} from ARN doesn't match with partition name: ${_.getAttr(PartitionResult, "name")}.`,
+                      );
+                    }
+                    return err(
+                      `Invalid ARN: QueueARN only supports \`queue\` ARN types, found: \`${arnType}\`.`,
+                    );
+                  }
+                }
+                return err("Invalid ARN: No ARN type specified");
+              }
+              return err(
+                `Invalid ARN: The ARN was not for the Kinesis service, found: ${_.getAttr(arn, "service")}.`,
+              );
+            }
+            return err("Invalid ARN: Invalid region.");
+          }
+          return err("Invalid ARN: Invalid account id.");
+        }
+      }
+      return err("Invalid ARN: Failed to parse ARN.");
+    }
+  }
+  if (QueueARN != null && !(Endpoint != null) && !(ResourceType === "queue")) {
+    return err('Invalid Configuration: ResourceType must be "queue" when QueueARN is set.');
+  }
+  {
+    const PartitionResult = _.partition(Region);
+    if (
       !(Endpoint != null) &&
       AccountIdEndpointMode != null &&
       !(AccountIdEndpointMode === "disabled") &&
@@ -618,44 +984,86 @@ const rules = T.EndpointResolver((p, _) => {
     ) {
       if (_.isValidHostLabel(AccountId, false)) {
         if (OperationType != null) {
-          if (UseFIPS === true && UseDualStack === true) {
-            if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
-              if (_.getAttr(PartitionResult, "supportsDualStack") === true) {
+          if (ResourceType === "queue") {
+            if (UseFIPS === true && UseDualStack === true) {
+              if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
+                if (_.getAttr(PartitionResult, "supportsDualStack") === true) {
+                  return e(
+                    `https://${AccountId}.${OperationType}-kinesis-queues-fips.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                    _p0(),
+                    {},
+                  );
+                }
+                return err("DualStack is enabled, but this partition does not support DualStack.");
+              }
+              return err("FIPS is enabled, but this partition does not support FIPS.");
+            }
+            if (UseFIPS === true) {
+              if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
                 return e(
-                  `https://${AccountId}.${OperationType}-kinesis-fips.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                  `https://${AccountId}.${OperationType}-kinesis-queues-fips.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
                   _p0(),
                   {},
                 );
               }
-              return err("DualStack is enabled, but this partition does not support DualStack.");
+              return err("FIPS is enabled but this partition does not support FIPS");
             }
-            return err("FIPS is enabled, but this partition does not support FIPS.");
-          }
-          if (UseFIPS === true) {
-            if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
-              return e(
-                `https://${AccountId}.${OperationType}-kinesis-fips.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
-                _p0(),
-                {},
-              );
+            if (UseDualStack === true) {
+              if (_.getAttr(PartitionResult, "supportsDualStack") === true) {
+                return e(
+                  `https://${AccountId}.${OperationType}-kinesis-queues.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                  _p0(),
+                  {},
+                );
+              }
+              return err("DualStack is enabled but this partition does not support DualStack");
             }
-            return err("FIPS is enabled but this partition does not support FIPS");
+            return e(
+              `https://${AccountId}.${OperationType}-kinesis-queues.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+              _p0(),
+              {},
+            );
           }
-          if (UseDualStack === true) {
-            if (_.getAttr(PartitionResult, "supportsDualStack") === true) {
-              return e(
-                `https://${AccountId}.${OperationType}-kinesis.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
-                _p0(),
-                {},
-              );
+          if (!(ResourceType === "queue")) {
+            if (UseFIPS === true && UseDualStack === true) {
+              if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
+                if (_.getAttr(PartitionResult, "supportsDualStack") === true) {
+                  return e(
+                    `https://${AccountId}.${OperationType}-kinesis-fips.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                    _p0(),
+                    {},
+                  );
+                }
+                return err("DualStack is enabled, but this partition does not support DualStack.");
+              }
+              return err("FIPS is enabled, but this partition does not support FIPS.");
             }
-            return err("DualStack is enabled but this partition does not support DualStack");
+            if (UseFIPS === true) {
+              if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
+                return e(
+                  `https://${AccountId}.${OperationType}-kinesis-fips.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+                  _p0(),
+                  {},
+                );
+              }
+              return err("FIPS is enabled but this partition does not support FIPS");
+            }
+            if (UseDualStack === true) {
+              if (_.getAttr(PartitionResult, "supportsDualStack") === true) {
+                return e(
+                  `https://${AccountId}.${OperationType}-kinesis.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+                  _p0(),
+                  {},
+                );
+              }
+              return err("DualStack is enabled but this partition does not support DualStack");
+            }
+            return e(
+              `https://${AccountId}.${OperationType}-kinesis.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+              _p0(),
+              {},
+            );
           }
-          return e(
-            `https://${AccountId}.${OperationType}-kinesis.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
-            _p0(),
-            {},
-          );
         }
         return err("Operation Type is not set. Please contact service team for resolution.");
       }
@@ -683,6 +1091,45 @@ const rules = T.EndpointResolver((p, _) => {
       return err(
         "Invalid Configuration: AccountIdEndpointMode is required but account endpoints are not supported in this partition",
       );
+    }
+  }
+  {
+    const PartitionResult = _.partition(Region);
+    if (
+      !(Endpoint != null) &&
+      ResourceType === "queue" &&
+      Region != null &&
+      PartitionResult != null &&
+      PartitionResult !== false
+    ) {
+      if (UseFIPS === true && UseDualStack === true) {
+        if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
+          if (_.getAttr(PartitionResult, "supportsDualStack") === true) {
+            return e(
+              `https://kinesis-queues-fips.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+            );
+          }
+          return err("DualStack is enabled, but this partition does not support DualStack.");
+        }
+        return err("FIPS is enabled, but this partition does not support FIPS.");
+      }
+      if (UseFIPS === true) {
+        if (_.getAttr(PartitionResult, "supportsFIPS") === true) {
+          return e(
+            `https://kinesis-queues-fips.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`,
+          );
+        }
+        return err("FIPS is enabled but this partition does not support FIPS");
+      }
+      if (UseDualStack === true) {
+        if (_.getAttr(PartitionResult, "supportsDualStack") === true) {
+          return e(
+            `https://kinesis-queues.${Region}.${_.getAttr(PartitionResult, "dualStackDnsSuffix")}`,
+          );
+        }
+        return err("DualStack is enabled but this partition does not support DualStack");
+      }
+      return e(`https://kinesis-queues.${Region}.${_.getAttr(PartitionResult, "dnsSuffix")}`);
     }
   }
   if (Endpoint != null) {
@@ -733,137 +1180,173 @@ const rules = T.EndpointResolver((p, _) => {
     }
   }
   return err("Invalid Configuration: Missing Region");
-});
+}, '{"url":"https://kinesis.{R}.{D}","properties":{},"headers":{}}');
+
+/** Span facts shared by every operation (com.distilled.telemetry#service). */
+const TELEMETRY = {
+  system: "aws-api",
+  responseHeaders: [
+    { header: "x-amzn-requestid", name: "aws.request_id" },
+    { header: "x-amz-request-id", name: "aws.request_id" },
+    { header: "x-amzn-request-id", name: "aws.request_id" },
+    { header: "x-amz-id-2", name: "aws.extended_request_id" },
+  ],
+  prefix: "Kinesis",
+  service: "Kinesis",
+  templates: false,
+  propagate: TxXray.propagate,
+} as const;
 
 export class AccessDeniedException
   extends /*@__PURE__*/ S.TaggedError<AccessDeniedException>()("AccessDeniedException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
   }).pipe(C.withAuthError) {}
 export class DryRunOperationException
   extends /*@__PURE__*/ S.TaggedError<DryRunOperationException>()("DryRunOperationException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
   }) {}
 export class ExpiredIteratorException
   extends /*@__PURE__*/ S.TaggedError<ExpiredIteratorException>()("ExpiredIteratorException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
   }).pipe(C.withBadRequestError) {}
 export class ExpiredNextTokenException
   extends /*@__PURE__*/ S.TaggedError<ExpiredNextTokenException>()("ExpiredNextTokenException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
   }).pipe(C.withBadRequestError) {}
 export class InternalFailureException
   extends /*@__PURE__*/ S.TaggedError<InternalFailureException>()("InternalFailureException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
   }).pipe(C.withServerError, C.withRetryableError) {}
 export class InvalidArgumentException
   extends /*@__PURE__*/ S.TaggedError<InvalidArgumentException>()("InvalidArgumentException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
   }).pipe(C.withBadRequestError) {}
 export class KMSAccessDeniedException
   extends /*@__PURE__*/ S.TaggedError<KMSAccessDeniedException>()("KMSAccessDeniedException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
   }).pipe(C.withAuthError) {}
 export class KMSDisabledException
   extends /*@__PURE__*/ S.TaggedError<KMSDisabledException>()("KMSDisabledException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
   }).pipe(C.withBadRequestError) {}
 export class KMSInvalidStateException
   extends /*@__PURE__*/ S.TaggedError<KMSInvalidStateException>()("KMSInvalidStateException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
   }).pipe(C.withBadRequestError) {}
 export class KMSNotFoundException
   extends /*@__PURE__*/ S.TaggedError<KMSNotFoundException>()("KMSNotFoundException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
   }).pipe(C.withBadRequestError) {}
 export class KMSOptInRequired
   extends /*@__PURE__*/ S.TaggedError<KMSOptInRequired>()("KMSOptInRequired", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
   }).pipe(C.withBadRequestError) {}
 export class KMSThrottlingException
   extends /*@__PURE__*/ S.TaggedError<KMSThrottlingException>()("KMSThrottlingException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
   }).pipe(C.withThrottlingError, C.withRetryableError) {}
 export class LimitExceededException
   extends /*@__PURE__*/ S.TaggedError<LimitExceededException>()("LimitExceededException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
-  }).pipe(C.withQuotaError, C.withRetryableError) {}
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+  }).pipe(C.withQuotaError, C.withRetryableError, C.withThrottlingError) {}
 export class ProvisionedThroughputExceededException
   extends /*@__PURE__*/ S.TaggedError<ProvisionedThroughputExceededException>()(
     "ProvisionedThroughputExceededException",
-    { message: S.optional(S.String).pipe(T.ErrorMessage()) },
+    { message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()) },
   ).pipe(C.withThrottlingError, C.withRetryableError) {}
 export class ResourceInUseException
   extends /*@__PURE__*/ S.TaggedError<ResourceInUseException>()("ResourceInUseException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
   }).pipe(C.withConflictError, C.withRetryableError) {}
 export class ResourceNotFoundException
   extends /*@__PURE__*/ S.TaggedError<ResourceNotFoundException>()("ResourceNotFoundException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
   }).pipe(C.withNotFoundError) {}
+export class ThrottlingException
+  extends /*@__PURE__*/ S.TaggedError<ThrottlingException>()("ThrottlingException", {
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
+  }).pipe(C.withThrottlingError, C.withRetryableError) {}
 export class ValidationException
   extends /*@__PURE__*/ S.TaggedError<ValidationException>()("ValidationException", {
-    message: S.optional(S.String).pipe(T.ErrorMessage()),
+    message: /*@__PURE__*/ S.optional(S.String).pipe(/*@__PURE__*/ T.ErrorMessage()),
   }).pipe(C.withBadRequestError) {}
+export type QueueARN = string;
+export type ReceiptHandle = string;
+export interface AcknowledgeDeadLetterQueueRecordsRequestEntry {
+  ReceiptHandle: string;
+}
+export type AcknowledgeDeadLetterQueueRecordsRequestEntryList =
+  AcknowledgeDeadLetterQueueRecordsRequestEntry[];
+export interface AcknowledgeDeadLetterQueueRecordsInput {
+  QueueARN: string;
+  Entries: AcknowledgeDeadLetterQueueRecordsRequestEntry[];
+}
+export interface AcknowledgeDeadLetterQueueRecordsResultEntry {
+  ReceiptHandle: string;
+}
+export type AcknowledgeDeadLetterQueueRecordsResultEntryList =
+  AcknowledgeDeadLetterQueueRecordsResultEntry[];
+export type ErrorCode = string;
+export type ErrorMessage = string;
+export interface AcknowledgeDeadLetterQueueRecordsErrorEntry {
+  ReceiptHandle: string;
+  ErrorCode: string;
+  ErrorMessage?: string | undefined;
+}
+export type AcknowledgeDeadLetterQueueRecordsErrorEntryList =
+  AcknowledgeDeadLetterQueueRecordsErrorEntry[];
+export interface AcknowledgeDeadLetterQueueRecordsOutput {
+  Successful: AcknowledgeDeadLetterQueueRecordsResultEntry[];
+  Failed: AcknowledgeDeadLetterQueueRecordsErrorEntry[];
+}
+export interface AcknowledgeQueueRecordsRequestEntry {
+  ReceiptHandle: string;
+}
+export type AcknowledgeQueueRecordsRequestEntryList = AcknowledgeQueueRecordsRequestEntry[];
+export interface AcknowledgeQueueRecordsInput {
+  QueueARN: string;
+  Entries: AcknowledgeQueueRecordsRequestEntry[];
+}
+export interface AcknowledgeQueueRecordsResultEntry {
+  ReceiptHandle: string;
+}
+export type AcknowledgeQueueRecordsResultEntryList = AcknowledgeQueueRecordsResultEntry[];
+export interface AcknowledgeQueueRecordsErrorEntry {
+  ReceiptHandle: string;
+  ErrorCode: string;
+  ErrorMessage?: string | undefined;
+}
+export type AcknowledgeQueueRecordsErrorEntryList = AcknowledgeQueueRecordsErrorEntry[];
+export interface AcknowledgeQueueRecordsOutput {
+  Successful: AcknowledgeQueueRecordsResultEntry[];
+  Failed: AcknowledgeQueueRecordsErrorEntry[];
+}
 export type StreamName = string;
 export type TagKey = string;
 export type TagValue = string;
 export type TagMap = { [key: string]: string | undefined };
-export const TagMap = /*@__PURE__*/ S.Record(S.String, S.String.pipe(S.optional));
 export type StreamARN = string;
 export type StreamId = string;
 export interface AddTagsToStreamInput {
-  StreamName?: string;
+  StreamName?: string | undefined;
   Tags: { [key: string]: string | undefined };
-  StreamARN?: string;
-  StreamId?: string;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
 }
-export const AddTagsToStreamInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    Tags: TagMap,
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "AddTagsToStreamInput" }) as any as S.Schema<AddTagsToStreamInput>;
 export interface AddTagsToStreamResponse {}
-export const AddTagsToStreamResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({ identifier: "AddTagsToStreamResponse" }) as any as S.Schema<AddTagsToStreamResponse>;
 export type ChannelName = string;
 export type RoleARN = string;
 export type RecordFormatType = "GSR_JSON" | "JSON" | "STRING" | "BYTE_ARRAY" | (string & {});
-export const RecordFormatType = S.String;
-
 export type GSRSchemaARN = string;
 export interface RecordConfiguration {
   RecordFormatType: RecordFormatType;
-  GSRSchemaARN?: string;
+  GSRSchemaARN?: string | undefined;
 }
-export const RecordConfiguration = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ RecordFormatType: RecordFormatType, GSRSchemaARN: S.optional(S.String) }),
-).annotate({ identifier: "RecordConfiguration" }) as any as S.Schema<RecordConfiguration>;
 export interface ChannelStreamConfiguration {
   StreamARN: string;
   RecordConfiguration: RecordConfiguration;
 }
-export const ChannelStreamConfiguration = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ StreamARN: S.String, RecordConfiguration: RecordConfiguration }),
-).annotate({
-  identifier: "ChannelStreamConfiguration",
-}) as any as S.Schema<ChannelStreamConfiguration>;
 export type ChannelStreamConfigurationList = ChannelStreamConfiguration[];
-export const ChannelStreamConfigurationList = /*@__PURE__*/ S.Array(ChannelStreamConfiguration);
 export type DataFreshnessInSeconds = number;
 export type BucketARN = string;
 export type ExpectedBucketOwner = string;
@@ -871,179 +1354,76 @@ export type S3ErrorOutputPrefix = string;
 export interface DeadLetterQueueS3Configuration {
   BucketARN: string;
   ExpectedBucketOwner: string;
-  ErrorOutputPrefix?: string;
+  ErrorOutputPrefix?: string | undefined;
 }
-export const DeadLetterQueueS3Configuration = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    BucketARN: S.String,
-    ExpectedBucketOwner: S.String,
-    ErrorOutputPrefix: S.optional(S.String),
-  }),
-).annotate({
-  identifier: "DeadLetterQueueS3Configuration",
-}) as any as S.Schema<DeadLetterQueueS3Configuration>;
 export type S3OutputKeyTemplate = string;
 export type S3StorageClass = "STANDARD" | "INTELLIGENT_TIERING" | "GLACIER_IR" | (string & {});
-export const S3StorageClass = S.String;
-
 export type S3CompressionType = "NONE" | "GZIP" | "ZSTD" | (string & {});
-export const S3CompressionType = S.String;
-
 export interface S3StorageConfiguration {
   BucketARN: string;
   ExpectedBucketOwner: string;
-  OutputKeyTemplate?: string;
-  StorageClass?: S3StorageClass;
+  OutputKeyTemplate?: string | undefined;
+  StorageClass?: S3StorageClass | undefined;
   CompressionType: S3CompressionType;
 }
-export const S3StorageConfiguration = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    BucketARN: S.String,
-    ExpectedBucketOwner: S.String,
-    OutputKeyTemplate: S.optional(S.String),
-    StorageClass: S.optional(S3StorageClass),
-    CompressionType: S3CompressionType,
-  }),
-).annotate({ identifier: "S3StorageConfiguration" }) as any as S.Schema<S3StorageConfiguration>;
 export interface S3DestinationConfiguration {
-  DataFreshnessInSeconds?: number;
-  DeadLetterQueueS3Configuration?: DeadLetterQueueS3Configuration;
+  DataFreshnessInSeconds?: number | undefined;
+  DeadLetterQueueS3Configuration?: DeadLetterQueueS3Configuration | undefined;
   StorageConfiguration: S3StorageConfiguration;
 }
-export const S3DestinationConfiguration = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DataFreshnessInSeconds: S.optional(S.Number),
-    DeadLetterQueueS3Configuration: S.optional(DeadLetterQueueS3Configuration),
-    StorageConfiguration: S3StorageConfiguration,
-  }),
-).annotate({
-  identifier: "S3DestinationConfiguration",
-}) as any as S.Schema<S3DestinationConfiguration>;
 export type TableBucketARN = string;
 export type S3TablesNamespace = string;
 export type S3TablesTableName = string;
 export type S3TablesCompressionType = "NONE" | "ZSTD" | "SNAPPY" | (string & {});
-export const S3TablesCompressionType = S.String;
-
 export type PartitionTransform = "TIME_HOUR" | (string & {});
-export const PartitionTransform = S.String;
-
 export type PartitionSourceName = string;
 export interface PartitionField {
   Transform: PartitionTransform;
   SourceName: string;
 }
-export const PartitionField = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Transform: PartitionTransform, SourceName: S.String }),
-).annotate({ identifier: "PartitionField" }) as any as S.Schema<PartitionField>;
 export type PartitionFieldList = PartitionField[];
-export const PartitionFieldList = /*@__PURE__*/ S.Array(PartitionField);
 export interface PartitionSpec {
   PartitionFields: PartitionField[];
 }
-export const PartitionSpec = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ PartitionFields: PartitionFieldList }),
-).annotate({ identifier: "PartitionSpec" }) as any as S.Schema<PartitionSpec>;
 export interface S3TablesConfiguration {
   TableBucketARN: string;
   Namespace: string;
   TableName: string;
   CompressionType: S3TablesCompressionType;
-  PartitionSpec?: PartitionSpec;
+  PartitionSpec?: PartitionSpec | undefined;
 }
-export const S3TablesConfiguration = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    TableBucketARN: S.String,
-    Namespace: S.String,
-    TableName: S.String,
-    CompressionType: S3TablesCompressionType,
-    PartitionSpec: S.optional(PartitionSpec),
-  }),
-).annotate({ identifier: "S3TablesConfiguration" }) as any as S.Schema<S3TablesConfiguration>;
 export type S3TablesConfigurationList = S3TablesConfiguration[];
-export const S3TablesConfigurationList = /*@__PURE__*/ S.Array(S3TablesConfiguration);
 export interface S3TablesDestinationConfiguration {
-  DataFreshnessInSeconds?: number;
+  DataFreshnessInSeconds?: number | undefined;
   DeadLetterQueueS3Configuration: DeadLetterQueueS3Configuration;
   S3TablesConfigurationList: S3TablesConfiguration[];
 }
-export const S3TablesDestinationConfiguration = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DataFreshnessInSeconds: S.optional(S.Number),
-    DeadLetterQueueS3Configuration: DeadLetterQueueS3Configuration,
-    S3TablesConfigurationList: S3TablesConfigurationList,
-  }),
-).annotate({
-  identifier: "S3TablesDestinationConfiguration",
-}) as any as S.Schema<S3TablesDestinationConfiguration>;
 export type ChannelEncryptionType = "KMS" | (string & {});
-export const ChannelEncryptionType = S.String;
-
 export type KeyId = string;
 export interface ChannelEncryptionConfiguration {
   EncryptionType: ChannelEncryptionType;
   KeyId: string;
 }
-export const ChannelEncryptionConfiguration = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ EncryptionType: ChannelEncryptionType, KeyId: S.String }),
-).annotate({
-  identifier: "ChannelEncryptionConfiguration",
-}) as any as S.Schema<ChannelEncryptionConfiguration>;
 export type CloudWatchLogGroupName = string;
 export type CloudWatchLogStreamName = string;
 export interface CloudWatchLogs {
   Enabled: boolean;
-  LogGroupName?: string;
-  LogStreamName?: string;
+  LogGroupName?: string | undefined;
+  LogStreamName?: string | undefined;
 }
-export const CloudWatchLogs = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Enabled: S.Boolean,
-    LogGroupName: S.optional(S.String),
-    LogStreamName: S.optional(S.String),
-  }),
-).annotate({ identifier: "CloudWatchLogs" }) as any as S.Schema<CloudWatchLogs>;
 export interface ChannelLoggingConfiguration {
   CloudWatchLogs: CloudWatchLogs;
 }
-export const ChannelLoggingConfiguration = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ CloudWatchLogs: CloudWatchLogs }),
-).annotate({
-  identifier: "ChannelLoggingConfiguration",
-}) as any as S.Schema<ChannelLoggingConfiguration>;
 export interface CreateChannelInput {
   ChannelName: string;
   ServiceExecutionRoleARN: string;
   StreamConfigurationList: ChannelStreamConfiguration[];
-  S3DestinationConfiguration?: S3DestinationConfiguration;
-  S3TablesDestinationConfiguration?: S3TablesDestinationConfiguration;
-  EncryptionConfiguration?: ChannelEncryptionConfiguration;
-  Tags?: { [key: string]: string | undefined };
-  LoggingConfiguration?: ChannelLoggingConfiguration;
+  S3DestinationConfiguration?: S3DestinationConfiguration | undefined;
+  S3TablesDestinationConfiguration?: S3TablesDestinationConfiguration | undefined;
+  EncryptionConfiguration?: ChannelEncryptionConfiguration | undefined;
+  Tags?: { [key: string]: string | undefined } | undefined;
+  LoggingConfiguration?: ChannelLoggingConfiguration | undefined;
 }
-export const CreateChannelInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ChannelName: S.String,
-    ServiceExecutionRoleARN: S.String,
-    StreamConfigurationList: ChannelStreamConfigurationList,
-    S3DestinationConfiguration: S.optional(S3DestinationConfiguration),
-    S3TablesDestinationConfiguration: S.optional(S3TablesDestinationConfiguration),
-    EncryptionConfiguration: S.optional(ChannelEncryptionConfiguration),
-    Tags: S.optional(TagMap),
-    LoggingConfiguration: S.optional(ChannelLoggingConfiguration),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "CreateChannelInput" }) as any as S.Schema<CreateChannelInput>;
 export type ChannelARN = string;
 export type ChannelId = string;
 export type ChannelStatus =
@@ -1053,372 +1433,158 @@ export type ChannelStatus =
   | "DELETING"
   | "FAILED"
   | (string & {});
-export const ChannelStatus = S.String;
-
 export type ChannelStatusReason = string;
 export interface ChannelStreamDescription {
   StreamARN: string;
   StreamCreationTimestamp: Date;
   RecordConfiguration: RecordConfiguration;
 }
-export const ChannelStreamDescription = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamARN: S.String,
-    StreamCreationTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
-    RecordConfiguration: RecordConfiguration,
-  }),
-).annotate({ identifier: "ChannelStreamDescription" }) as any as S.Schema<ChannelStreamDescription>;
 export type ChannelStreamDescriptionList = ChannelStreamDescription[];
-export const ChannelStreamDescriptionList = /*@__PURE__*/ S.Array(ChannelStreamDescription);
 export interface S3DestinationDescription {
   DataFreshnessInSeconds: number;
   DeadLetterQueueS3Configuration: DeadLetterQueueS3Configuration;
   StorageConfiguration: S3StorageConfiguration;
 }
-export const S3DestinationDescription = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DataFreshnessInSeconds: S.Number,
-    DeadLetterQueueS3Configuration: DeadLetterQueueS3Configuration,
-    StorageConfiguration: S3StorageConfiguration,
-  }),
-).annotate({ identifier: "S3DestinationDescription" }) as any as S.Schema<S3DestinationDescription>;
 export interface S3TablesDestinationDescription {
   DataFreshnessInSeconds: number;
   DeadLetterQueueS3Configuration: DeadLetterQueueS3Configuration;
   S3TablesConfigurationList: S3TablesConfiguration[];
 }
-export const S3TablesDestinationDescription = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    DataFreshnessInSeconds: S.Number,
-    DeadLetterQueueS3Configuration: DeadLetterQueueS3Configuration,
-    S3TablesConfigurationList: S3TablesConfigurationList,
-  }),
-).annotate({
-  identifier: "S3TablesDestinationDescription",
-}) as any as S.Schema<S3TablesDestinationDescription>;
 export interface ChannelDescription {
   ChannelName: string;
   ChannelARN: string;
   ChannelId: string;
   ChannelStatus: ChannelStatus;
-  ChannelStatusReason?: string;
+  ChannelStatusReason?: string | undefined;
   ChannelCreationTimestamp: Date;
   ServiceExecutionRoleARN: string;
   StreamConfigurationList: ChannelStreamDescription[];
-  S3DestinationConfiguration?: S3DestinationDescription;
-  S3TablesDestinationConfiguration?: S3TablesDestinationDescription;
-  EncryptionConfiguration?: ChannelEncryptionConfiguration;
+  S3DestinationConfiguration?: S3DestinationDescription | undefined;
+  S3TablesDestinationConfiguration?: S3TablesDestinationDescription | undefined;
+  EncryptionConfiguration?: ChannelEncryptionConfiguration | undefined;
   LoggingConfiguration: ChannelLoggingConfiguration;
 }
-export const ChannelDescription = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ChannelName: S.String,
-    ChannelARN: S.String,
-    ChannelId: S.String,
-    ChannelStatus: ChannelStatus,
-    ChannelStatusReason: S.optional(S.String),
-    ChannelCreationTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
-    ServiceExecutionRoleARN: S.String,
-    StreamConfigurationList: ChannelStreamDescriptionList,
-    S3DestinationConfiguration: S.optional(S3DestinationDescription),
-    S3TablesDestinationConfiguration: S.optional(S3TablesDestinationDescription),
-    EncryptionConfiguration: S.optional(ChannelEncryptionConfiguration),
-    LoggingConfiguration: ChannelLoggingConfiguration,
-  }),
-).annotate({ identifier: "ChannelDescription" }) as any as S.Schema<ChannelDescription>;
 export interface CreateChannelOutput {
   ChannelDescription: ChannelDescription;
 }
-export const CreateChannelOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ChannelDescription: ChannelDescription }).pipe(ns),
-).annotate({ identifier: "CreateChannelOutput" }) as any as S.Schema<CreateChannelOutput>;
+export type QueueName = string;
+export type QueueStartingPositionType = "TRIM_HORIZON" | "LATEST" | "AT_TIMESTAMP" | (string & {});
+export interface QueueStartingPosition {
+  Type: QueueStartingPositionType;
+  Timestamp?: Date | undefined;
+}
+export interface QueueStreamConfiguration {
+  StreamARN: string;
+  StartingPosition?: QueueStartingPosition | undefined;
+}
+export type QueueStreamConfigurationList = QueueStreamConfiguration[];
+export type VisibilityTimeoutSeconds = number;
+export type TargetType = "BUILT_IN" | "NONE" | (string & {});
+export type MaxReceiveCount = number;
+export interface DeadLetterConfiguration {
+  TargetType: TargetType;
+  MaxReceiveCount?: number | undefined;
+}
+export interface QueueAttributes {
+  VisibilityTimeoutSeconds?: number | undefined;
+  DeadLetterConfiguration?: DeadLetterConfiguration | undefined;
+}
+export interface CreateQueueInput {
+  QueueName: string;
+  StreamConfigurationList: QueueStreamConfiguration[];
+  QueueAttributes?: QueueAttributes | undefined;
+  Tags?: { [key: string]: string | undefined } | undefined;
+}
+export type QueueStatus = "CREATING" | "ACTIVE" | "UPDATING" | "DELETING" | (string & {});
+export interface QueueDescription {
+  QueueName: string;
+  QueueARN: string;
+  QueueStatus: QueueStatus;
+  QueueCreationTimestamp: Date;
+  StreamConfigurationList: QueueStreamConfiguration[];
+  QueueAttributes?: QueueAttributes | undefined;
+}
+export interface CreateQueueOutput {
+  QueueDescription: QueueDescription;
+}
 export type PositiveIntegerObject = number;
 export type StreamMode = "PROVISIONED" | "ON_DEMAND" | (string & {});
-export const StreamMode = S.String;
-
 export interface StreamModeDetails {
   StreamMode: StreamMode;
 }
-export const StreamModeDetails = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ StreamMode: StreamMode }),
-).annotate({ identifier: "StreamModeDetails" }) as any as S.Schema<StreamModeDetails>;
 export type NaturalIntegerObject = number;
 export type MaxRecordSizeInKiB = number;
 export type RecordDistributionStrategy = "AUTO" | "USER_PARTITION_KEY" | (string & {});
-export const RecordDistributionStrategy = S.String;
-
 export interface CreateStreamInput {
   StreamName: string;
-  ShardCount?: number;
-  StreamModeDetails?: StreamModeDetails;
-  Tags?: { [key: string]: string | undefined };
-  WarmThroughputMiBps?: number;
-  MaxRecordSizeInKiB?: number;
-  RecordDistributionStrategy?: RecordDistributionStrategy;
+  ShardCount?: number | undefined;
+  StreamModeDetails?: StreamModeDetails | undefined;
+  Tags?: { [key: string]: string | undefined } | undefined;
+  WarmThroughputMiBps?: number | undefined;
+  MaxRecordSizeInKiB?: number | undefined;
+  RecordDistributionStrategy?: RecordDistributionStrategy | undefined;
 }
-export const CreateStreamInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.String,
-    ShardCount: S.optional(S.Number),
-    StreamModeDetails: S.optional(StreamModeDetails),
-    Tags: S.optional(TagMap),
-    WarmThroughputMiBps: S.optional(S.Number),
-    MaxRecordSizeInKiB: S.optional(S.Number),
-    RecordDistributionStrategy: S.optional(RecordDistributionStrategy),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "CreateStreamInput" }) as any as S.Schema<CreateStreamInput>;
 export interface CreateStreamResponse {}
-export const CreateStreamResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "CreateStreamResponse",
-}) as any as S.Schema<CreateStreamResponse>;
 export type RetentionPeriodHours = number;
 export interface DecreaseStreamRetentionPeriodInput {
-  StreamName?: string;
+  StreamName?: string | undefined;
   RetentionPeriodHours: number;
-  StreamARN?: string;
-  StreamId?: string;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
 }
-export const DecreaseStreamRetentionPeriodInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    RetentionPeriodHours: S.Number,
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({
-  identifier: "DecreaseStreamRetentionPeriodInput",
-}) as any as S.Schema<DecreaseStreamRetentionPeriodInput>;
 export interface DecreaseStreamRetentionPeriodResponse {}
-export const DecreaseStreamRetentionPeriodResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DecreaseStreamRetentionPeriodResponse",
-}) as any as S.Schema<DecreaseStreamRetentionPeriodResponse>;
 export interface DeleteChannelInput {
   ChannelARN: string;
 }
-export const DeleteChannelInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ChannelARN: S.String.pipe(T.ContextParam("ChannelARN")) }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "DeleteChannelInput" }) as any as S.Schema<DeleteChannelInput>;
 export interface DeleteChannelResponse {}
-export const DeleteChannelResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "DeleteChannelResponse",
-}) as any as S.Schema<DeleteChannelResponse>;
+export interface DeleteQueueInput {
+  QueueARN: string;
+}
+export interface DeleteQueueResponse {}
 export type ResourceARN = string;
 export interface DeleteResourcePolicyInput {
   ResourceARN: string;
-  StreamId?: string;
+  StreamId?: string | undefined;
 }
-export const DeleteResourcePolicyInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ResourceARN: S.String.pipe(T.ContextParam("ResourceARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({
-  identifier: "DeleteResourcePolicyInput",
-}) as any as S.Schema<DeleteResourcePolicyInput>;
 export interface DeleteResourcePolicyResponse {}
-export const DeleteResourcePolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DeleteResourcePolicyResponse",
-}) as any as S.Schema<DeleteResourcePolicyResponse>;
 export interface DeleteStreamInput {
-  StreamName?: string;
-  EnforceConsumerDeletion?: boolean;
-  StreamARN?: string;
-  StreamId?: string;
+  StreamName?: string | undefined;
+  EnforceConsumerDeletion?: boolean | undefined;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
 }
-export const DeleteStreamInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    EnforceConsumerDeletion: S.optional(S.Boolean),
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "DeleteStreamInput" }) as any as S.Schema<DeleteStreamInput>;
 export interface DeleteStreamResponse {}
-export const DeleteStreamResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "DeleteStreamResponse",
-}) as any as S.Schema<DeleteStreamResponse>;
 export type ConsumerName = string;
 export type ConsumerARN = string;
 export interface DeregisterStreamConsumerInput {
-  StreamARN?: string;
-  ConsumerName?: string;
-  ConsumerARN?: string;
-  StreamId?: string;
+  StreamARN?: string | undefined;
+  ConsumerName?: string | undefined;
+  ConsumerARN?: string | undefined;
+  StreamId?: string | undefined;
 }
-export const DeregisterStreamConsumerInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    ConsumerName: S.optional(S.String),
-    ConsumerARN: S.optional(S.String).pipe(T.ContextParam("ConsumerARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({
-  identifier: "DeregisterStreamConsumerInput",
-}) as any as S.Schema<DeregisterStreamConsumerInput>;
 export interface DeregisterStreamConsumerResponse {}
-export const DeregisterStreamConsumerResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "DeregisterStreamConsumerResponse",
-}) as any as S.Schema<DeregisterStreamConsumerResponse>;
 export interface DescribeAccountSettingsInput {}
-export const DescribeAccountSettingsInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({
-  identifier: "DescribeAccountSettingsInput",
-}) as any as S.Schema<DescribeAccountSettingsInput>;
 export type MinimumThroughputBillingCommitmentOutputStatus =
   | "ENABLED"
   | "DISABLED"
   | "ENABLED_UNTIL_EARLIEST_ALLOWED_END"
   | (string & {});
-export const MinimumThroughputBillingCommitmentOutputStatus = S.String;
-
 export interface MinimumThroughputBillingCommitmentOutput {
   Status: MinimumThroughputBillingCommitmentOutputStatus;
-  StartedAt?: Date;
-  EndedAt?: Date;
-  EarliestAllowedEndAt?: Date;
+  StartedAt?: Date | undefined;
+  EndedAt?: Date | undefined;
+  EarliestAllowedEndAt?: Date | undefined;
 }
-export const MinimumThroughputBillingCommitmentOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Status: MinimumThroughputBillingCommitmentOutputStatus,
-    StartedAt: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    EndedAt: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    EarliestAllowedEndAt: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-  }),
-).annotate({
-  identifier: "MinimumThroughputBillingCommitmentOutput",
-}) as any as S.Schema<MinimumThroughputBillingCommitmentOutput>;
 export interface DescribeAccountSettingsOutput {
-  MinimumThroughputBillingCommitment?: MinimumThroughputBillingCommitmentOutput;
+  MinimumThroughputBillingCommitment?: MinimumThroughputBillingCommitmentOutput | undefined;
 }
-export const DescribeAccountSettingsOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    MinimumThroughputBillingCommitment: S.optional(MinimumThroughputBillingCommitmentOutput),
-  }).pipe(ns),
-).annotate({
-  identifier: "DescribeAccountSettingsOutput",
-}) as any as S.Schema<DescribeAccountSettingsOutput>;
 export interface DescribeChannelInput {
   ChannelARN: string;
 }
-export const DescribeChannelInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ChannelARN: S.String.pipe(T.ContextParam("ChannelARN")) }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "DescribeChannelInput" }) as any as S.Schema<DescribeChannelInput>;
 export interface DescribeChannelOutput {
   ChannelDescription: ChannelDescription;
 }
-export const DescribeChannelOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ChannelDescription: ChannelDescription }).pipe(ns),
-).annotate({ identifier: "DescribeChannelOutput" }) as any as S.Schema<DescribeChannelOutput>;
 export interface DescribeLimitsInput {}
-export const DescribeLimitsInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "DescribeLimitsInput" }) as any as S.Schema<DescribeLimitsInput>;
 export type ShardCountObject = number;
 export type OnDemandStreamCountObject = number;
 export type OnDemandStreamCountLimitObject = number;
@@ -1428,85 +1594,43 @@ export interface DescribeLimitsOutput {
   OpenShardCount: number;
   OnDemandStreamCount: number;
   OnDemandStreamCountLimit: number;
-  ChannelCount?: number;
-  ChannelCountLimit?: number;
+  ChannelCount?: number | undefined;
+  ChannelCountLimit?: number | undefined;
 }
-export const DescribeLimitsOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ShardLimit: S.Number,
-    OpenShardCount: S.Number,
-    OnDemandStreamCount: S.Number,
-    OnDemandStreamCountLimit: S.Number,
-    ChannelCount: S.optional(S.Number),
-    ChannelCountLimit: S.optional(S.Number),
-  }).pipe(ns),
-).annotate({ identifier: "DescribeLimitsOutput" }) as any as S.Schema<DescribeLimitsOutput>;
+export interface DescribeQueueInput {
+  QueueARN: string;
+}
+export interface DescribeQueueOutput {
+  QueueDescription: QueueDescription;
+}
 export type DescribeStreamInputLimit = number;
 export type ShardId = string;
 export interface DescribeStreamInput {
-  StreamName?: string;
-  Limit?: number;
-  ExclusiveStartShardId?: string;
-  StreamARN?: string;
-  StreamId?: string;
+  StreamName?: string | undefined;
+  Limit?: number | undefined;
+  ExclusiveStartShardId?: string | undefined;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
 }
-export const DescribeStreamInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    Limit: S.optional(S.Number),
-    ExclusiveStartShardId: S.optional(S.String),
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "DescribeStreamInput" }) as any as S.Schema<DescribeStreamInput>;
 export type StreamStatus = "CREATING" | "DELETING" | "ACTIVE" | "UPDATING" | (string & {});
-export const StreamStatus = S.String;
-
 export type HashKey = string;
 export interface HashKeyRange {
   StartingHashKey: string;
   EndingHashKey: string;
 }
-export const HashKeyRange = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ StartingHashKey: S.String, EndingHashKey: S.String }),
-).annotate({ identifier: "HashKeyRange" }) as any as S.Schema<HashKeyRange>;
 export type SequenceNumber = string;
 export interface SequenceNumberRange {
   StartingSequenceNumber: string;
-  EndingSequenceNumber?: string;
+  EndingSequenceNumber?: string | undefined;
 }
-export const SequenceNumberRange = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ StartingSequenceNumber: S.String, EndingSequenceNumber: S.optional(S.String) }),
-).annotate({ identifier: "SequenceNumberRange" }) as any as S.Schema<SequenceNumberRange>;
 export interface Shard {
   ShardId: string;
-  ParentShardId?: string;
-  AdjacentParentShardId?: string;
+  ParentShardId?: string | undefined;
+  AdjacentParentShardId?: string | undefined;
   HashKeyRange: HashKeyRange;
   SequenceNumberRange: SequenceNumberRange;
 }
-export const Shard = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ShardId: S.String,
-    ParentShardId: S.optional(S.String),
-    AdjacentParentShardId: S.optional(S.String),
-    HashKeyRange: HashKeyRange,
-    SequenceNumberRange: SequenceNumberRange,
-  }),
-).annotate({ identifier: "Shard" }) as any as S.Schema<Shard>;
 export type ShardList = Shard[];
-export const ShardList = /*@__PURE__*/ S.Array(Shard);
 export type MetricsName =
   | "IncomingBytes"
   | "IncomingRecords"
@@ -1517,85 +1641,35 @@ export type MetricsName =
   | "IteratorAgeMilliseconds"
   | "ALL"
   | (string & {});
-export const MetricsName = S.String;
-
 export type MetricsNameList = MetricsName[];
-export const MetricsNameList = /*@__PURE__*/ S.Array(MetricsName);
 export interface EnhancedMetrics {
-  ShardLevelMetrics?: MetricsName[];
+  ShardLevelMetrics?: MetricsName[] | undefined;
 }
-export const EnhancedMetrics = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ShardLevelMetrics: S.optional(MetricsNameList) }),
-).annotate({ identifier: "EnhancedMetrics" }) as any as S.Schema<EnhancedMetrics>;
 export type EnhancedMonitoringList = EnhancedMetrics[];
-export const EnhancedMonitoringList = /*@__PURE__*/ S.Array(EnhancedMetrics);
 export type EncryptionType = "NONE" | "KMS" | (string & {});
-export const EncryptionType = S.String;
-
 export interface StreamDescription {
   StreamName: string;
   StreamARN: string;
   StreamStatus: StreamStatus;
-  StreamModeDetails?: StreamModeDetails;
+  StreamModeDetails?: StreamModeDetails | undefined;
   Shards: Shard[];
   HasMoreShards: boolean;
   RetentionPeriodHours: number;
   StreamCreationTimestamp: Date;
   EnhancedMonitoring: EnhancedMetrics[];
-  EncryptionType?: EncryptionType;
-  KeyId?: string;
+  EncryptionType?: EncryptionType | undefined;
+  KeyId?: string | undefined;
 }
-export const StreamDescription = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.String,
-    StreamARN: S.String,
-    StreamStatus: StreamStatus,
-    StreamModeDetails: S.optional(StreamModeDetails),
-    Shards: ShardList,
-    HasMoreShards: S.Boolean,
-    RetentionPeriodHours: S.Number,
-    StreamCreationTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
-    EnhancedMonitoring: EnhancedMonitoringList,
-    EncryptionType: S.optional(EncryptionType),
-    KeyId: S.optional(S.String),
-  }),
-).annotate({ identifier: "StreamDescription" }) as any as S.Schema<StreamDescription>;
 export interface DescribeStreamOutput {
   StreamDescription: StreamDescription;
 }
-export const DescribeStreamOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ StreamDescription: StreamDescription }).pipe(ns),
-).annotate({ identifier: "DescribeStreamOutput" }) as any as S.Schema<DescribeStreamOutput>;
 export interface DescribeStreamConsumerInput {
-  StreamARN?: string;
-  ConsumerName?: string;
-  ConsumerARN?: string;
-  StreamId?: string;
+  StreamARN?: string | undefined;
+  ConsumerName?: string | undefined;
+  ConsumerARN?: string | undefined;
+  StreamId?: string | undefined;
 }
-export const DescribeStreamConsumerInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    ConsumerName: S.optional(S.String),
-    ConsumerARN: S.optional(S.String).pipe(T.ContextParam("ConsumerARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({
-  identifier: "DescribeStreamConsumerInput",
-}) as any as S.Schema<DescribeStreamConsumerInput>;
 export type ConsumerStatus = "CREATING" | "DELETING" | "ACTIVE" | (string & {});
-export const ConsumerStatus = S.String;
-
 export interface ConsumerDescription {
   ConsumerName: string;
   ConsumerARN: string;
@@ -1603,274 +1677,101 @@ export interface ConsumerDescription {
   ConsumerCreationTimestamp: Date;
   StreamARN: string;
 }
-export const ConsumerDescription = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ConsumerName: S.String,
-    ConsumerARN: S.String,
-    ConsumerStatus: ConsumerStatus,
-    ConsumerCreationTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
-    StreamARN: S.String,
-  }),
-).annotate({ identifier: "ConsumerDescription" }) as any as S.Schema<ConsumerDescription>;
 export interface DescribeStreamConsumerOutput {
   ConsumerDescription: ConsumerDescription;
 }
-export const DescribeStreamConsumerOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ConsumerDescription: ConsumerDescription }).pipe(ns),
-).annotate({
-  identifier: "DescribeStreamConsumerOutput",
-}) as any as S.Schema<DescribeStreamConsumerOutput>;
 export interface DescribeStreamSummaryInput {
-  StreamName?: string;
-  StreamARN?: string;
-  StreamId?: string;
+  StreamName?: string | undefined;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
 }
-export const DescribeStreamSummaryInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({
-  identifier: "DescribeStreamSummaryInput",
-}) as any as S.Schema<DescribeStreamSummaryInput>;
 export type ConsumerCountObject = number;
 export interface WarmThroughputObject {
-  TargetMiBps?: number;
-  CurrentMiBps?: number;
+  TargetMiBps?: number | undefined;
+  CurrentMiBps?: number | undefined;
 }
-export const WarmThroughputObject = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ TargetMiBps: S.optional(S.Number), CurrentMiBps: S.optional(S.Number) }),
-).annotate({ identifier: "WarmThroughputObject" }) as any as S.Schema<WarmThroughputObject>;
+export type QueueCountObject = number;
 export interface StreamDescriptionSummary {
   StreamName: string;
   StreamARN: string;
-  StreamId?: string;
+  StreamId?: string | undefined;
   StreamStatus: StreamStatus;
-  StreamModeDetails?: StreamModeDetails;
+  StreamModeDetails?: StreamModeDetails | undefined;
   RetentionPeriodHours: number;
   StreamCreationTimestamp: Date;
   EnhancedMonitoring: EnhancedMetrics[];
-  EncryptionType?: EncryptionType;
-  KeyId?: string;
-  OpenShardCount?: number;
-  ConsumerCount?: number;
-  WarmThroughput?: WarmThroughputObject;
-  MaxRecordSizeInKiB?: number;
-  ChannelCount?: number;
-  RecordDistributionStrategy?: RecordDistributionStrategy;
+  EncryptionType?: EncryptionType | undefined;
+  KeyId?: string | undefined;
+  OpenShardCount?: number | undefined;
+  ConsumerCount?: number | undefined;
+  WarmThroughput?: WarmThroughputObject | undefined;
+  MaxRecordSizeInKiB?: number | undefined;
+  ChannelCount?: number | undefined;
+  RecordDistributionStrategy?: RecordDistributionStrategy | undefined;
+  QueueCount?: number | undefined;
 }
-export const StreamDescriptionSummary = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.String,
-    StreamARN: S.String,
-    StreamId: S.optional(S.String),
-    StreamStatus: StreamStatus,
-    StreamModeDetails: S.optional(StreamModeDetails),
-    RetentionPeriodHours: S.Number,
-    StreamCreationTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
-    EnhancedMonitoring: EnhancedMonitoringList,
-    EncryptionType: S.optional(EncryptionType),
-    KeyId: S.optional(S.String),
-    OpenShardCount: S.optional(S.Number),
-    ConsumerCount: S.optional(S.Number),
-    WarmThroughput: S.optional(WarmThroughputObject),
-    MaxRecordSizeInKiB: S.optional(S.Number),
-    ChannelCount: S.optional(S.Number),
-    RecordDistributionStrategy: S.optional(RecordDistributionStrategy),
-  }),
-).annotate({ identifier: "StreamDescriptionSummary" }) as any as S.Schema<StreamDescriptionSummary>;
 export interface DescribeStreamSummaryOutput {
   StreamDescriptionSummary: StreamDescriptionSummary;
 }
-export const DescribeStreamSummaryOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ StreamDescriptionSummary: StreamDescriptionSummary }).pipe(ns),
-).annotate({
-  identifier: "DescribeStreamSummaryOutput",
-}) as any as S.Schema<DescribeStreamSummaryOutput>;
 export interface DisableEnhancedMonitoringInput {
-  StreamName?: string;
+  StreamName?: string | undefined;
   ShardLevelMetrics: MetricsName[];
-  StreamARN?: string;
-  StreamId?: string;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
 }
-export const DisableEnhancedMonitoringInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    ShardLevelMetrics: MetricsNameList,
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({
-  identifier: "DisableEnhancedMonitoringInput",
-}) as any as S.Schema<DisableEnhancedMonitoringInput>;
 export interface EnhancedMonitoringOutput {
-  StreamName?: string;
-  CurrentShardLevelMetrics?: MetricsName[];
-  DesiredShardLevelMetrics?: MetricsName[];
-  StreamARN?: string;
+  StreamName?: string | undefined;
+  CurrentShardLevelMetrics?: MetricsName[] | undefined;
+  DesiredShardLevelMetrics?: MetricsName[] | undefined;
+  StreamARN?: string | undefined;
 }
-export const EnhancedMonitoringOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    CurrentShardLevelMetrics: S.optional(MetricsNameList),
-    DesiredShardLevelMetrics: S.optional(MetricsNameList),
-    StreamARN: S.optional(S.String),
-  }).pipe(ns),
-).annotate({ identifier: "EnhancedMonitoringOutput" }) as any as S.Schema<EnhancedMonitoringOutput>;
 export interface EnableEnhancedMonitoringInput {
-  StreamName?: string;
+  StreamName?: string | undefined;
   ShardLevelMetrics: MetricsName[];
-  StreamARN?: string;
-  StreamId?: string;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
 }
-export const EnableEnhancedMonitoringInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    ShardLevelMetrics: MetricsNameList,
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({
-  identifier: "EnableEnhancedMonitoringInput",
-}) as any as S.Schema<EnableEnhancedMonitoringInput>;
 export type ShardIterator = string;
 export type GetRecordsInputLimit = number;
 export interface GetRecordsInput {
   ShardIterator: string;
-  Limit?: number;
-  StreamARN?: string;
-  StreamId?: string;
-  DryRun?: boolean;
+  Limit?: number | undefined;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
+  DryRun?: boolean | undefined;
 }
-export const GetRecordsInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ShardIterator: S.String,
-    Limit: S.optional(S.Number),
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-    DryRun: S.optional(S.Boolean),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "data" } }),
-    ),
-  ),
-).annotate({ identifier: "GetRecordsInput" }) as any as S.Schema<GetRecordsInput>;
 export type Data = Uint8Array;
 export type PartitionKey = string;
 export interface Record {
   SequenceNumber: string;
-  ApproximateArrivalTimestamp?: Date;
+  ApproximateArrivalTimestamp?: Date | undefined;
   Data: Uint8Array;
-  PartitionKey?: string;
-  EncryptionType?: EncryptionType;
+  PartitionKey?: string | undefined;
+  EncryptionType?: EncryptionType | undefined;
 }
-export const Record = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    SequenceNumber: S.String,
-    ApproximateArrivalTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    Data: T.Blob,
-    PartitionKey: S.optional(S.String),
-    EncryptionType: S.optional(EncryptionType),
-  }),
-).annotate({ identifier: "Record" }) as any as S.Schema<Record>;
 export type RecordList = Record[];
-export const RecordList = /*@__PURE__*/ S.Array(Record);
 export type MillisBehindLatest = number;
 export type ShardIdList = string[];
-export const ShardIdList = /*@__PURE__*/ S.Array(S.String);
 export interface ChildShard {
   ShardId: string;
   ParentShards: string[];
   HashKeyRange: HashKeyRange;
 }
-export const ChildShard = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ShardId: S.String, ParentShards: ShardIdList, HashKeyRange: HashKeyRange }),
-).annotate({ identifier: "ChildShard" }) as any as S.Schema<ChildShard>;
 export type ChildShardList = ChildShard[];
-export const ChildShardList = /*@__PURE__*/ S.Array(ChildShard);
 export interface GetRecordsOutput {
   Records: Record[];
-  NextShardIterator?: string;
-  MillisBehindLatest?: number;
-  ChildShards?: ChildShard[];
+  NextShardIterator?: string | undefined;
+  MillisBehindLatest?: number | undefined;
+  ChildShards?: ChildShard[] | undefined;
 }
-export const GetRecordsOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Records: RecordList,
-    NextShardIterator: S.optional(S.String),
-    MillisBehindLatest: S.optional(S.Number),
-    ChildShards: S.optional(ChildShardList),
-  }).pipe(ns),
-).annotate({ identifier: "GetRecordsOutput" }) as any as S.Schema<GetRecordsOutput>;
 export interface GetResourcePolicyInput {
   ResourceARN: string;
-  StreamId?: string;
+  StreamId?: string | undefined;
 }
-export const GetResourcePolicyInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ResourceARN: S.String.pipe(T.ContextParam("ResourceARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "GetResourcePolicyInput" }) as any as S.Schema<GetResourcePolicyInput>;
 export type Policy = string;
 export interface GetResourcePolicyOutput {
   Policy: string;
 }
-export const GetResourcePolicyOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Policy: S.String }).pipe(ns),
-).annotate({ identifier: "GetResourcePolicyOutput" }) as any as S.Schema<GetResourcePolicyOutput>;
 export type ShardIteratorType =
   | "AT_SEQUENCE_NUMBER"
   | "AFTER_SEQUENCE_NUMBER"
@@ -1878,163 +1779,87 @@ export type ShardIteratorType =
   | "LATEST"
   | "AT_TIMESTAMP"
   | (string & {});
-export const ShardIteratorType = S.String;
-
 export interface GetShardIteratorInput {
-  StreamName?: string;
+  StreamName?: string | undefined;
   ShardId: string;
   ShardIteratorType: ShardIteratorType;
-  StartingSequenceNumber?: string;
-  Timestamp?: Date;
-  StreamARN?: string;
-  StreamId?: string;
-  DryRun?: boolean;
+  StartingSequenceNumber?: string | undefined;
+  Timestamp?: Date | undefined;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
+  DryRun?: boolean | undefined;
 }
-export const GetShardIteratorInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    ShardId: S.String,
-    ShardIteratorType: ShardIteratorType,
-    StartingSequenceNumber: S.optional(S.String),
-    Timestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-    DryRun: S.optional(S.Boolean),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "data" } }),
-    ),
-  ),
-).annotate({ identifier: "GetShardIteratorInput" }) as any as S.Schema<GetShardIteratorInput>;
 export interface GetShardIteratorOutput {
-  ShardIterator?: string;
+  ShardIterator?: string | undefined;
 }
-export const GetShardIteratorOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ShardIterator: S.optional(S.String) }).pipe(ns),
-).annotate({ identifier: "GetShardIteratorOutput" }) as any as S.Schema<GetShardIteratorOutput>;
 export interface IncreaseStreamRetentionPeriodInput {
-  StreamName?: string;
+  StreamName?: string | undefined;
   RetentionPeriodHours: number;
-  StreamARN?: string;
-  StreamId?: string;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
 }
-export const IncreaseStreamRetentionPeriodInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    RetentionPeriodHours: S.Number,
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({
-  identifier: "IncreaseStreamRetentionPeriodInput",
-}) as any as S.Schema<IncreaseStreamRetentionPeriodInput>;
 export interface IncreaseStreamRetentionPeriodResponse {}
-export const IncreaseStreamRetentionPeriodResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "IncreaseStreamRetentionPeriodResponse",
-}) as any as S.Schema<IncreaseStreamRetentionPeriodResponse>;
 export interface StreamFilter {
   StreamARN: string;
-  StreamCreationTimestamp?: Date;
+  StreamCreationTimestamp?: Date | undefined;
 }
-export const StreamFilter = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamARN: S.String,
-    StreamCreationTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-  }),
-).annotate({ identifier: "StreamFilter" }) as any as S.Schema<StreamFilter>;
 export type StreamFilterList = StreamFilter[];
-export const StreamFilterList = /*@__PURE__*/ S.Array(StreamFilter);
 export type ListChannelsInputLimit = number;
 export type NextToken = string;
 export interface ListChannelsInput {
-  StreamFilter?: StreamFilter[];
-  MaxResults?: number;
-  NextToken?: string;
+  StreamFilter?: StreamFilter[] | undefined;
+  MaxResults?: number | undefined;
+  NextToken?: string | undefined;
 }
-export const ListChannelsInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamFilter: S.optional(StreamFilterList),
-    MaxResults: S.optional(S.Number),
-    NextToken: S.optional(S.String),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "ListChannelsInput" }) as any as S.Schema<ListChannelsInput>;
 export type ChannelDestinationType = "S3" | "S3_TABLES" | (string & {});
-export const ChannelDestinationType = S.String;
-
 export interface ChannelStreamIdentifier {
   StreamARN: string;
   StreamCreationTimestamp: Date;
 }
-export const ChannelStreamIdentifier = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamARN: S.String,
-    StreamCreationTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
-  }),
-).annotate({ identifier: "ChannelStreamIdentifier" }) as any as S.Schema<ChannelStreamIdentifier>;
 export type ChannelStreamIdentifierList = ChannelStreamIdentifier[];
-export const ChannelStreamIdentifierList = /*@__PURE__*/ S.Array(ChannelStreamIdentifier);
 export interface ChannelSummary {
   ChannelName: string;
   ChannelARN: string;
   ChannelId: string;
   ChannelStatus: ChannelStatus;
-  ChannelStatusReason?: string;
+  ChannelStatusReason?: string | undefined;
   ChannelCreationTimestamp: Date;
   ChannelDestinationType: ChannelDestinationType;
   Streams: ChannelStreamIdentifier[];
 }
-export const ChannelSummary = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ChannelName: S.String,
-    ChannelARN: S.String,
-    ChannelId: S.String,
-    ChannelStatus: ChannelStatus,
-    ChannelStatusReason: S.optional(S.String),
-    ChannelCreationTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
-    ChannelDestinationType: ChannelDestinationType,
-    Streams: ChannelStreamIdentifierList,
-  }),
-).annotate({ identifier: "ChannelSummary" }) as any as S.Schema<ChannelSummary>;
 export type ChannelSummaryList = ChannelSummary[];
-export const ChannelSummaryList = /*@__PURE__*/ S.Array(ChannelSummary);
 export interface ListChannelsOutput {
   ChannelSummaries: ChannelSummary[];
-  NextToken?: string;
+  NextToken?: string | undefined;
 }
-export const ListChannelsOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ChannelSummaries: ChannelSummaryList, NextToken: S.optional(S.String) }).pipe(ns),
-).annotate({ identifier: "ListChannelsOutput" }) as any as S.Schema<ListChannelsOutput>;
+export type ListQueuesInputLimit = number;
+export interface QueueStreamFilter {
+  StreamARN: string;
+  StreamCreationTimestamp?: Date | undefined;
+}
+export type QueueStreamFilterList = QueueStreamFilter[];
+export interface ListQueuesInput {
+  MaxResults?: number | undefined;
+  NextToken?: string | undefined;
+  StreamFilter?: QueueStreamFilter[] | undefined;
+}
+export interface QueueStreamIdentifier {
+  StreamARN: string;
+  StreamCreationTimestamp: Date;
+}
+export type QueueStreamIdentifierList = QueueStreamIdentifier[];
+export interface QueueSummary {
+  QueueName: string;
+  QueueARN: string;
+  QueueStatus: QueueStatus;
+  QueueCreationTimestamp: Date;
+  Streams: QueueStreamIdentifier[];
+}
+export type QueueSummaryList = QueueSummary[];
+export interface ListQueuesOutput {
+  QueueSummaries: QueueSummary[];
+  NextToken?: string | undefined;
+}
 export type ListShardsInputLimit = number;
 export type ShardFilterType =
   | "AFTER_SHARD_ID"
@@ -2044,1156 +1869,612 @@ export type ShardFilterType =
   | "AT_TIMESTAMP"
   | "FROM_TIMESTAMP"
   | (string & {});
-export const ShardFilterType = S.String;
-
 export interface ShardFilter {
   Type: ShardFilterType;
-  ShardId?: string;
-  Timestamp?: Date;
+  ShardId?: string | undefined;
+  Timestamp?: Date | undefined;
 }
-export const ShardFilter = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Type: ShardFilterType,
-    ShardId: S.optional(S.String),
-    Timestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-  }),
-).annotate({ identifier: "ShardFilter" }) as any as S.Schema<ShardFilter>;
 export interface ListShardsInput {
-  StreamName?: string;
-  NextToken?: string;
-  ExclusiveStartShardId?: string;
-  MaxResults?: number;
-  StreamCreationTimestamp?: Date;
-  ShardFilter?: ShardFilter;
-  StreamARN?: string;
-  StreamId?: string;
+  StreamName?: string | undefined;
+  NextToken?: string | undefined;
+  ExclusiveStartShardId?: string | undefined;
+  MaxResults?: number | undefined;
+  StreamCreationTimestamp?: Date | undefined;
+  ShardFilter?: ShardFilter | undefined;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
 }
-export const ListShardsInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    NextToken: S.optional(S.String),
-    ExclusiveStartShardId: S.optional(S.String),
-    MaxResults: S.optional(S.Number),
-    StreamCreationTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    ShardFilter: S.optional(ShardFilter),
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "ListShardsInput" }) as any as S.Schema<ListShardsInput>;
 export interface ListShardsOutput {
-  Shards?: Shard[];
-  NextToken?: string;
+  Shards?: Shard[] | undefined;
+  NextToken?: string | undefined;
 }
-export const ListShardsOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Shards: S.optional(ShardList), NextToken: S.optional(S.String) }).pipe(ns),
-).annotate({ identifier: "ListShardsOutput" }) as any as S.Schema<ListShardsOutput>;
 export type ListStreamConsumersInputLimit = number;
 export interface ListStreamConsumersInput {
   StreamARN: string;
-  NextToken?: string;
-  MaxResults?: number;
-  StreamCreationTimestamp?: Date;
-  StreamId?: string;
+  NextToken?: string | undefined;
+  MaxResults?: number | undefined;
+  StreamCreationTimestamp?: Date | undefined;
+  StreamId?: string | undefined;
 }
-export const ListStreamConsumersInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamARN: S.String.pipe(T.ContextParam("StreamARN")),
-    NextToken: S.optional(S.String),
-    MaxResults: S.optional(S.Number),
-    StreamCreationTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "ListStreamConsumersInput" }) as any as S.Schema<ListStreamConsumersInput>;
 export interface Consumer {
   ConsumerName: string;
   ConsumerARN: string;
   ConsumerStatus: ConsumerStatus;
   ConsumerCreationTimestamp: Date;
 }
-export const Consumer = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ConsumerName: S.String,
-    ConsumerARN: S.String,
-    ConsumerStatus: ConsumerStatus,
-    ConsumerCreationTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
-  }),
-).annotate({ identifier: "Consumer" }) as any as S.Schema<Consumer>;
 export type ConsumerList = Consumer[];
-export const ConsumerList = /*@__PURE__*/ S.Array(Consumer);
 export interface ListStreamConsumersOutput {
-  Consumers?: Consumer[];
-  NextToken?: string;
+  Consumers?: Consumer[] | undefined;
+  NextToken?: string | undefined;
 }
-export const ListStreamConsumersOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Consumers: S.optional(ConsumerList), NextToken: S.optional(S.String) }).pipe(ns),
-).annotate({
-  identifier: "ListStreamConsumersOutput",
-}) as any as S.Schema<ListStreamConsumersOutput>;
 export type ListStreamsInputLimit = number;
 export interface ListStreamsInput {
-  Limit?: number;
-  ExclusiveStartStreamName?: string;
-  NextToken?: string;
+  Limit?: number | undefined;
+  ExclusiveStartStreamName?: string | undefined;
+  NextToken?: string | undefined;
 }
-export const ListStreamsInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Limit: S.optional(S.Number),
-    ExclusiveStartStreamName: S.optional(S.String),
-    NextToken: S.optional(S.String),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "ListStreamsInput" }) as any as S.Schema<ListStreamsInput>;
 export type StreamNameList = string[];
-export const StreamNameList = /*@__PURE__*/ S.Array(S.String);
 export interface StreamSummary {
   StreamName: string;
   StreamARN: string;
   StreamStatus: StreamStatus;
-  StreamModeDetails?: StreamModeDetails;
-  StreamCreationTimestamp?: Date;
+  StreamModeDetails?: StreamModeDetails | undefined;
+  StreamCreationTimestamp?: Date | undefined;
 }
-export const StreamSummary = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.String,
-    StreamARN: S.String,
-    StreamStatus: StreamStatus,
-    StreamModeDetails: S.optional(StreamModeDetails),
-    StreamCreationTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-  }),
-).annotate({ identifier: "StreamSummary" }) as any as S.Schema<StreamSummary>;
 export type StreamSummaryList = StreamSummary[];
-export const StreamSummaryList = /*@__PURE__*/ S.Array(StreamSummary);
 export interface ListStreamsOutput {
   StreamNames: string[];
   HasMoreStreams: boolean;
-  NextToken?: string;
-  StreamSummaries?: StreamSummary[];
+  NextToken?: string | undefined;
+  StreamSummaries?: StreamSummary[] | undefined;
 }
-export const ListStreamsOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamNames: StreamNameList,
-    HasMoreStreams: S.Boolean,
-    NextToken: S.optional(S.String),
-    StreamSummaries: S.optional(StreamSummaryList),
-  }).pipe(ns),
-).annotate({ identifier: "ListStreamsOutput" }) as any as S.Schema<ListStreamsOutput>;
 export interface ListTagsForResourceInput {
   ResourceARN: string;
-  StreamId?: string;
+  StreamId?: string | undefined;
 }
-export const ListTagsForResourceInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ResourceARN: S.String.pipe(T.ContextParam("ResourceARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "ListTagsForResourceInput" }) as any as S.Schema<ListTagsForResourceInput>;
 export interface Tag {
   Key: string;
-  Value?: string;
+  Value?: string | undefined;
 }
-export const Tag = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Key: S.String, Value: S.optional(S.String) }),
-).annotate({ identifier: "Tag" }) as any as S.Schema<Tag>;
 export type TagList = Tag[];
-export const TagList = /*@__PURE__*/ S.Array(Tag);
 export interface ListTagsForResourceOutput {
-  Tags?: Tag[];
+  Tags?: Tag[] | undefined;
 }
-export const ListTagsForResourceOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Tags: S.optional(TagList) }).pipe(ns),
-).annotate({
-  identifier: "ListTagsForResourceOutput",
-}) as any as S.Schema<ListTagsForResourceOutput>;
 export type ListTagsForStreamInputLimit = number;
 export interface ListTagsForStreamInput {
-  StreamName?: string;
-  ExclusiveStartTagKey?: string;
-  Limit?: number;
-  StreamARN?: string;
-  StreamId?: string;
+  StreamName?: string | undefined;
+  ExclusiveStartTagKey?: string | undefined;
+  Limit?: number | undefined;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
 }
-export const ListTagsForStreamInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    ExclusiveStartTagKey: S.optional(S.String),
-    Limit: S.optional(S.Number),
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "ListTagsForStreamInput" }) as any as S.Schema<ListTagsForStreamInput>;
 export interface ListTagsForStreamOutput {
   Tags: Tag[];
   HasMoreTags: boolean;
 }
-export const ListTagsForStreamOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Tags: TagList, HasMoreTags: S.Boolean }).pipe(ns),
-).annotate({ identifier: "ListTagsForStreamOutput" }) as any as S.Schema<ListTagsForStreamOutput>;
 export interface MergeShardsInput {
-  StreamName?: string;
+  StreamName?: string | undefined;
   ShardToMerge: string;
   AdjacentShardToMerge: string;
-  StreamARN?: string;
-  StreamId?: string;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
 }
-export const MergeShardsInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    ShardToMerge: S.String,
-    AdjacentShardToMerge: S.String,
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "MergeShardsInput" }) as any as S.Schema<MergeShardsInput>;
 export interface MergeShardsResponse {}
-export const MergeShardsResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "MergeShardsResponse",
-}) as any as S.Schema<MergeShardsResponse>;
 export interface PutRecordInput {
-  StreamName?: string;
+  StreamName?: string | undefined;
   Data: Uint8Array;
-  PartitionKey?: string;
-  ExplicitHashKey?: string;
-  SequenceNumberForOrdering?: string;
-  StreamARN?: string;
-  StreamId?: string;
-  DryRun?: boolean;
+  PartitionKey?: string | undefined;
+  ExplicitHashKey?: string | undefined;
+  SequenceNumberForOrdering?: string | undefined;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
+  DryRun?: boolean | undefined;
 }
-export const PutRecordInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    Data: T.Blob,
-    PartitionKey: S.optional(S.String),
-    ExplicitHashKey: S.optional(S.String),
-    SequenceNumberForOrdering: S.optional(S.String),
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-    DryRun: S.optional(S.Boolean),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "data" } }),
-    ),
-  ),
-).annotate({ identifier: "PutRecordInput" }) as any as S.Schema<PutRecordInput>;
 export interface PutRecordOutput {
   ShardId: string;
   SequenceNumber: string;
-  EncryptionType?: EncryptionType;
+  EncryptionType?: EncryptionType | undefined;
 }
-export const PutRecordOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ShardId: S.String,
-    SequenceNumber: S.String,
-    EncryptionType: S.optional(EncryptionType),
-  }).pipe(ns),
-).annotate({ identifier: "PutRecordOutput" }) as any as S.Schema<PutRecordOutput>;
 export interface PutRecordsRequestEntry {
   Data: Uint8Array;
-  ExplicitHashKey?: string;
-  PartitionKey?: string;
+  ExplicitHashKey?: string | undefined;
+  PartitionKey?: string | undefined;
 }
-export const PutRecordsRequestEntry = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Data: T.Blob,
-    ExplicitHashKey: S.optional(S.String),
-    PartitionKey: S.optional(S.String),
-  }),
-).annotate({ identifier: "PutRecordsRequestEntry" }) as any as S.Schema<PutRecordsRequestEntry>;
 export type PutRecordsRequestEntryList = PutRecordsRequestEntry[];
-export const PutRecordsRequestEntryList = /*@__PURE__*/ S.Array(PutRecordsRequestEntry);
 export interface PutRecordsInput {
   Records: PutRecordsRequestEntry[];
-  StreamName?: string;
-  StreamARN?: string;
-  StreamId?: string;
-  DryRun?: boolean;
+  StreamName?: string | undefined;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
+  DryRun?: boolean | undefined;
 }
-export const PutRecordsInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Records: PutRecordsRequestEntryList,
-    StreamName: S.optional(S.String),
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-    DryRun: S.optional(S.Boolean),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "data" } }),
-    ),
-  ),
-).annotate({ identifier: "PutRecordsInput" }) as any as S.Schema<PutRecordsInput>;
-export type ErrorCode = string;
-export type ErrorMessage = string;
 export interface PutRecordsResultEntry {
-  SequenceNumber?: string;
-  ShardId?: string;
-  ErrorCode?: string;
-  ErrorMessage?: string;
+  SequenceNumber?: string | undefined;
+  ShardId?: string | undefined;
+  ErrorCode?: string | undefined;
+  ErrorMessage?: string | undefined;
 }
-export const PutRecordsResultEntry = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    SequenceNumber: S.optional(S.String),
-    ShardId: S.optional(S.String),
-    ErrorCode: S.optional(S.String),
-    ErrorMessage: S.optional(S.String),
-  }),
-).annotate({ identifier: "PutRecordsResultEntry" }) as any as S.Schema<PutRecordsResultEntry>;
 export type PutRecordsResultEntryList = PutRecordsResultEntry[];
-export const PutRecordsResultEntryList = /*@__PURE__*/ S.Array(PutRecordsResultEntry);
 export interface PutRecordsOutput {
-  FailedRecordCount?: number;
+  FailedRecordCount?: number | undefined;
   Records: PutRecordsResultEntry[];
-  EncryptionType?: EncryptionType;
+  EncryptionType?: EncryptionType | undefined;
 }
-export const PutRecordsOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    FailedRecordCount: S.optional(S.Number),
-    Records: PutRecordsResultEntryList,
-    EncryptionType: S.optional(EncryptionType),
-  }).pipe(ns),
-).annotate({ identifier: "PutRecordsOutput" }) as any as S.Schema<PutRecordsOutput>;
 export interface PutResourcePolicyInput {
   ResourceARN: string;
-  StreamId?: string;
+  StreamId?: string | undefined;
   Policy: string;
 }
-export const PutResourcePolicyInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ResourceARN: S.String.pipe(T.ContextParam("ResourceARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-    Policy: S.String,
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "PutResourcePolicyInput" }) as any as S.Schema<PutResourcePolicyInput>;
 export interface PutResourcePolicyResponse {}
-export const PutResourcePolicyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "PutResourcePolicyResponse",
-}) as any as S.Schema<PutResourcePolicyResponse>;
+export type ReceiveQueueRecordsInputLimit = number;
+export type ReceiveQueueRecordsWaitTimeSeconds = number;
+export interface ReceiveDeadLetterQueueRecordsInput {
+  QueueARN: string;
+  Limit?: number | undefined;
+  WaitTimeSeconds?: number | undefined;
+  VisibilityTimeoutSeconds?: number | undefined;
+}
+export type RecordId = string;
+export type ApproximateArrivalTimestamp = Date;
+export type FirstReceiveTimestamp = Date;
+export type ReceiveCount = number;
+export interface QueueRecord {
+  ReceiptHandle: string;
+  RecordId: string;
+  PartitionKey?: string | undefined;
+  Data: Uint8Array;
+  ApproximateArrivalTimestamp: Date;
+  FirstReceiveTimestamp: Date;
+  ReceiveCount: number;
+}
+export type QueueRecordList = QueueRecord[];
+export interface ReceiveDeadLetterQueueRecordsOutput {
+  QueueRecords: QueueRecord[];
+}
+export interface ReceiveQueueRecordsInput {
+  QueueARN: string;
+  Limit?: number | undefined;
+  WaitTimeSeconds?: number | undefined;
+  VisibilityTimeoutSeconds?: number | undefined;
+}
+export interface ReceiveQueueRecordsOutput {
+  QueueRecords: QueueRecord[];
+}
 export interface RegisterStreamConsumerInput {
   StreamARN: string;
   ConsumerName: string;
-  StreamId?: string;
-  Tags?: { [key: string]: string | undefined };
+  StreamId?: string | undefined;
+  Tags?: { [key: string]: string | undefined } | undefined;
 }
-export const RegisterStreamConsumerInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamARN: S.String.pipe(T.ContextParam("StreamARN")),
-    ConsumerName: S.String,
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-    Tags: S.optional(TagMap),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({
-  identifier: "RegisterStreamConsumerInput",
-}) as any as S.Schema<RegisterStreamConsumerInput>;
 export interface RegisterStreamConsumerOutput {
   Consumer: Consumer;
 }
-export const RegisterStreamConsumerOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Consumer: Consumer }).pipe(ns),
-).annotate({
-  identifier: "RegisterStreamConsumerOutput",
-}) as any as S.Schema<RegisterStreamConsumerOutput>;
 export type TagKeyList = string[];
-export const TagKeyList = /*@__PURE__*/ S.Array(S.String);
 export interface RemoveTagsFromStreamInput {
-  StreamName?: string;
+  StreamName?: string | undefined;
   TagKeys: string[];
-  StreamARN?: string;
-  StreamId?: string;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
 }
-export const RemoveTagsFromStreamInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    TagKeys: TagKeyList,
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({
-  identifier: "RemoveTagsFromStreamInput",
-}) as any as S.Schema<RemoveTagsFromStreamInput>;
 export interface RemoveTagsFromStreamResponse {}
-export const RemoveTagsFromStreamResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "RemoveTagsFromStreamResponse",
-}) as any as S.Schema<RemoveTagsFromStreamResponse>;
+export interface RestoreDeadLetterQueueRecordsRequestEntry {
+  ReceiptHandle: string;
+}
+export type RestoreDeadLetterQueueRecordsRequestEntryList =
+  RestoreDeadLetterQueueRecordsRequestEntry[];
+export interface RestoreDeadLetterQueueRecordsInput {
+  QueueARN: string;
+  Entries: RestoreDeadLetterQueueRecordsRequestEntry[];
+}
+export interface RestoreDeadLetterQueueRecordsResultEntry {
+  ReceiptHandle: string;
+}
+export type RestoreDeadLetterQueueRecordsResultEntryList =
+  RestoreDeadLetterQueueRecordsResultEntry[];
+export interface RestoreDeadLetterQueueRecordsErrorEntry {
+  ReceiptHandle: string;
+  ErrorCode: string;
+  ErrorMessage?: string | undefined;
+}
+export type RestoreDeadLetterQueueRecordsErrorEntryList = RestoreDeadLetterQueueRecordsErrorEntry[];
+export interface RestoreDeadLetterQueueRecordsOutput {
+  Successful: RestoreDeadLetterQueueRecordsResultEntry[];
+  Failed: RestoreDeadLetterQueueRecordsErrorEntry[];
+}
 export interface SplitShardInput {
-  StreamName?: string;
+  StreamName?: string | undefined;
   ShardToSplit: string;
   NewStartingHashKey: string;
-  StreamARN?: string;
-  StreamId?: string;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
 }
-export const SplitShardInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    ShardToSplit: S.String,
-    NewStartingHashKey: S.String,
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "SplitShardInput" }) as any as S.Schema<SplitShardInput>;
 export interface SplitShardResponse {}
-export const SplitShardResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "SplitShardResponse",
-}) as any as S.Schema<SplitShardResponse>;
 export interface StartStreamEncryptionInput {
-  StreamName?: string;
+  StreamName?: string | undefined;
   EncryptionType: EncryptionType;
   KeyId: string;
-  StreamARN?: string;
-  StreamId?: string;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
 }
-export const StartStreamEncryptionInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    EncryptionType: EncryptionType,
-    KeyId: S.String,
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({
-  identifier: "StartStreamEncryptionInput",
-}) as any as S.Schema<StartStreamEncryptionInput>;
 export interface StartStreamEncryptionResponse {}
-export const StartStreamEncryptionResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "StartStreamEncryptionResponse",
-}) as any as S.Schema<StartStreamEncryptionResponse>;
 export interface StopStreamEncryptionInput {
-  StreamName?: string;
+  StreamName?: string | undefined;
   EncryptionType: EncryptionType;
   KeyId: string;
-  StreamARN?: string;
-  StreamId?: string;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
 }
-export const StopStreamEncryptionInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    EncryptionType: EncryptionType,
-    KeyId: S.String,
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({
-  identifier: "StopStreamEncryptionInput",
-}) as any as S.Schema<StopStreamEncryptionInput>;
 export interface StopStreamEncryptionResponse {}
-export const StopStreamEncryptionResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "StopStreamEncryptionResponse",
-}) as any as S.Schema<StopStreamEncryptionResponse>;
 export interface StartingPosition {
   Type: ShardIteratorType;
-  SequenceNumber?: string;
-  Timestamp?: Date;
+  SequenceNumber?: string | undefined;
+  Timestamp?: Date | undefined;
 }
-export const StartingPosition = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Type: ShardIteratorType,
-    SequenceNumber: S.optional(S.String),
-    Timestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
-  }),
-).annotate({ identifier: "StartingPosition" }) as any as S.Schema<StartingPosition>;
 export interface SubscribeToShardInput {
   ConsumerARN: string;
-  StreamId?: string;
+  StreamId?: string | undefined;
   ShardId: string;
   StartingPosition: StartingPosition;
-  DryRun?: boolean;
+  DryRun?: boolean | undefined;
 }
-export const SubscribeToShardInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ConsumerARN: S.String.pipe(T.ContextParam("ConsumerARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-    ShardId: S.String,
-    StartingPosition: StartingPosition,
-    DryRun: S.optional(S.Boolean),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "data" } }),
-    ),
-  ),
-).annotate({ identifier: "SubscribeToShardInput" }) as any as S.Schema<SubscribeToShardInput>;
 export interface SubscribeToShardEvent {
   Records: Record[];
   ContinuationSequenceNumber: string;
   MillisBehindLatest: number;
-  ChildShards?: ChildShard[];
+  ChildShards?: ChildShard[] | undefined;
 }
-export const SubscribeToShardEvent = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Records: RecordList,
-    ContinuationSequenceNumber: S.String,
-    MillisBehindLatest: S.Number,
-    ChildShards: S.optional(ChildShardList),
-  }),
-).annotate({ identifier: "SubscribeToShardEvent" }) as any as S.Schema<SubscribeToShardEvent>;
 export type SubscribeToShardEventStream =
   | {
       SubscribeToShardEvent: SubscribeToShardEvent;
-      ResourceNotFoundException?: never;
-      ResourceInUseException?: never;
-      KMSDisabledException?: never;
-      KMSInvalidStateException?: never;
-      KMSAccessDeniedException?: never;
-      KMSNotFoundException?: never;
-      KMSOptInRequired?: never;
-      KMSThrottlingException?: never;
-      InternalFailureException?: never;
+      ResourceNotFoundException?: undefined;
+      ResourceInUseException?: undefined;
+      KMSDisabledException?: undefined;
+      KMSInvalidStateException?: undefined;
+      KMSAccessDeniedException?: undefined;
+      KMSNotFoundException?: undefined;
+      KMSOptInRequired?: undefined;
+      KMSThrottlingException?: undefined;
+      InternalFailureException?: undefined;
     }
   | {
-      SubscribeToShardEvent?: never;
+      SubscribeToShardEvent?: undefined;
       ResourceNotFoundException: ResourceNotFoundException;
-      ResourceInUseException?: never;
-      KMSDisabledException?: never;
-      KMSInvalidStateException?: never;
-      KMSAccessDeniedException?: never;
-      KMSNotFoundException?: never;
-      KMSOptInRequired?: never;
-      KMSThrottlingException?: never;
-      InternalFailureException?: never;
+      ResourceInUseException?: undefined;
+      KMSDisabledException?: undefined;
+      KMSInvalidStateException?: undefined;
+      KMSAccessDeniedException?: undefined;
+      KMSNotFoundException?: undefined;
+      KMSOptInRequired?: undefined;
+      KMSThrottlingException?: undefined;
+      InternalFailureException?: undefined;
     }
   | {
-      SubscribeToShardEvent?: never;
-      ResourceNotFoundException?: never;
+      SubscribeToShardEvent?: undefined;
+      ResourceNotFoundException?: undefined;
       ResourceInUseException: ResourceInUseException;
-      KMSDisabledException?: never;
-      KMSInvalidStateException?: never;
-      KMSAccessDeniedException?: never;
-      KMSNotFoundException?: never;
-      KMSOptInRequired?: never;
-      KMSThrottlingException?: never;
-      InternalFailureException?: never;
+      KMSDisabledException?: undefined;
+      KMSInvalidStateException?: undefined;
+      KMSAccessDeniedException?: undefined;
+      KMSNotFoundException?: undefined;
+      KMSOptInRequired?: undefined;
+      KMSThrottlingException?: undefined;
+      InternalFailureException?: undefined;
     }
   | {
-      SubscribeToShardEvent?: never;
-      ResourceNotFoundException?: never;
-      ResourceInUseException?: never;
+      SubscribeToShardEvent?: undefined;
+      ResourceNotFoundException?: undefined;
+      ResourceInUseException?: undefined;
       KMSDisabledException: KMSDisabledException;
-      KMSInvalidStateException?: never;
-      KMSAccessDeniedException?: never;
-      KMSNotFoundException?: never;
-      KMSOptInRequired?: never;
-      KMSThrottlingException?: never;
-      InternalFailureException?: never;
+      KMSInvalidStateException?: undefined;
+      KMSAccessDeniedException?: undefined;
+      KMSNotFoundException?: undefined;
+      KMSOptInRequired?: undefined;
+      KMSThrottlingException?: undefined;
+      InternalFailureException?: undefined;
     }
   | {
-      SubscribeToShardEvent?: never;
-      ResourceNotFoundException?: never;
-      ResourceInUseException?: never;
-      KMSDisabledException?: never;
+      SubscribeToShardEvent?: undefined;
+      ResourceNotFoundException?: undefined;
+      ResourceInUseException?: undefined;
+      KMSDisabledException?: undefined;
       KMSInvalidStateException: KMSInvalidStateException;
-      KMSAccessDeniedException?: never;
-      KMSNotFoundException?: never;
-      KMSOptInRequired?: never;
-      KMSThrottlingException?: never;
-      InternalFailureException?: never;
+      KMSAccessDeniedException?: undefined;
+      KMSNotFoundException?: undefined;
+      KMSOptInRequired?: undefined;
+      KMSThrottlingException?: undefined;
+      InternalFailureException?: undefined;
     }
   | {
-      SubscribeToShardEvent?: never;
-      ResourceNotFoundException?: never;
-      ResourceInUseException?: never;
-      KMSDisabledException?: never;
-      KMSInvalidStateException?: never;
+      SubscribeToShardEvent?: undefined;
+      ResourceNotFoundException?: undefined;
+      ResourceInUseException?: undefined;
+      KMSDisabledException?: undefined;
+      KMSInvalidStateException?: undefined;
       KMSAccessDeniedException: KMSAccessDeniedException;
-      KMSNotFoundException?: never;
-      KMSOptInRequired?: never;
-      KMSThrottlingException?: never;
-      InternalFailureException?: never;
+      KMSNotFoundException?: undefined;
+      KMSOptInRequired?: undefined;
+      KMSThrottlingException?: undefined;
+      InternalFailureException?: undefined;
     }
   | {
-      SubscribeToShardEvent?: never;
-      ResourceNotFoundException?: never;
-      ResourceInUseException?: never;
-      KMSDisabledException?: never;
-      KMSInvalidStateException?: never;
-      KMSAccessDeniedException?: never;
+      SubscribeToShardEvent?: undefined;
+      ResourceNotFoundException?: undefined;
+      ResourceInUseException?: undefined;
+      KMSDisabledException?: undefined;
+      KMSInvalidStateException?: undefined;
+      KMSAccessDeniedException?: undefined;
       KMSNotFoundException: KMSNotFoundException;
-      KMSOptInRequired?: never;
-      KMSThrottlingException?: never;
-      InternalFailureException?: never;
+      KMSOptInRequired?: undefined;
+      KMSThrottlingException?: undefined;
+      InternalFailureException?: undefined;
     }
   | {
-      SubscribeToShardEvent?: never;
-      ResourceNotFoundException?: never;
-      ResourceInUseException?: never;
-      KMSDisabledException?: never;
-      KMSInvalidStateException?: never;
-      KMSAccessDeniedException?: never;
-      KMSNotFoundException?: never;
+      SubscribeToShardEvent?: undefined;
+      ResourceNotFoundException?: undefined;
+      ResourceInUseException?: undefined;
+      KMSDisabledException?: undefined;
+      KMSInvalidStateException?: undefined;
+      KMSAccessDeniedException?: undefined;
+      KMSNotFoundException?: undefined;
       KMSOptInRequired: KMSOptInRequired;
-      KMSThrottlingException?: never;
-      InternalFailureException?: never;
+      KMSThrottlingException?: undefined;
+      InternalFailureException?: undefined;
     }
   | {
-      SubscribeToShardEvent?: never;
-      ResourceNotFoundException?: never;
-      ResourceInUseException?: never;
-      KMSDisabledException?: never;
-      KMSInvalidStateException?: never;
-      KMSAccessDeniedException?: never;
-      KMSNotFoundException?: never;
-      KMSOptInRequired?: never;
+      SubscribeToShardEvent?: undefined;
+      ResourceNotFoundException?: undefined;
+      ResourceInUseException?: undefined;
+      KMSDisabledException?: undefined;
+      KMSInvalidStateException?: undefined;
+      KMSAccessDeniedException?: undefined;
+      KMSNotFoundException?: undefined;
+      KMSOptInRequired?: undefined;
       KMSThrottlingException: KMSThrottlingException;
-      InternalFailureException?: never;
+      InternalFailureException?: undefined;
     }
   | {
-      SubscribeToShardEvent?: never;
-      ResourceNotFoundException?: never;
-      ResourceInUseException?: never;
-      KMSDisabledException?: never;
-      KMSInvalidStateException?: never;
-      KMSAccessDeniedException?: never;
-      KMSNotFoundException?: never;
-      KMSOptInRequired?: never;
-      KMSThrottlingException?: never;
+      SubscribeToShardEvent?: undefined;
+      ResourceNotFoundException?: undefined;
+      ResourceInUseException?: undefined;
+      KMSDisabledException?: undefined;
+      KMSInvalidStateException?: undefined;
+      KMSAccessDeniedException?: undefined;
+      KMSNotFoundException?: undefined;
+      KMSOptInRequired?: undefined;
+      KMSThrottlingException?: undefined;
       InternalFailureException: InternalFailureException;
     };
-export const SubscribeToShardEventStream = /*@__PURE__*/ T.EventStream(
-  S.Union([
-    S.Struct({ SubscribeToShardEvent: SubscribeToShardEvent }),
-    S.Struct({
-      ResourceNotFoundException: S.suspend(() => ResourceNotFoundException).annotate({
-        identifier: "ResourceNotFoundException",
-      }),
-    }),
-    S.Struct({
-      ResourceInUseException: S.suspend(() => ResourceInUseException).annotate({
-        identifier: "ResourceInUseException",
-      }),
-    }),
-    S.Struct({
-      KMSDisabledException: S.suspend(() => KMSDisabledException).annotate({
-        identifier: "KMSDisabledException",
-      }),
-    }),
-    S.Struct({
-      KMSInvalidStateException: S.suspend(() => KMSInvalidStateException).annotate({
-        identifier: "KMSInvalidStateException",
-      }),
-    }),
-    S.Struct({
-      KMSAccessDeniedException: S.suspend(() => KMSAccessDeniedException).annotate({
-        identifier: "KMSAccessDeniedException",
-      }),
-    }),
-    S.Struct({
-      KMSNotFoundException: S.suspend(() => KMSNotFoundException).annotate({
-        identifier: "KMSNotFoundException",
-      }),
-    }),
-    S.Struct({
-      KMSOptInRequired: S.suspend(() => KMSOptInRequired).annotate({
-        identifier: "KMSOptInRequired",
-      }),
-    }),
-    S.Struct({
-      KMSThrottlingException: S.suspend(() => KMSThrottlingException).annotate({
-        identifier: "KMSThrottlingException",
-      }),
-    }),
-    S.Struct({
-      InternalFailureException: S.suspend(() => InternalFailureException).annotate({
-        identifier: "InternalFailureException",
-      }),
-    }),
-  ]),
-) as any as S.Schema<stream.Stream<SubscribeToShardEventStream, Error, never>>;
 export interface SubscribeToShardOutput {
   EventStream: stream.Stream<SubscribeToShardEventStream, Error, never>;
 }
-export const SubscribeToShardOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ EventStream: SubscribeToShardEventStream }).pipe(ns),
-).annotate({ identifier: "SubscribeToShardOutput" }) as any as S.Schema<SubscribeToShardOutput>;
 export interface TagResourceInput {
   Tags: { [key: string]: string | undefined };
   ResourceARN: string;
-  StreamId?: string;
+  StreamId?: string | undefined;
 }
-export const TagResourceInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Tags: TagMap,
-    ResourceARN: S.String.pipe(T.ContextParam("ResourceARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "TagResourceInput" }) as any as S.Schema<TagResourceInput>;
 export interface TagResourceResponse {}
-export const TagResourceResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "TagResourceResponse",
-}) as any as S.Schema<TagResourceResponse>;
 export interface UntagResourceInput {
   TagKeys: string[];
   ResourceARN: string;
-  StreamId?: string;
+  StreamId?: string | undefined;
 }
-export const UntagResourceInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    TagKeys: TagKeyList,
-    ResourceARN: S.String.pipe(T.ContextParam("ResourceARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "UntagResourceInput" }) as any as S.Schema<UntagResourceInput>;
 export interface UntagResourceResponse {}
-export const UntagResourceResponse = /*@__PURE__*/ S.suspend(() => S.Struct({}).pipe(ns)).annotate({
-  identifier: "UntagResourceResponse",
-}) as any as S.Schema<UntagResourceResponse>;
 export type MinimumThroughputBillingCommitmentInputStatus = "ENABLED" | "DISABLED" | (string & {});
-export const MinimumThroughputBillingCommitmentInputStatus = S.String;
-
 export interface MinimumThroughputBillingCommitmentInput {
   Status: MinimumThroughputBillingCommitmentInputStatus;
 }
-export const MinimumThroughputBillingCommitmentInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ Status: MinimumThroughputBillingCommitmentInputStatus }),
-).annotate({
-  identifier: "MinimumThroughputBillingCommitmentInput",
-}) as any as S.Schema<MinimumThroughputBillingCommitmentInput>;
 export interface UpdateAccountSettingsInput {
   MinimumThroughputBillingCommitment: MinimumThroughputBillingCommitmentInput;
 }
-export const UpdateAccountSettingsInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ MinimumThroughputBillingCommitment: MinimumThroughputBillingCommitmentInput }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({
-  identifier: "UpdateAccountSettingsInput",
-}) as any as S.Schema<UpdateAccountSettingsInput>;
 export interface UpdateAccountSettingsOutput {
-  MinimumThroughputBillingCommitment?: MinimumThroughputBillingCommitmentOutput;
+  MinimumThroughputBillingCommitment?: MinimumThroughputBillingCommitmentOutput | undefined;
 }
-export const UpdateAccountSettingsOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    MinimumThroughputBillingCommitment: S.optional(MinimumThroughputBillingCommitmentOutput),
-  }).pipe(ns),
-).annotate({
-  identifier: "UpdateAccountSettingsOutput",
-}) as any as S.Schema<UpdateAccountSettingsOutput>;
 export interface S3DestinationUpdateInput {
   DataFreshnessInSeconds: number;
 }
-export const S3DestinationUpdateInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ DataFreshnessInSeconds: S.Number }),
-).annotate({ identifier: "S3DestinationUpdateInput" }) as any as S.Schema<S3DestinationUpdateInput>;
 export interface S3TablesDestinationUpdateInput {
   DataFreshnessInSeconds: number;
 }
-export const S3TablesDestinationUpdateInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ DataFreshnessInSeconds: S.Number }),
-).annotate({
-  identifier: "S3TablesDestinationUpdateInput",
-}) as any as S.Schema<S3TablesDestinationUpdateInput>;
 export interface CloudWatchLogsUpdateInput {
   Enabled: boolean;
-  LogGroupName?: string;
-  LogStreamName?: string;
+  LogGroupName?: string | undefined;
+  LogStreamName?: string | undefined;
 }
-export const CloudWatchLogsUpdateInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    Enabled: S.Boolean,
-    LogGroupName: S.optional(S.String),
-    LogStreamName: S.optional(S.String),
-  }),
-).annotate({
-  identifier: "CloudWatchLogsUpdateInput",
-}) as any as S.Schema<CloudWatchLogsUpdateInput>;
 export interface ChannelLoggingUpdateInput {
   CloudWatchLogs: CloudWatchLogsUpdateInput;
 }
-export const ChannelLoggingUpdateInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ CloudWatchLogs: CloudWatchLogsUpdateInput }),
-).annotate({
-  identifier: "ChannelLoggingUpdateInput",
-}) as any as S.Schema<ChannelLoggingUpdateInput>;
 export interface UpdateChannelInput {
   ChannelARN: string;
-  S3DestinationConfiguration?: S3DestinationUpdateInput;
-  S3TablesDestinationConfiguration?: S3TablesDestinationUpdateInput;
-  LoggingConfiguration?: ChannelLoggingUpdateInput;
+  S3DestinationConfiguration?: S3DestinationUpdateInput | undefined;
+  S3TablesDestinationConfiguration?: S3TablesDestinationUpdateInput | undefined;
+  LoggingConfiguration?: ChannelLoggingUpdateInput | undefined;
 }
-export const UpdateChannelInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    ChannelARN: S.String.pipe(T.ContextParam("ChannelARN")),
-    S3DestinationConfiguration: S.optional(S3DestinationUpdateInput),
-    S3TablesDestinationConfiguration: S.optional(S3TablesDestinationUpdateInput),
-    LoggingConfiguration: S.optional(ChannelLoggingUpdateInput),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "UpdateChannelInput" }) as any as S.Schema<UpdateChannelInput>;
 export interface UpdateChannelOutput {
   ChannelDescription: ChannelDescription;
 }
-export const UpdateChannelOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({ ChannelDescription: ChannelDescription }).pipe(ns),
-).annotate({ identifier: "UpdateChannelOutput" }) as any as S.Schema<UpdateChannelOutput>;
+export interface UpdateDeadLetterQueueRecordsVisibilityRequestEntry {
+  ReceiptHandle: string;
+  VisibilityTimeoutSeconds: number;
+}
+export type UpdateDeadLetterQueueRecordsVisibilityRequestEntryList =
+  UpdateDeadLetterQueueRecordsVisibilityRequestEntry[];
+export interface UpdateDeadLetterQueueRecordsVisibilityInput {
+  QueueARN: string;
+  Entries: UpdateDeadLetterQueueRecordsVisibilityRequestEntry[];
+}
+export interface UpdateDeadLetterQueueRecordsVisibilityResultEntry {
+  ReceiptHandle: string;
+}
+export type UpdateDeadLetterQueueRecordsVisibilityResultEntryList =
+  UpdateDeadLetterQueueRecordsVisibilityResultEntry[];
+export interface UpdateDeadLetterQueueRecordsVisibilityErrorEntry {
+  ReceiptHandle: string;
+  ErrorCode: string;
+  ErrorMessage?: string | undefined;
+}
+export type UpdateDeadLetterQueueRecordsVisibilityErrorEntryList =
+  UpdateDeadLetterQueueRecordsVisibilityErrorEntry[];
+export interface UpdateDeadLetterQueueRecordsVisibilityOutput {
+  Successful: UpdateDeadLetterQueueRecordsVisibilityResultEntry[];
+  Failed: UpdateDeadLetterQueueRecordsVisibilityErrorEntry[];
+}
 export interface UpdateMaxRecordSizeInput {
-  StreamARN?: string;
-  StreamId?: string;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
   MaxRecordSizeInKiB: number;
 }
-export const UpdateMaxRecordSizeInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-    MaxRecordSizeInKiB: S.Number,
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "UpdateMaxRecordSizeInput" }) as any as S.Schema<UpdateMaxRecordSizeInput>;
 export interface UpdateMaxRecordSizeResponse {}
-export const UpdateMaxRecordSizeResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "UpdateMaxRecordSizeResponse",
-}) as any as S.Schema<UpdateMaxRecordSizeResponse>;
+export interface UpdateQueueInput {
+  QueueARN: string;
+  QueueAttributes: QueueAttributes;
+}
+export interface UpdateQueueOutput {
+  QueueDescription: QueueDescription;
+}
+export interface UpdateQueueRecordsVisibilityRequestEntry {
+  ReceiptHandle: string;
+  VisibilityTimeoutSeconds: number;
+}
+export type UpdateQueueRecordsVisibilityRequestEntryList =
+  UpdateQueueRecordsVisibilityRequestEntry[];
+export interface UpdateQueueRecordsVisibilityInput {
+  QueueARN: string;
+  Entries: UpdateQueueRecordsVisibilityRequestEntry[];
+}
+export interface UpdateQueueRecordsVisibilityResultEntry {
+  ReceiptHandle: string;
+}
+export type UpdateQueueRecordsVisibilityResultEntryList = UpdateQueueRecordsVisibilityResultEntry[];
+export interface UpdateQueueRecordsVisibilityErrorEntry {
+  ReceiptHandle: string;
+  ErrorCode: string;
+  ErrorMessage?: string | undefined;
+}
+export type UpdateQueueRecordsVisibilityErrorEntryList = UpdateQueueRecordsVisibilityErrorEntry[];
+export interface UpdateQueueRecordsVisibilityOutput {
+  Successful: UpdateQueueRecordsVisibilityResultEntry[];
+  Failed: UpdateQueueRecordsVisibilityErrorEntry[];
+}
 export type ScalingType = "UNIFORM_SCALING" | (string & {});
-export const ScalingType = S.String;
-
 export interface UpdateShardCountInput {
-  StreamName?: string;
+  StreamName?: string | undefined;
   TargetShardCount: number;
   ScalingType: ScalingType;
-  StreamARN?: string;
-  StreamId?: string;
+  StreamARN?: string | undefined;
+  StreamId?: string | undefined;
 }
-export const UpdateShardCountInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    TargetShardCount: S.Number,
-    ScalingType: ScalingType,
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "UpdateShardCountInput" }) as any as S.Schema<UpdateShardCountInput>;
 export interface UpdateShardCountOutput {
-  StreamName?: string;
-  CurrentShardCount?: number;
-  TargetShardCount?: number;
-  StreamARN?: string;
+  StreamName?: string | undefined;
+  CurrentShardCount?: number | undefined;
+  TargetShardCount?: number | undefined;
+  StreamARN?: string | undefined;
 }
-export const UpdateShardCountOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamName: S.optional(S.String),
-    CurrentShardCount: S.optional(S.Number),
-    TargetShardCount: S.optional(S.Number),
-    StreamARN: S.optional(S.String),
-  }).pipe(ns),
-).annotate({ identifier: "UpdateShardCountOutput" }) as any as S.Schema<UpdateShardCountOutput>;
 export interface UpdateStreamModeInput {
   StreamARN: string;
-  StreamId?: string;
+  StreamId?: string | undefined;
   StreamModeDetails: StreamModeDetails;
-  WarmThroughputMiBps?: number;
+  WarmThroughputMiBps?: number | undefined;
 }
-export const UpdateStreamModeInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamARN: S.String.pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-    StreamModeDetails: StreamModeDetails,
-    WarmThroughputMiBps: S.optional(S.Number),
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({ identifier: "UpdateStreamModeInput" }) as any as S.Schema<UpdateStreamModeInput>;
 export interface UpdateStreamModeResponse {}
-export const UpdateStreamModeResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({ identifier: "UpdateStreamModeResponse" }) as any as S.Schema<UpdateStreamModeResponse>;
 export interface UpdateStreamRecordDistributionStrategyInput {
   StreamARN: string;
-  StreamId?: string;
+  StreamId?: string | undefined;
   RecordDistributionStrategy: RecordDistributionStrategy;
 }
-export const UpdateStreamRecordDistributionStrategyInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamARN: S.String.pipe(T.ContextParam("StreamARN")),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-    RecordDistributionStrategy: RecordDistributionStrategy,
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({
-  identifier: "UpdateStreamRecordDistributionStrategyInput",
-}) as any as S.Schema<UpdateStreamRecordDistributionStrategyInput>;
 export interface UpdateStreamRecordDistributionStrategyResponse {}
-export const UpdateStreamRecordDistributionStrategyResponse = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({}).pipe(ns),
-).annotate({
-  identifier: "UpdateStreamRecordDistributionStrategyResponse",
-}) as any as S.Schema<UpdateStreamRecordDistributionStrategyResponse>;
 export interface UpdateStreamWarmThroughputInput {
-  StreamARN?: string;
-  StreamName?: string;
-  StreamId?: string;
+  StreamARN?: string | undefined;
+  StreamName?: string | undefined;
+  StreamId?: string | undefined;
   WarmThroughputMiBps: number;
 }
-export const UpdateStreamWarmThroughputInput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
-    StreamName: S.optional(S.String),
-    StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
-    WarmThroughputMiBps: S.Number,
-  }).pipe(
-    T.all(
-      ns,
-      T.Http({ method: "POST", uri: "/" }),
-      svc,
-      auth,
-      proto,
-      ver,
-      rules,
-      T.StaticContextParams({ OperationType: { value: "control" } }),
-    ),
-  ),
-).annotate({
-  identifier: "UpdateStreamWarmThroughputInput",
-}) as any as S.Schema<UpdateStreamWarmThroughputInput>;
 export interface UpdateStreamWarmThroughputOutput {
-  StreamARN?: string;
-  StreamName?: string;
-  WarmThroughput?: WarmThroughputObject;
+  StreamARN?: string | undefined;
+  StreamName?: string | undefined;
+  WarmThroughput?: WarmThroughputObject | undefined;
 }
-export const UpdateStreamWarmThroughputOutput = /*@__PURE__*/ S.suspend(() =>
-  S.Struct({
-    StreamARN: S.optional(S.String),
-    StreamName: S.optional(S.String),
-    WarmThroughput: S.optional(WarmThroughputObject),
-  }).pipe(ns),
-).annotate({
-  identifier: "UpdateStreamWarmThroughputOutput",
-}) as any as S.Schema<UpdateStreamWarmThroughputOutput>;
+export type AcknowledgeDeadLetterQueueRecordsError =
+  | AccessDeniedException
+  | InternalFailureException
+  | InvalidArgumentException
+  | ResourceNotFoundException
+  | ThrottlingException
+  | CommonErrors;
+/**
+ * Acknowledges up to 10 dead-letter records in the specified queue, so the
+ * queue doesn't return them again. The result for each entry is reported individually
+ * in the response.
+ *
+ * Acknowledging a record does not affect the record in the data stream. That record remains available to stream consumers and to other queues on the same stream for the rest of its retention period.
+ *
+ * Because the request can result in a combination of successful and unsuccessful entries, check the `Failed` list even when the call returns an HTTP status code of `200`.
+ */
+export const acknowledgeDeadLetterQueueRecords: API.OperationMethod<
+  AcknowledgeDeadLetterQueueRecordsInput & RegionInput,
+  AcknowledgeDeadLetterQueueRecordsOutput,
+  AcknowledgeDeadLetterQueueRecordsError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(0, __c0, 0) as any as S.Schema<AcknowledgeDeadLetterQueueRecordsInput>,
+  output: __S(36, __c1, 4) as any as S.Schema<AcknowledgeDeadLetterQueueRecordsOutput>,
+  errors: [
+    AccessDeniedException,
+    InternalFailureException,
+    InvalidArgumentException,
+    ResourceNotFoundException,
+    ThrottlingException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "AcknowledgeDeadLetterQueueRecords",
+  telemetry: TELEMETRY,
+  span: "AcknowledgeDeadLetterQueueRecords",
+}));
+
+export type AcknowledgeQueueRecordsError =
+  | AccessDeniedException
+  | InternalFailureException
+  | InvalidArgumentException
+  | ResourceNotFoundException
+  | ThrottlingException
+  | CommonErrors;
+/**
+ * Acknowledges up to 10 records from the specified queue. After a record is acknowledged,
+ * the queue does not deliver it again. The result for each entry is reported individually in
+ * the response.
+ *
+ * Acknowledging a record does not affect the record in the data stream. That record remains available to stream consumers and to other queues on the same stream for the rest of its retention period.
+ *
+ * Because the request can result in a combination of successful and unsuccessful entries, check the `Failed` list even when the call returns an HTTP status code of `200`.
+ *
+ * On rare occasions, you can receive a record again after you acknowledge it. Design your
+ * queue consumer to be idempotent, so that processing the same record more than once is
+ * safe.
+ */
+export const acknowledgeQueueRecords: API.OperationMethod<
+  AcknowledgeQueueRecordsInput & RegionInput,
+  AcknowledgeQueueRecordsOutput,
+  AcknowledgeQueueRecordsError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(64, __c2, 0) as any as S.Schema<AcknowledgeQueueRecordsInput>,
+  output: __S(36, __c1, 4) as any as S.Schema<AcknowledgeQueueRecordsOutput>,
+  errors: [
+    AccessDeniedException,
+    InternalFailureException,
+    InvalidArgumentException,
+    ResourceNotFoundException,
+    ThrottlingException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "AcknowledgeQueueRecords",
+  telemetry: TELEMETRY,
+  span: "AcknowledgeQueueRecords",
+}));
+
 export type AddTagsToStreamError =
   | AccessDeniedException
   | InvalidArgumentException
@@ -3216,13 +2497,13 @@ export type AddTagsToStreamError =
  * account.
  */
 export const addTagsToStream: API.OperationMethod<
-  AddTagsToStreamInput,
+  AddTagsToStreamInput & RegionInput,
   AddTagsToStreamResponse,
   AddTagsToStreamError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: AddTagsToStreamInput,
-  output: AddTagsToStreamResponse,
+  input: __S(96, __c3, 0) as any as S.Schema<AddTagsToStreamInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<AddTagsToStreamResponse>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
@@ -3230,9 +2511,18 @@ export const addTagsToStream: API.OperationMethod<
     ResourceInUseException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "AddTagsToStream",
+  telemetry: TELEMETRY,
+  span: {
+    op: "AddTagsToStream",
+    input: {
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+    },
+  },
 }));
 
 export type CreateChannelError =
@@ -3263,13 +2553,13 @@ export type CreateChannelError =
  * This operation has a call limit of 5 transactions per second (TPS) for each Amazon Web Services account. Exceeding 5 TPS results in a `LimitExceededException`.
  */
 export const createChannel: API.OperationMethod<
-  CreateChannelInput,
+  CreateChannelInput & RegionInput,
   CreateChannelOutput,
   CreateChannelError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateChannelInput,
-  output: CreateChannelOutput,
+  input: __S(196, __c6, 4) as any as S.Schema<CreateChannelInput>,
+  output: __S(240, __c7, 16) as any as S.Schema<CreateChannelOutput>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
@@ -3284,9 +2574,88 @@ export const createChannel: API.OperationMethod<
     ResourceNotFoundException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateChannel",
+  telemetry: TELEMETRY,
+  span: "CreateChannel",
+}));
+
+export type CreateQueueError =
+  | AccessDeniedException
+  | InternalFailureException
+  | InvalidArgumentException
+  | LimitExceededException
+  | ResourceInUseException
+  | ResourceNotFoundException
+  | ValidationException
+  | CommonErrors;
+/**
+ * Creates a queue on the specified data stream. A queue delivers records from the stream to
+ * a queue consumer, tracks the delivery state of each record, and redelivers any record that
+ * is not acknowledged before its visibility timeout expires.
+ *
+ * A queue does not extend how long the stream keeps a record. When a record reaches the
+ * end of the data stream's retention period, the queue stops delivering it.
+ *
+ * Your queue consumer calls ReceiveQueueRecords to receive up to 10
+ * records at a time. After it processes records, it calls
+ * AcknowledgeQueueRecords so the queue does not deliver them
+ * again.
+ *
+ * Queues are supported only on data streams in on-demand capacity mode.
+ *
+ * Creating a queue does not change how producers write to the stream, and it does not change
+ * how existing stream consumers read from it. A queue counts as a registered consumer on the
+ * stream and shares the stream's registered consumer limit with enhanced fan-out
+ * consumers: 20 on On-demand Standard and 50 on On-demand Advantage.
+ *
+ * Use `StartingPosition` to set the position in the stream where delivery
+ * begins. The default is `LATEST`.
+ *
+ * `CreateQueue` is an asynchronous operation. Upon receiving a
+ * `CreateQueue` request, Amazon Kinesis Data Streams immediately returns a queue
+ * description with a `QueueStatus` of `CREATING`. After the queue is
+ * created, Kinesis Data Streams sets the `QueueStatus` to `ACTIVE`.
+ * You can begin receiving records after the queue is `ACTIVE`. Use
+ * DescribeQueue to check the status of the queue.
+ *
+ * Each queue has built-in dead-letter handling. When a record has been received
+ * `MaxReceiveCount` times without being acknowledged, it becomes a dead-letter
+ * record, and ReceiveQueueRecords no longer returns it. You work with
+ * dead-letter records through a separate set of operations that use the same queue ARN: ReceiveDeadLetterQueueRecords,
+ * AcknowledgeDeadLetterQueueRecords,
+ * UpdateDeadLetterQueueRecordsVisibility, and
+ * RestoreDeadLetterQueueRecords.
+ *
+ * Dead-letter handling is enabled by default, with a `MaxReceiveCount` of 6. To
+ * use a different value, or to turn dead-letter handling off, specify
+ * `DeadLetterConfiguration` in `QueueAttributes`.
+ */
+export const createQueue: API.OperationMethod<
+  CreateQueueInput & RegionInput,
+  CreateQueueOutput,
+  CreateQueueError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(256, __c8, 0) as any as S.Schema<CreateQueueInput>,
+  output: __S(294, __c9, 6) as any as S.Schema<CreateQueueOutput>,
+  errors: [
+    AccessDeniedException,
+    InternalFailureException,
+    InvalidArgumentException,
+    LimitExceededException,
+    ResourceInUseException,
+    ResourceNotFoundException,
+    ValidationException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "CreateQueue",
+  telemetry: TELEMETRY,
+  span: "CreateQueue",
 }));
 
 export type CreateStreamError =
@@ -3303,7 +2672,7 @@ export type CreateStreamError =
  *
  * You can create your data stream using either on-demand or provisioned capacity mode. Data streams with an on-demand mode require no capacity planning and automatically scale to handle gigabytes of write and read throughput per minute. With the on-demand mode, Kinesis Data Streams automatically manages the shards in order to provide the necessary throughput.
  *
- * If you'd still like to proactively scale your on-demand data stream’s capacity, you can unlock the warm throughput feature for on-demand data streams by enabling `MinimumThroughputBillingCommitment` for your account. Once your account has `MinimumThroughputBillingCommitment` enabled, you can specify the warm throughput in MiB per second that your stream can support in writes.
+ * If you'd still like to proactively scale your on-demand data stream's capacity, you can unlock the warm throughput feature for on-demand data streams by enabling `MinimumThroughputBillingCommitment` for your account. Once your account has `MinimumThroughputBillingCommitment` enabled, you can specify the warm throughput in MiB per second that your stream can support in writes.
  *
  * For the data streams with a provisioned mode, you must specify the number of shards for the data stream. Each shard can support reads up to five transactions per second, up to a maximum data read total of 2 MiB per second. Each shard can support writes up to 1,000 records per second, up to a maximum data write total of 1 MiB per second. If the amount of data input increases or decreases, you can add or remove shards.
  *
@@ -3334,25 +2703,28 @@ export type CreateStreamError =
  * CreateStream has a limit of five transactions per second per
  * account.
  *
- * You can add tags to the stream when making a `CreateStream` request by setting the `Tags` parameter. If you pass the `Tags` parameter, in addition to having the `kinesis:CreateStream` permission, you must also have the `kinesis:AddTagsToStream` permission for the stream that will be created. The `kinesis:TagResource` permission won’t work to tag streams on creation. Tags will take effect from the `CREATING` status of the stream, but you can't make any updates to the tags until the stream is in `ACTIVE` state.
+ * You can add tags to the stream when making a `CreateStream` request by setting the `Tags` parameter. If you pass the `Tags` parameter, in addition to having the `kinesis:CreateStream` permission, you must also have the `kinesis:AddTagsToStream` permission for the stream that will be created. The `kinesis:TagResource` permission won't work to tag streams on creation. Tags will take effect from the `CREATING` status of the stream, but you can't make any updates to the tags until the stream is in `ACTIVE` state.
  */
 export const createStream: API.OperationMethod<
-  CreateStreamInput,
+  CreateStreamInput & RegionInput,
   CreateStreamResponse,
   CreateStreamError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: CreateStreamInput,
-  output: CreateStreamResponse,
+  input: __S(320, __c10, 0) as any as S.Schema<CreateStreamInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<CreateStreamResponse>,
   errors: [
     InvalidArgumentException,
     LimitExceededException,
     ResourceInUseException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "CreateStream",
+  telemetry: TELEMETRY,
+  span: { op: "CreateStream", input: { StreamName: [{ name: "aws.kinesis.stream_name" }] } },
 }));
 
 export type DecreaseStreamRetentionPeriodError =
@@ -3376,13 +2748,13 @@ export type DecreaseStreamRetentionPeriodError =
  * than 24 hours is inaccessible.
  */
 export const decreaseStreamRetentionPeriod: API.OperationMethod<
-  DecreaseStreamRetentionPeriodInput,
+  DecreaseStreamRetentionPeriodInput & RegionInput,
   DecreaseStreamRetentionPeriodResponse,
   DecreaseStreamRetentionPeriodError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DecreaseStreamRetentionPeriodInput,
-  output: DecreaseStreamRetentionPeriodResponse,
+  input: __S(384, __c12, 0) as any as S.Schema<DecreaseStreamRetentionPeriodInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<DecreaseStreamRetentionPeriodResponse>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
@@ -3390,9 +2762,18 @@ export const decreaseStreamRetentionPeriod: API.OperationMethod<
     ResourceInUseException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DecreaseStreamRetentionPeriod",
+  telemetry: TELEMETRY,
+  span: {
+    op: "DecreaseStreamRetentionPeriod",
+    input: {
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+    },
+  },
 }));
 
 export type DeleteChannelError =
@@ -3410,13 +2791,13 @@ export type DeleteChannelError =
  * This operation has a call limit of 5 transactions per second (TPS) for each Amazon Web Services account. Exceeding 5 TPS results in a `LimitExceededException`.
  */
 export const deleteChannel: API.OperationMethod<
-  DeleteChannelInput,
+  DeleteChannelInput & RegionInput,
   DeleteChannelResponse,
   DeleteChannelError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteChannelInput,
-  output: DeleteChannelResponse,
+  input: __S(416, __c13, 0) as any as S.Schema<DeleteChannelInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<DeleteChannelResponse>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
@@ -3424,43 +2805,103 @@ export const deleteChannel: API.OperationMethod<
     ResourceNotFoundException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteChannel",
+  telemetry: TELEMETRY,
+  span: "DeleteChannel",
+}));
+
+export type DeleteQueueError =
+  | AccessDeniedException
+  | InternalFailureException
+  | InvalidArgumentException
+  | LimitExceededException
+  | ResourceNotFoundException
+  | ValidationException
+  | CommonErrors;
+/**
+ * Deletes the specified queue. Records that are in flight when you delete the queue are not
+ * delivered again, and receipt handles issued by the queue stop being valid.
+ *
+ * Deleting a queue does not delete the data stream the queue was created on, and does not
+ * delete any records in that stream. Those records remain available to stream consumers and
+ * to other queues on the same stream for the rest of their retention period.
+ *
+ * `DeleteQueue` is an asynchronous operation. Upon receiving a
+ * `DeleteQueue` request, Amazon Kinesis Data Streams sets the
+ * `QueueStatus` to `DELETING`. The queue is deleted when the operation
+ * completes. A queue in the `DELETING` state does not deliver records.
+ *
+ * You must delete every queue on a data stream before you can delete the stream, or switch
+ * it from on-demand to provisioned capacity mode.
+ */
+export const deleteQueue: API.OperationMethod<
+  DeleteQueueInput & RegionInput,
+  DeleteQueueResponse,
+  DeleteQueueError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(448, __c14, 0) as any as S.Schema<DeleteQueueInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<DeleteQueueResponse>,
+  errors: [
+    AccessDeniedException,
+    InternalFailureException,
+    InvalidArgumentException,
+    LimitExceededException,
+    ResourceNotFoundException,
+    ValidationException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "DeleteQueue",
+  telemetry: TELEMETRY,
+  span: "DeleteQueue",
 }));
 
 export type DeleteResourcePolicyError =
   | AccessDeniedException
+  | InternalFailureException
   | InvalidArgumentException
   | LimitExceededException
   | ResourceInUseException
   | ResourceNotFoundException
+  | ValidationException
   | CommonErrors;
 /**
- * Delete a policy for the specified data stream or consumer. Request patterns can be one of the following:
+ * Delete a policy for the specified data stream, consumer, or queue. Request patterns can be one of the following:
  *
  * - Data stream pattern: `arn:aws.*:kinesis:.*:\d{12}:.*stream/\S+`
  *
  * - Consumer pattern: `^(arn):aws.*:kinesis:.*:\d{12}:.*stream\/[a-zA-Z0-9_.-]+\/consumer\/[a-zA-Z0-9_.-]+:[0-9]+`
+ *
+ * - Queue pattern: `arn:aws.*:kinesis:.*:\d{12}:queue/\S+`
  */
 export const deleteResourcePolicy: API.OperationMethod<
-  DeleteResourcePolicyInput,
+  DeleteResourcePolicyInput & RegionInput,
   DeleteResourcePolicyResponse,
   DeleteResourcePolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteResourcePolicyInput,
-  output: DeleteResourcePolicyResponse,
+  input: __S(480, __c15, 0) as any as S.Schema<DeleteResourcePolicyInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<DeleteResourcePolicyResponse>,
   errors: [
     AccessDeniedException,
+    InternalFailureException,
     InvalidArgumentException,
     LimitExceededException,
     ResourceInUseException,
     ResourceNotFoundException,
+    ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteResourcePolicy",
+  telemetry: TELEMETRY,
+  span: "DeleteResourcePolicy",
 }));
 
 export type DeleteStreamError =
@@ -3492,6 +2933,8 @@ export type DeleteStreamError =
  * When you delete a stream, any shards in that stream are also deleted, and any tags are
  * dissociated from the stream.
  *
+ * Before you can delete a data stream that has queues, you must delete every queue on the stream with DeleteQueue.
+ *
  * You can use the DescribeStreamSummary operation to check the state
  * of the stream, which is returned in `StreamStatus`.
  *
@@ -3499,13 +2942,13 @@ export type DeleteStreamError =
  * account.
  */
 export const deleteStream: API.OperationMethod<
-  DeleteStreamInput,
+  DeleteStreamInput & RegionInput,
   DeleteStreamResponse,
   DeleteStreamError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeleteStreamInput,
-  output: DeleteStreamResponse,
+  input: __S(512, __c16, 0) as any as S.Schema<DeleteStreamInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<DeleteStreamResponse>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
@@ -3513,9 +2956,18 @@ export const deleteStream: API.OperationMethod<
     ResourceInUseException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeleteStream",
+  telemetry: TELEMETRY,
+  span: {
+    op: "DeleteStream",
+    input: {
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+    },
+  },
 }));
 
 export type DeregisterStreamConsumerError =
@@ -3535,17 +2987,23 @@ export type DeregisterStreamConsumerError =
  * This operation has a limit of five transactions per second per stream.
  */
 export const deregisterStreamConsumer: API.OperationMethod<
-  DeregisterStreamConsumerInput,
+  DeregisterStreamConsumerInput & RegionInput,
   DeregisterStreamConsumerResponse,
   DeregisterStreamConsumerError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DeregisterStreamConsumerInput,
-  output: DeregisterStreamConsumerResponse,
+  input: __S(544, __c17, 0) as any as S.Schema<DeregisterStreamConsumerInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<DeregisterStreamConsumerResponse>,
   errors: [InvalidArgumentException, LimitExceededException, ResourceNotFoundException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DeregisterStreamConsumer",
+  telemetry: TELEMETRY,
+  span: {
+    op: "DeregisterStreamConsumer",
+    input: { StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }] },
+  },
 }));
 
 export type DescribeAccountSettingsError = LimitExceededException | CommonErrors;
@@ -3555,17 +3013,20 @@ export type DescribeAccountSettingsError = LimitExceededException | CommonErrors
  * This API has a call limit of 5 transactions per second (TPS) for each Amazon Web Services account. TPS over 5 will initiate the `LimitExceededException`.
  */
 export const describeAccountSettings: API.OperationMethod<
-  DescribeAccountSettingsInput,
+  DescribeAccountSettingsInput & RegionInput,
   DescribeAccountSettingsOutput,
   DescribeAccountSettingsError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DescribeAccountSettingsInput,
-  output: DescribeAccountSettingsOutput,
+  input: __S(576, __c18, 0) as any as S.Schema<DescribeAccountSettingsInput>,
+  output: __S(609, __c19, 1) as any as S.Schema<DescribeAccountSettingsOutput>,
   errors: [LimitExceededException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DescribeAccountSettings",
+  telemetry: TELEMETRY,
+  span: "DescribeAccountSettings",
 }));
 
 export type DescribeChannelError =
@@ -3583,13 +3044,13 @@ export type DescribeChannelError =
  * This operation has a call limit of 5 transactions per second (TPS) for each Amazon Web Services account. Exceeding 5 TPS results in a `LimitExceededException`.
  */
 export const describeChannel: API.OperationMethod<
-  DescribeChannelInput,
+  DescribeChannelInput & RegionInput,
   DescribeChannelOutput,
   DescribeChannelError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DescribeChannelInput,
-  output: DescribeChannelOutput,
+  input: __S(640, __c20, 0) as any as S.Schema<DescribeChannelInput>,
+  output: __S(240, __c7, 16) as any as S.Schema<DescribeChannelOutput>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
@@ -3597,9 +3058,12 @@ export const describeChannel: API.OperationMethod<
     ResourceNotFoundException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DescribeChannel",
+  telemetry: TELEMETRY,
+  span: "DescribeChannel",
 }));
 
 export type DescribeLimitsError = LimitExceededException | CommonErrors;
@@ -3612,17 +3076,56 @@ export type DescribeLimitsError = LimitExceededException | CommonErrors;
  * This operation has a limit of one transaction per second per account.
  */
 export const describeLimits: API.OperationMethod<
-  DescribeLimitsInput,
+  DescribeLimitsInput & RegionInput,
   DescribeLimitsOutput,
   DescribeLimitsError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DescribeLimitsInput,
-  output: DescribeLimitsOutput,
+  input: __S(672, __c21, 0) as any as S.Schema<DescribeLimitsInput>,
+  output: __S(673, __c21, 1) as any as S.Schema<DescribeLimitsOutput>,
   errors: [LimitExceededException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DescribeLimits",
+  telemetry: TELEMETRY,
+  span: "DescribeLimits",
+}));
+
+export type DescribeQueueError =
+  | AccessDeniedException
+  | InternalFailureException
+  | InvalidArgumentException
+  | LimitExceededException
+  | ResourceNotFoundException
+  | ValidationException
+  | CommonErrors;
+/**
+ * Returns a description of the specified queue, including its status, the data stream it
+ * delivers records from, and its configuration attributes.
+ */
+export const describeQueue: API.OperationMethod<
+  DescribeQueueInput & RegionInput,
+  DescribeQueueOutput,
+  DescribeQueueError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(704, __c22, 0) as any as S.Schema<DescribeQueueInput>,
+  output: __S(294, __c9, 6) as any as S.Schema<DescribeQueueOutput>,
+  errors: [
+    AccessDeniedException,
+    InternalFailureException,
+    InvalidArgumentException,
+    LimitExceededException,
+    ResourceNotFoundException,
+    ValidationException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "DescribeQueue",
+  telemetry: TELEMETRY,
+  span: "DescribeQueue",
 }));
 
 export type DescribeStreamError =
@@ -3661,22 +3164,31 @@ export type DescribeStreamError =
  * This operation has a limit of 10 transactions per second per account.
  */
 export const describeStream: API.OperationMethod<
-  DescribeStreamInput,
+  DescribeStreamInput & RegionInput,
   DescribeStreamOutput,
   DescribeStreamError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DescribeStreamInput,
-  output: DescribeStreamOutput,
+  input: __S(736, __c23, 0) as any as S.Schema<DescribeStreamInput>,
+  output: __S(738, __c23, 2) as any as S.Schema<DescribeStreamOutput>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
     LimitExceededException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DescribeStream",
+  telemetry: TELEMETRY,
+  span: {
+    op: "DescribeStream",
+    input: {
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+    },
+  },
 }));
 
 export type DescribeStreamConsumerError =
@@ -3698,17 +3210,23 @@ export type DescribeStreamConsumerError =
  * When making a cross-account call with `DescribeStreamConsumer`, make sure to provide the ARN of the consumer.
  */
 export const describeStreamConsumer: API.OperationMethod<
-  DescribeStreamConsumerInput,
+  DescribeStreamConsumerInput & RegionInput,
   DescribeStreamConsumerOutput,
   DescribeStreamConsumerError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DescribeStreamConsumerInput,
-  output: DescribeStreamConsumerOutput,
+  input: __S(896, __c28, 0) as any as S.Schema<DescribeStreamConsumerInput>,
+  output: __S(898, __c28, 2) as any as S.Schema<DescribeStreamConsumerOutput>,
   errors: [InvalidArgumentException, LimitExceededException, ResourceNotFoundException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DescribeStreamConsumer",
+  telemetry: TELEMETRY,
+  span: {
+    op: "DescribeStreamConsumer",
+    input: { StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }] },
+  },
 }));
 
 export type DescribeStreamSummaryError =
@@ -3733,22 +3251,31 @@ export type DescribeStreamSummaryError =
  * account.
  */
 export const describeStreamSummary: API.OperationMethod<
-  DescribeStreamSummaryInput,
+  DescribeStreamSummaryInput & RegionInput,
   DescribeStreamSummaryOutput,
   DescribeStreamSummaryError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DescribeStreamSummaryInput,
-  output: DescribeStreamSummaryOutput,
+  input: __S(928, __c29, 0) as any as S.Schema<DescribeStreamSummaryInput>,
+  output: __S(930, __c29, 2) as any as S.Schema<DescribeStreamSummaryOutput>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
     LimitExceededException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DescribeStreamSummary",
+  telemetry: TELEMETRY,
+  span: {
+    op: "DescribeStreamSummary",
+    input: {
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+    },
+  },
 }));
 
 export type DisableEnhancedMonitoringError =
@@ -3766,13 +3293,13 @@ export type DisableEnhancedMonitoringError =
  * `StreamARN` input parameter when you invoke this API.
  */
 export const disableEnhancedMonitoring: API.OperationMethod<
-  DisableEnhancedMonitoringInput,
+  DisableEnhancedMonitoringInput & RegionInput,
   EnhancedMonitoringOutput,
   DisableEnhancedMonitoringError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: DisableEnhancedMonitoringInput,
-  output: EnhancedMonitoringOutput,
+  input: __S(992, __c31, 0) as any as S.Schema<DisableEnhancedMonitoringInput>,
+  output: __S(1024, __c32, 0) as any as S.Schema<EnhancedMonitoringOutput>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
@@ -3780,9 +3307,18 @@ export const disableEnhancedMonitoring: API.OperationMethod<
     ResourceInUseException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "DisableEnhancedMonitoring",
+  telemetry: TELEMETRY,
+  span: {
+    op: "DisableEnhancedMonitoring",
+    input: {
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+    },
+  },
 }));
 
 export type EnableEnhancedMonitoringError =
@@ -3800,13 +3336,13 @@ export type EnableEnhancedMonitoringError =
  * `StreamARN` input parameter when you invoke this API.
  */
 export const enableEnhancedMonitoring: API.OperationMethod<
-  EnableEnhancedMonitoringInput,
+  EnableEnhancedMonitoringInput & RegionInput,
   EnhancedMonitoringOutput,
   EnableEnhancedMonitoringError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: EnableEnhancedMonitoringInput,
-  output: EnhancedMonitoringOutput,
+  input: __S(1056, __c33, 0) as any as S.Schema<EnableEnhancedMonitoringInput>,
+  output: __S(1024, __c32, 0) as any as S.Schema<EnhancedMonitoringOutput>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
@@ -3814,9 +3350,18 @@ export const enableEnhancedMonitoring: API.OperationMethod<
     ResourceInUseException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "EnableEnhancedMonitoring",
+  telemetry: TELEMETRY,
+  span: {
+    op: "EnableEnhancedMonitoring",
+    input: {
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+    },
+  },
 }));
 
 export type GetRecordsError =
@@ -3899,13 +3444,13 @@ export type GetRecordsError =
  * This operation has a limit of five transactions per second per shard.
  */
 export const getRecords: API.OperationMethod<
-  GetRecordsInput,
+  GetRecordsInput & RegionInput,
   GetRecordsOutput,
   GetRecordsError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetRecordsInput,
-  output: GetRecordsOutput,
+  input: __S(1088, __c34, 0) as any as S.Schema<GetRecordsInput>,
+  output: __S(1089, __c34, 1) as any as S.Schema<GetRecordsOutput>,
   errors: [
     AccessDeniedException,
     DryRunOperationException,
@@ -3921,43 +3466,58 @@ export const getRecords: API.OperationMethod<
     ProvisionedThroughputExceededException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetRecords",
+  telemetry: TELEMETRY,
+  span: {
+    op: "GetRecords",
+    input: { StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }] },
+  },
 }));
 
 export type GetResourcePolicyError =
   | AccessDeniedException
+  | InternalFailureException
   | InvalidArgumentException
   | LimitExceededException
   | ResourceInUseException
   | ResourceNotFoundException
+  | ValidationException
   | CommonErrors;
 /**
- * Returns a policy attached to the specified data stream or consumer. Request patterns can be one of the following:
+ * Returns a policy attached to the specified data stream, consumer, or queue. Request patterns can be one of the following:
  *
  * - Data stream pattern: `arn:aws.*:kinesis:.*:\d{12}:.*stream/\S+`
  *
  * - Consumer pattern: `^(arn):aws.*:kinesis:.*:\d{12}:.*stream\/[a-zA-Z0-9_.-]+\/consumer\/[a-zA-Z0-9_.-]+:[0-9]+`
+ *
+ * - Queue pattern: `arn:aws.*:kinesis:.*:\d{12}:queue/\S+`
  */
 export const getResourcePolicy: API.OperationMethod<
-  GetResourcePolicyInput,
+  GetResourcePolicyInput & RegionInput,
   GetResourcePolicyOutput,
   GetResourcePolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetResourcePolicyInput,
-  output: GetResourcePolicyOutput,
+  input: __S(1184, __c37, 0) as any as S.Schema<GetResourcePolicyInput>,
+  output: __S(1185, __c37, 1) as any as S.Schema<GetResourcePolicyOutput>,
   errors: [
     AccessDeniedException,
+    InternalFailureException,
     InvalidArgumentException,
     LimitExceededException,
     ResourceInUseException,
     ResourceNotFoundException,
+    ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetResourcePolicy",
+  telemetry: TELEMETRY,
+  span: "GetResourcePolicy",
 }));
 
 export type GetShardIteratorError =
@@ -4014,13 +3574,13 @@ export type GetShardIteratorError =
  * account per open shard.
  */
 export const getShardIterator: API.OperationMethod<
-  GetShardIteratorInput,
+  GetShardIteratorInput & RegionInput,
   GetShardIteratorOutput,
   GetShardIteratorError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: GetShardIteratorInput,
-  output: GetShardIteratorOutput,
+  input: __S(1216, __c38, 0) as any as S.Schema<GetShardIteratorInput>,
+  output: __S(1217, __c38, 1) as any as S.Schema<GetShardIteratorOutput>,
   errors: [
     AccessDeniedException,
     DryRunOperationException,
@@ -4029,9 +3589,18 @@ export const getShardIterator: API.OperationMethod<
     ProvisionedThroughputExceededException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "GetShardIterator",
+  telemetry: TELEMETRY,
+  span: {
+    op: "GetShardIterator",
+    input: {
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+    },
+  },
 }));
 
 export type IncreaseStreamRetentionPeriodError =
@@ -4058,13 +3627,13 @@ export type IncreaseStreamRetentionPeriodError =
  * hours remains inaccessible to consumer applications.
  */
 export const increaseStreamRetentionPeriod: API.OperationMethod<
-  IncreaseStreamRetentionPeriodInput,
+  IncreaseStreamRetentionPeriodInput & RegionInput,
   IncreaseStreamRetentionPeriodResponse,
   IncreaseStreamRetentionPeriodError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: IncreaseStreamRetentionPeriodInput,
-  output: IncreaseStreamRetentionPeriodResponse,
+  input: __S(1248, __c39, 0) as any as S.Schema<IncreaseStreamRetentionPeriodInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<IncreaseStreamRetentionPeriodResponse>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
@@ -4072,9 +3641,18 @@ export const increaseStreamRetentionPeriod: API.OperationMethod<
     ResourceInUseException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "IncreaseStreamRetentionPeriod",
+  telemetry: TELEMETRY,
+  span: {
+    op: "IncreaseStreamRetentionPeriod",
+    input: {
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+    },
+  },
 }));
 
 export type ListChannelsError =
@@ -4092,14 +3670,14 @@ export type ListChannelsError =
  * This operation has a call limit of 5 transactions per second (TPS) for each Amazon Web Services account. Exceeding 5 TPS results in a `LimitExceededException`.
  */
 export const listChannels: API.PaginatedOperationMethod<
-  ListChannelsInput,
+  ListChannelsInput & RegionInput,
   ListChannelsOutput,
   ListChannelsError,
   Credentials | HttpClient.HttpClient,
   ChannelSummary
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListChannelsInput,
-  output: ListChannelsOutput,
+  input: __S(1280, __c40, 0) as any as S.Schema<ListChannelsInput>,
+  output: __S(1283, __c40, 3) as any as S.Schema<ListChannelsOutput>,
   errors: [
     AccessDeniedException,
     ExpiredNextTokenException,
@@ -4107,6 +3685,7 @@ export const listChannels: API.PaginatedOperationMethod<
     LimitExceededException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListChannels",
@@ -4116,6 +3695,55 @@ export const listChannels: API.PaginatedOperationMethod<
     items: "ChannelSummaries",
     pageSize: "MaxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: "ListChannels",
+})) as any;
+
+export type ListQueuesError =
+  | AccessDeniedException
+  | ExpiredNextTokenException
+  | InternalFailureException
+  | InvalidArgumentException
+  | LimitExceededException
+  | ValidationException
+  | CommonErrors;
+/**
+ * Returns a summary of each queue in the Amazon Web Services account and Region used by the
+ * request. Use `StreamFilter` to list only the queues on a particular data
+ * stream.
+ *
+ * If the response contains a `NextToken`, more queues are available. Call
+ * `ListQueues` again with that value to retrieve the next page.
+ */
+export const listQueues: API.PaginatedOperationMethod<
+  ListQueuesInput & RegionInput,
+  ListQueuesOutput,
+  ListQueuesError,
+  Credentials | HttpClient.HttpClient,
+  QueueSummary
+> = /*@__PURE__*/ API.makePaginated(() => ({
+  input: __S(1344, __c42, 0) as any as S.Schema<ListQueuesInput>,
+  output: __S(1347, __c42, 3) as any as S.Schema<ListQueuesOutput>,
+  errors: [
+    AccessDeniedException,
+    ExpiredNextTokenException,
+    InternalFailureException,
+    InvalidArgumentException,
+    LimitExceededException,
+    ValidationException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "ListQueues",
+  pagination: {
+    inputToken: "NextToken",
+    outputToken: "NextToken",
+    items: "QueueSummaries",
+    pageSize: "MaxResults",
+  } as const,
+  telemetry: TELEMETRY,
+  span: "ListQueues",
 })) as any;
 
 export type ListShardsError =
@@ -4144,13 +3772,13 @@ export type ListShardsError =
  * IAM.
  */
 export const listShards: API.OperationMethod<
-  ListShardsInput,
+  ListShardsInput & RegionInput,
   ListShardsOutput,
   ListShardsError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: ListShardsInput,
-  output: ListShardsOutput,
+  input: __S(1377, __c43, 1) as any as S.Schema<ListShardsInput>,
+  output: __S(1378, __c43, 2) as any as S.Schema<ListShardsOutput>,
   errors: [
     AccessDeniedException,
     ExpiredNextTokenException,
@@ -4159,9 +3787,18 @@ export const listShards: API.OperationMethod<
     ResourceInUseException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListShards",
+  telemetry: TELEMETRY,
+  span: {
+    op: "ListShards",
+    input: {
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+    },
+  },
 }));
 
 export type ListStreamConsumersError =
@@ -4178,14 +3815,14 @@ export type ListStreamConsumersError =
  * This operation has a limit of 5 transactions per second per stream.
  */
 export const listStreamConsumers: API.PaginatedOperationMethod<
-  ListStreamConsumersInput,
+  ListStreamConsumersInput & RegionInput,
   ListStreamConsumersOutput,
   ListStreamConsumersError,
   Credentials | HttpClient.HttpClient,
   unknown
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListStreamConsumersInput,
-  output: ListStreamConsumersOutput,
+  input: __S(1408, __c44, 0) as any as S.Schema<ListStreamConsumersInput>,
+  output: __S(1410, __c44, 2) as any as S.Schema<ListStreamConsumersOutput>,
   errors: [
     ExpiredNextTokenException,
     InvalidArgumentException,
@@ -4193,6 +3830,7 @@ export const listStreamConsumers: API.PaginatedOperationMethod<
     ResourceInUseException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListStreamConsumers",
@@ -4201,6 +3839,11 @@ export const listStreamConsumers: API.PaginatedOperationMethod<
     outputToken: "NextToken",
     pageSize: "MaxResults",
   } as const,
+  telemetry: TELEMETRY,
+  span: {
+    op: "ListStreamConsumers",
+    input: { StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }] },
+  },
 })) as any;
 
 export type ListStreamsError =
@@ -4229,51 +3872,64 @@ export type ListStreamsError =
  * account.
  */
 export const listStreams: API.PaginatedOperationMethod<
-  ListStreamsInput,
+  ListStreamsInput & RegionInput,
   ListStreamsOutput,
   ListStreamsError,
   Credentials | HttpClient.HttpClient,
   unknown
 > = /*@__PURE__*/ API.makePaginated(() => ({
-  input: ListStreamsInput,
-  output: ListStreamsOutput,
+  input: __S(1472, __c46, 0) as any as S.Schema<ListStreamsInput>,
+  output: __S(1475, __c46, 3) as any as S.Schema<ListStreamsOutput>,
   errors: [ExpiredNextTokenException, InvalidArgumentException, LimitExceededException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListStreams",
   pagination: { inputToken: "NextToken", outputToken: "NextToken", pageSize: "Limit" } as const,
+  telemetry: TELEMETRY,
+  span: "ListStreams",
 })) as any;
 
 export type ListTagsForResourceError =
   | AccessDeniedException
+  | InternalFailureException
   | InvalidArgumentException
   | LimitExceededException
   | ResourceInUseException
   | ResourceNotFoundException
+  | ValidationException
   | CommonErrors;
 /**
  * List all tags added to the specified Kinesis resource. Each tag is a label consisting of a user-defined key and value. Tags can help you manage, identify, organize, search for, and filter resources.
  *
+ * The Kinesis resource can be a data stream, a queue, or an enhanced fan-out
+ * consumer.
+ *
  * For more information about tagging Kinesis resources, see Tag your Amazon Kinesis Data Streams resources.
  */
 export const listTagsForResource: API.OperationMethod<
-  ListTagsForResourceInput,
+  ListTagsForResourceInput & RegionInput,
   ListTagsForResourceOutput,
   ListTagsForResourceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: ListTagsForResourceInput,
-  output: ListTagsForResourceOutput,
+  input: __S(1504, __c47, 0) as any as S.Schema<ListTagsForResourceInput>,
+  output: __S(1505, __c47, 1) as any as S.Schema<ListTagsForResourceOutput>,
   errors: [
     AccessDeniedException,
+    InternalFailureException,
     InvalidArgumentException,
     LimitExceededException,
     ResourceInUseException,
     ResourceNotFoundException,
+    ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListTagsForResource",
+  telemetry: TELEMETRY,
+  span: "ListTagsForResource",
 }));
 
 export type ListTagsForStreamError =
@@ -4291,22 +3947,31 @@ export type ListTagsForStreamError =
  * `StreamARN` input parameter when you invoke this API.
  */
 export const listTagsForStream: API.OperationMethod<
-  ListTagsForStreamInput,
+  ListTagsForStreamInput & RegionInput,
   ListTagsForStreamOutput,
   ListTagsForStreamError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: ListTagsForStreamInput,
-  output: ListTagsForStreamOutput,
+  input: __S(1568, __c49, 0) as any as S.Schema<ListTagsForStreamInput>,
+  output: __S(1569, __c49, 1) as any as S.Schema<ListTagsForStreamOutput>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
     LimitExceededException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "ListTagsForStream",
+  telemetry: TELEMETRY,
+  span: {
+    op: "ListTagsForStream",
+    input: {
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+    },
+  },
 }));
 
 export type MergeShardsError =
@@ -4365,13 +4030,13 @@ export type MergeShardsError =
  * `MergeShards` has a limit of five transactions per second per account.
  */
 export const mergeShards: API.OperationMethod<
-  MergeShardsInput,
+  MergeShardsInput & RegionInput,
   MergeShardsResponse,
   MergeShardsError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: MergeShardsInput,
-  output: MergeShardsResponse,
+  input: __S(1600, __c50, 0) as any as S.Schema<MergeShardsInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<MergeShardsResponse>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
@@ -4380,9 +4045,18 @@ export const mergeShards: API.OperationMethod<
     ResourceNotFoundException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "MergeShards",
+  telemetry: TELEMETRY,
+  span: {
+    op: "MergeShards",
+    input: {
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+    },
+  },
 }));
 
 export type PutRecordError =
@@ -4448,13 +4122,13 @@ export type PutRecordError =
  * to a stream. You can use IncreaseStreamRetentionPeriod or DecreaseStreamRetentionPeriod to modify this retention period.
  */
 export const putRecord: API.OperationMethod<
-  PutRecordInput,
+  PutRecordInput & RegionInput,
   PutRecordOutput,
   PutRecordError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: PutRecordInput,
-  output: PutRecordOutput,
+  input: __S(1632, __c51, 0) as any as S.Schema<PutRecordInput>,
+  output: __S(1633, __c51, 1) as any as S.Schema<PutRecordOutput>,
   errors: [
     AccessDeniedException,
     DryRunOperationException,
@@ -4469,9 +4143,18 @@ export const putRecord: API.OperationMethod<
     ProvisionedThroughputExceededException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "PutRecord",
+  telemetry: TELEMETRY,
+  span: {
+    op: "PutRecord",
+    input: {
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+    },
+  },
 }));
 
 export type PutRecordsError =
@@ -4560,13 +4243,13 @@ export type PutRecordsError =
  * to a stream. You can use IncreaseStreamRetentionPeriod or DecreaseStreamRetentionPeriod to modify this retention period.
  */
 export const putRecords: API.OperationMethod<
-  PutRecordsInput,
+  PutRecordsInput & RegionInput,
   PutRecordsOutput,
   PutRecordsError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: PutRecordsInput,
-  output: PutRecordsOutput,
+  input: __S(1666, __c52, 2) as any as S.Schema<PutRecordsInput>,
+  output: __S(1669, __c52, 5) as any as S.Schema<PutRecordsOutput>,
   errors: [
     AccessDeniedException,
     DryRunOperationException,
@@ -4581,20 +4264,31 @@ export const putRecords: API.OperationMethod<
     ProvisionedThroughputExceededException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "PutRecords",
+  telemetry: TELEMETRY,
+  span: {
+    op: "PutRecords",
+    input: {
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+    },
+  },
 }));
 
 export type PutResourcePolicyError =
   | AccessDeniedException
+  | InternalFailureException
   | InvalidArgumentException
   | LimitExceededException
   | ResourceInUseException
   | ResourceNotFoundException
+  | ValidationException
   | CommonErrors;
 /**
- * Attaches a resource-based policy to a data stream or registered consumer. If you are using an identity other than the root user of
+ * Attaches a resource-based policy to a data stream, a queue, or an enhanced fan-out consumer. If you are using an identity other than the root user of
  * the Amazon Web Services account that owns the resource, the calling identity must have the `PutResourcePolicy` permissions on the
  * specified Kinesis Data Streams resource and belong to the owner's account in order to use this operation.
  * If you don't have `PutResourcePolicy` permissions, Amazon Kinesis Data Streams returns a `403 Access Denied error`.
@@ -4606,26 +4300,162 @@ export type PutResourcePolicyError =
  *
  * - Consumer pattern: `^(arn):aws.*:kinesis:.*:\d{12}:.*stream\/[a-zA-Z0-9_.-]+\/consumer\/[a-zA-Z0-9_.-]+:[0-9]+`
  *
+ * - Queue pattern: `arn:aws.*:kinesis:.*:\d{12}:queue/\S+`
+ *
  * For more information, see Controlling Access to Amazon Kinesis Data Streams Resources Using IAM.
  */
 export const putResourcePolicy: API.OperationMethod<
-  PutResourcePolicyInput,
+  PutResourcePolicyInput & RegionInput,
   PutResourcePolicyResponse,
   PutResourcePolicyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: PutResourcePolicyInput,
-  output: PutResourcePolicyResponse,
+  input: __S(1696, __c53, 0) as any as S.Schema<PutResourcePolicyInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<PutResourcePolicyResponse>,
   errors: [
     AccessDeniedException,
+    InternalFailureException,
     InvalidArgumentException,
     LimitExceededException,
     ResourceInUseException,
     ResourceNotFoundException,
+    ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "PutResourcePolicy",
+  telemetry: TELEMETRY,
+  span: "PutResourcePolicy",
+}));
+
+export type ReceiveDeadLetterQueueRecordsError =
+  | AccessDeniedException
+  | InternalFailureException
+  | InvalidArgumentException
+  | KMSAccessDeniedException
+  | KMSDisabledException
+  | KMSInvalidStateException
+  | KMSNotFoundException
+  | KMSOptInRequired
+  | KMSThrottlingException
+  | ResourceNotFoundException
+  | ThrottlingException
+  | CommonErrors;
+/**
+ * Receives up to 10 dead-letter records from the specified queue. Each queue has built-in
+ * dead-letter handling: when a record has been received `MaxReceiveCount` times
+ * without being acknowledged, it becomes a dead-letter record, which usually means your queue
+ * consumer could not process it. The dead-letter record stays in the same queue, and
+ * ReceiveQueueRecords no longer returns it.
+ *
+ * Dead-letter records carry the same data and partition key as when
+ * they were first delivered, and are returned with a receipt handle. Use the receipt
+ * handle to acknowledge the record with
+ * AcknowledgeDeadLetterQueueRecords, which discards it, to change its
+ * visibility with UpdateDeadLetterQueueRecordsVisibility, or to restore
+ * it with RestoreDeadLetterQueueRecords, which returns it to the normal
+ * receive path so that ReceiveQueueRecords can return it again.
+ *
+ * Use this operation to inspect the records your queue consumer could not process, so you
+ * can correct the cause and then either acknowledge or restore them.
+ *
+ * A queue delivers dead-letter records while it is in the `ACTIVE`
+ * state.
+ */
+export const receiveDeadLetterQueueRecords: API.OperationMethod<
+  ReceiveDeadLetterQueueRecordsInput & RegionInput,
+  ReceiveDeadLetterQueueRecordsOutput,
+  ReceiveDeadLetterQueueRecordsError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(1728, __c54, 0) as any as S.Schema<ReceiveDeadLetterQueueRecordsInput>,
+  output: __S(1762, __c55, 2) as any as S.Schema<ReceiveDeadLetterQueueRecordsOutput>,
+  errors: [
+    AccessDeniedException,
+    InternalFailureException,
+    InvalidArgumentException,
+    KMSAccessDeniedException,
+    KMSDisabledException,
+    KMSInvalidStateException,
+    KMSNotFoundException,
+    KMSOptInRequired,
+    KMSThrottlingException,
+    ResourceNotFoundException,
+    ThrottlingException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "ReceiveDeadLetterQueueRecords",
+  telemetry: TELEMETRY,
+  span: "ReceiveDeadLetterQueueRecords",
+}));
+
+export type ReceiveQueueRecordsError =
+  | AccessDeniedException
+  | InternalFailureException
+  | InvalidArgumentException
+  | KMSAccessDeniedException
+  | KMSDisabledException
+  | KMSInvalidStateException
+  | KMSNotFoundException
+  | KMSOptInRequired
+  | KMSThrottlingException
+  | ResourceNotFoundException
+  | ThrottlingException
+  | CommonErrors;
+/**
+ * Receives up to 10 records from the specified queue. Each record is returned with a
+ * receipt handle, which is the identifier you use to acknowledge the record or change its
+ * visibility.
+ *
+ * A record returned by `ReceiveQueueRecords` becomes in flight: it is not visible
+ * to any consumer instance for the duration of its visibility timeout, so subsequent
+ * receive requests do not return it while your queue consumer processes it. Acknowledge the record with
+ * AcknowledgeQueueRecords when you finish processing it. A record that is
+ * not acknowledged before its visibility timeout expires becomes visible in the queue again
+ * and can be received by any consumer instance.
+ *
+ * Use `WaitTimeSeconds` to control how long the call waits for a record to
+ * become visible before returning. If a record becomes visible sooner, the call returns
+ * sooner. If the wait time expires and no records are visible, the call returns an empty
+ * list of records.
+ *
+ * Records are not necessarily received in the order they were written to the data
+ * stream.
+ *
+ * A queue delivers records while it is in the `ACTIVE` state.
+ *
+ * On rare occasions, a queue can deliver a record more than once. Design your queue consumer to be idempotent, so that processing the same record more than once is safe.
+ */
+export const receiveQueueRecords: API.OperationMethod<
+  ReceiveQueueRecordsInput & RegionInput,
+  ReceiveQueueRecordsOutput,
+  ReceiveQueueRecordsError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(1792, __c56, 0) as any as S.Schema<ReceiveQueueRecordsInput>,
+  output: __S(1762, __c55, 2) as any as S.Schema<ReceiveQueueRecordsOutput>,
+  errors: [
+    AccessDeniedException,
+    InternalFailureException,
+    InvalidArgumentException,
+    KMSAccessDeniedException,
+    KMSDisabledException,
+    KMSInvalidStateException,
+    KMSNotFoundException,
+    KMSOptInRequired,
+    KMSThrottlingException,
+    ResourceNotFoundException,
+    ThrottlingException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "ReceiveQueueRecords",
+  telemetry: TELEMETRY,
+  span: "ReceiveQueueRecords",
 }));
 
 export type RegisterStreamConsumerError =
@@ -4643,11 +4473,14 @@ export type RegisterStreamConsumerError =
  *
  * You can add tags to the registered consumer when making a `RegisterStreamConsumer` request by setting the `Tags` parameter. If you pass the `Tags` parameter, in addition to having the `kinesis:RegisterStreamConsumer` permission, you must also have the `kinesis:TagResource` permission for the consumer that will be registered. Tags will take effect from the `CREATING` status of the consumer.
  *
- * With On-demand Advantage streams, you can register up to 50 consumers per stream to use Enhanced Fan-out. With On-demand Standard and Provisioned streams, you can register up to 20 consumers per stream to use Enhanced Fan-out. A given consumer can only be
- * registered with one stream at a time.
+ * With On-demand Advantage streams, you can register up to 50 consumers per stream to use
+ * enhanced fan-out. With On-demand Standard and Provisioned streams, you can register up
+ * to 20 consumers per stream to use enhanced fan-out. Queues share this limit with
+ * enhanced fan-out consumers: both count as registered consumers on the stream. A given
+ * consumer can only be registered with one stream at a time.
  *
- * For an example of how to use this operation, see Enhanced Fan-Out
- * Using the Kinesis Data Streams API.
+ * For an example of how to use this operation, see Develop enhanced fan-out consumers
+ * with the Amazon Web Services SDK for Java.
  *
  * The use of this operation has a limit of five transactions per second per account.
  * Also, only 5 consumers can be created simultaneously. In other words, you cannot have
@@ -4656,22 +4489,28 @@ export type RegisterStreamConsumerError =
  * `LimitExceededException`.
  */
 export const registerStreamConsumer: API.OperationMethod<
-  RegisterStreamConsumerInput,
+  RegisterStreamConsumerInput & RegionInput,
   RegisterStreamConsumerOutput,
   RegisterStreamConsumerError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: RegisterStreamConsumerInput,
-  output: RegisterStreamConsumerOutput,
+  input: __S(1824, __c57, 0) as any as S.Schema<RegisterStreamConsumerInput>,
+  output: __S(1825, __c57, 1) as any as S.Schema<RegisterStreamConsumerOutput>,
   errors: [
     InvalidArgumentException,
     LimitExceededException,
     ResourceInUseException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "RegisterStreamConsumer",
+  telemetry: TELEMETRY,
+  span: {
+    op: "RegisterStreamConsumer",
+    input: { StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }] },
+  },
 }));
 
 export type RemoveTagsFromStreamError =
@@ -4695,13 +4534,13 @@ export type RemoveTagsFromStreamError =
  * account.
  */
 export const removeTagsFromStream: API.OperationMethod<
-  RemoveTagsFromStreamInput,
+  RemoveTagsFromStreamInput & RegionInput,
   RemoveTagsFromStreamResponse,
   RemoveTagsFromStreamError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: RemoveTagsFromStreamInput,
-  output: RemoveTagsFromStreamResponse,
+  input: __S(1856, __c58, 0) as any as S.Schema<RemoveTagsFromStreamInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<RemoveTagsFromStreamResponse>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
@@ -4709,9 +4548,59 @@ export const removeTagsFromStream: API.OperationMethod<
     ResourceInUseException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "RemoveTagsFromStream",
+  telemetry: TELEMETRY,
+  span: {
+    op: "RemoveTagsFromStream",
+    input: {
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+    },
+  },
+}));
+
+export type RestoreDeadLetterQueueRecordsError =
+  | AccessDeniedException
+  | InternalFailureException
+  | InvalidArgumentException
+  | ResourceNotFoundException
+  | ThrottlingException
+  | CommonErrors;
+/**
+ * Restores up to 10 dead-letter records in the specified queue. Restoring a record clears
+ * its dead-letter state and resets its receive count, so
+ * ReceiveQueueRecords can return it again, up to `MaxReceiveCount` times before it becomes a dead-letter record
+ * again. The result for each entry is reported individually in the response.
+ *
+ * Restore records after you have corrected the condition that prevented your queue consumer
+ * from processing them.
+ *
+ * Because the request can result in a combination of successful and unsuccessful entries, check the `Failed` list even when the call returns an HTTP status code of `200`.
+ */
+export const restoreDeadLetterQueueRecords: API.OperationMethod<
+  RestoreDeadLetterQueueRecordsInput & RegionInput,
+  RestoreDeadLetterQueueRecordsOutput,
+  RestoreDeadLetterQueueRecordsError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(1888, __c59, 0) as any as S.Schema<RestoreDeadLetterQueueRecordsInput>,
+  output: __S(36, __c1, 4) as any as S.Schema<RestoreDeadLetterQueueRecordsOutput>,
+  errors: [
+    AccessDeniedException,
+    InternalFailureException,
+    InvalidArgumentException,
+    ResourceNotFoundException,
+    ThrottlingException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "RestoreDeadLetterQueueRecords",
+  telemetry: TELEMETRY,
+  span: "RestoreDeadLetterQueueRecords",
 }));
 
 export type SplitShardError =
@@ -4776,13 +4665,13 @@ export type SplitShardError =
  * `SplitShard` has a limit of five transactions per second per account.
  */
 export const splitShard: API.OperationMethod<
-  SplitShardInput,
+  SplitShardInput & RegionInput,
   SplitShardResponse,
   SplitShardError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: SplitShardInput,
-  output: SplitShardResponse,
+  input: __S(1920, __c60, 0) as any as S.Schema<SplitShardInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<SplitShardResponse>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
@@ -4791,9 +4680,18 @@ export const splitShard: API.OperationMethod<
     ResourceNotFoundException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "SplitShard",
+  telemetry: TELEMETRY,
+  span: {
+    op: "SplitShard",
+    input: {
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+    },
+  },
 }));
 
 export type StartStreamEncryptionError =
@@ -4835,13 +4733,13 @@ export type StartStreamEncryptionError =
  * `PutRecord` or `PutRecords`.
  */
 export const startStreamEncryption: API.OperationMethod<
-  StartStreamEncryptionInput,
+  StartStreamEncryptionInput & RegionInput,
   StartStreamEncryptionResponse,
   StartStreamEncryptionError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: StartStreamEncryptionInput,
-  output: StartStreamEncryptionResponse,
+  input: __S(1952, __c61, 0) as any as S.Schema<StartStreamEncryptionInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<StartStreamEncryptionResponse>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
@@ -4855,9 +4753,18 @@ export const startStreamEncryption: API.OperationMethod<
     ResourceInUseException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "StartStreamEncryption",
+  telemetry: TELEMETRY,
+  span: {
+    op: "StartStreamEncryption",
+    input: {
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+    },
+  },
 }));
 
 export type StopStreamEncryptionError =
@@ -4892,13 +4799,13 @@ export type StopStreamEncryptionError =
  * response from `PutRecord` or `PutRecords`.
  */
 export const stopStreamEncryption: API.OperationMethod<
-  StopStreamEncryptionInput,
+  StopStreamEncryptionInput & RegionInput,
   StopStreamEncryptionResponse,
   StopStreamEncryptionError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: StopStreamEncryptionInput,
-  output: StopStreamEncryptionResponse,
+  input: __S(1984, __c62, 0) as any as S.Schema<StopStreamEncryptionInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<StopStreamEncryptionResponse>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
@@ -4906,9 +4813,18 @@ export const stopStreamEncryption: API.OperationMethod<
     ResourceInUseException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "StopStreamEncryption",
+  telemetry: TELEMETRY,
+  span: {
+    op: "StopStreamEncryption",
+    input: {
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+    },
+  },
 }));
 
 export type SubscribeToShardError =
@@ -4945,17 +4861,17 @@ export type SubscribeToShardError =
  * the previous connection expires or fails with a
  * `ResourceInUseException`.
  *
- * For an example of how to use this operation, see Enhanced Fan-Out
- * Using the Kinesis Data Streams API.
+ * For an example of how to use this operation, see Develop enhanced fan-out consumers
+ * with the Amazon Web Services SDK for Java.
  */
 export const subscribeToShard: API.OperationMethod<
-  SubscribeToShardInput,
+  SubscribeToShardInput & RegionInput,
   SubscribeToShardOutput,
   SubscribeToShardError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: SubscribeToShardInput,
-  output: SubscribeToShardOutput,
+  input: __S(2017, __c63, 1) as any as S.Schema<SubscribeToShardInput>,
+  output: __S(2020, __c63, 4) as any as S.Schema<SubscribeToShardOutput>,
   errors: [
     AccessDeniedException,
     DryRunOperationException,
@@ -4964,69 +4880,92 @@ export const subscribeToShard: API.OperationMethod<
     ResourceInUseException,
     ResourceNotFoundException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "SubscribeToShard",
+  telemetry: TELEMETRY,
+  span: "SubscribeToShard",
 }));
 
 export type TagResourceError =
   | AccessDeniedException
+  | InternalFailureException
   | InvalidArgumentException
   | LimitExceededException
   | ResourceInUseException
   | ResourceNotFoundException
+  | ValidationException
   | CommonErrors;
 /**
  * Adds or updates tags for the specified Kinesis resource. Each tag is a label consisting of a user-defined key and value. Tags can help you manage, identify, organize, search for, and filter resources. You can assign up to 50 tags to a Kinesis resource.
+ *
+ * The Kinesis resource can be a data stream, a queue, or an enhanced fan-out
+ * consumer.
  */
 export const tagResource: API.OperationMethod<
-  TagResourceInput,
+  TagResourceInput & RegionInput,
   TagResourceResponse,
   TagResourceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: TagResourceInput,
-  output: TagResourceResponse,
+  input: __S(2048, __c64, 0) as any as S.Schema<TagResourceInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<TagResourceResponse>,
   errors: [
     AccessDeniedException,
+    InternalFailureException,
     InvalidArgumentException,
     LimitExceededException,
     ResourceInUseException,
     ResourceNotFoundException,
+    ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "TagResource",
+  telemetry: TELEMETRY,
+  span: "TagResource",
 }));
 
 export type UntagResourceError =
   | AccessDeniedException
+  | InternalFailureException
   | InvalidArgumentException
   | LimitExceededException
   | ResourceInUseException
   | ResourceNotFoundException
+  | ValidationException
   | CommonErrors;
 /**
  * Removes tags from the specified Kinesis resource. Removed tags are deleted and can't be recovered after this operation completes successfully.
+ *
+ * The Kinesis resource can be a data stream, a queue, or an enhanced fan-out
+ * consumer.
  */
 export const untagResource: API.OperationMethod<
-  UntagResourceInput,
+  UntagResourceInput & RegionInput,
   UntagResourceResponse,
   UntagResourceError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UntagResourceInput,
-  output: UntagResourceResponse,
+  input: __S(2080, __c65, 0) as any as S.Schema<UntagResourceInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<UntagResourceResponse>,
   errors: [
     AccessDeniedException,
+    InternalFailureException,
     InvalidArgumentException,
     LimitExceededException,
     ResourceInUseException,
     ResourceNotFoundException,
+    ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UntagResource",
+  telemetry: TELEMETRY,
+  span: "UntagResource",
 }));
 
 export type UpdateAccountSettingsError =
@@ -5037,7 +4976,7 @@ export type UpdateAccountSettingsError =
 /**
  * Updates the account-level settings for Amazon Kinesis Data Streams.
  *
- * Updating account settings is a synchronous operation. Upon receiving the request, Kinesis Data Streams will return immediately with your account’s updated settings.
+ * Updating account settings is a synchronous operation. Upon receiving the request, Kinesis Data Streams will return immediately with your account's updated settings.
  *
  * **API limits**
  *
@@ -5046,17 +4985,20 @@ export type UpdateAccountSettingsError =
  * - This API has a call limit of 5 transactions per second (TPS) for each Amazon Web Services account. TPS over 5 will initiate the `LimitExceededException`.
  */
 export const updateAccountSettings: API.OperationMethod<
-  UpdateAccountSettingsInput,
+  UpdateAccountSettingsInput & RegionInput,
   UpdateAccountSettingsOutput,
   UpdateAccountSettingsError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateAccountSettingsInput,
-  output: UpdateAccountSettingsOutput,
+  input: __S(2113, __c66, 1) as any as S.Schema<UpdateAccountSettingsInput>,
+  output: __S(609, __c19, 1) as any as S.Schema<UpdateAccountSettingsOutput>,
   errors: [InvalidArgumentException, LimitExceededException, ValidationException],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateAccountSettings",
+  telemetry: TELEMETRY,
+  span: "UpdateAccountSettings",
 }));
 
 export type UpdateChannelError =
@@ -5075,13 +5017,13 @@ export type UpdateChannelError =
  * This operation has a call limit of 5 transactions per second (TPS) for each Amazon Web Services account. Exceeding 5 TPS results in a `LimitExceededException`.
  */
 export const updateChannel: API.OperationMethod<
-  UpdateChannelInput,
+  UpdateChannelInput & RegionInput,
   UpdateChannelOutput,
   UpdateChannelError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateChannelInput,
-  output: UpdateChannelOutput,
+  input: __S(2145, __c67, 1) as any as S.Schema<UpdateChannelInput>,
+  output: __S(240, __c7, 16) as any as S.Schema<UpdateChannelOutput>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
@@ -5090,9 +5032,49 @@ export const updateChannel: API.OperationMethod<
     ResourceNotFoundException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateChannel",
+  telemetry: TELEMETRY,
+  span: "UpdateChannel",
+}));
+
+export type UpdateDeadLetterQueueRecordsVisibilityError =
+  | AccessDeniedException
+  | InternalFailureException
+  | InvalidArgumentException
+  | ResourceNotFoundException
+  | ThrottlingException
+  | CommonErrors;
+/**
+ * Changes the visibility timeout of up to 10 dead-letter records that you have received
+ * from the specified queue but not yet acknowledged. The result for each entry is reported
+ * individually in the response.
+ *
+ * Because the request can result in a combination of successful and unsuccessful entries, check the `Failed` list even when the call returns an HTTP status code of `200`.
+ */
+export const updateDeadLetterQueueRecordsVisibility: API.OperationMethod<
+  UpdateDeadLetterQueueRecordsVisibilityInput & RegionInput,
+  UpdateDeadLetterQueueRecordsVisibilityOutput,
+  UpdateDeadLetterQueueRecordsVisibilityError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(2176, __c68, 0) as any as S.Schema<UpdateDeadLetterQueueRecordsVisibilityInput>,
+  output: __S(36, __c1, 4) as any as S.Schema<UpdateDeadLetterQueueRecordsVisibilityOutput>,
+  errors: [
+    AccessDeniedException,
+    InternalFailureException,
+    InvalidArgumentException,
+    ResourceNotFoundException,
+    ThrottlingException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "UpdateDeadLetterQueueRecordsVisibility",
+  telemetry: TELEMETRY,
+  span: "UpdateDeadLetterQueueRecordsVisibility",
 }));
 
 export type UpdateMaxRecordSizeError =
@@ -5107,13 +5089,13 @@ export type UpdateMaxRecordSizeError =
  * This allows you to update the `MaxRecordSize` of a single record that you can write to, and read from a stream. You can ingest and digest single records up to 10240 KiB.
  */
 export const updateMaxRecordSize: API.OperationMethod<
-  UpdateMaxRecordSizeInput,
+  UpdateMaxRecordSizeInput & RegionInput,
   UpdateMaxRecordSizeResponse,
   UpdateMaxRecordSizeError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateMaxRecordSizeInput,
-  output: UpdateMaxRecordSizeResponse,
+  input: __S(2240, __c70, 0) as any as S.Schema<UpdateMaxRecordSizeInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<UpdateMaxRecordSizeResponse>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
@@ -5122,9 +5104,110 @@ export const updateMaxRecordSize: API.OperationMethod<
     ResourceNotFoundException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateMaxRecordSize",
+  telemetry: TELEMETRY,
+  span: {
+    op: "UpdateMaxRecordSize",
+    input: { StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }] },
+  },
+}));
+
+export type UpdateQueueError =
+  | AccessDeniedException
+  | InternalFailureException
+  | InvalidArgumentException
+  | LimitExceededException
+  | ResourceInUseException
+  | ResourceNotFoundException
+  | ValidationException
+  | CommonErrors;
+/**
+ * Updates the configuration attributes of the specified queue. You can change the queue's
+ * visibility timeout, its dead-letter handling configuration, or both.
+ *
+ * A new visibility timeout applies to records received after the update completes. Records
+ * that are already in flight keep the visibility timeout they were received with. To change
+ * the visibility timeout of a record that is already in flight, use
+ * UpdateQueueRecordsVisibility.
+ *
+ * `UpdateQueue` is an asynchronous operation. Upon receiving an
+ * `UpdateQueue` request, Amazon Kinesis Data Streams sets the
+ * `QueueStatus` to `UPDATING`, and sets it back to
+ * `ACTIVE` when the update is complete. You can continue to receive and
+ * acknowledge records while the queue is `UPDATING`.
+ *
+ * You can't change the data stream or the starting position of a queue after you create
+ * it. To read from a different stream or position, create a new queue.
+ */
+export const updateQueue: API.OperationMethod<
+  UpdateQueueInput & RegionInput,
+  UpdateQueueOutput,
+  UpdateQueueError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(2272, __c71, 0) as any as S.Schema<UpdateQueueInput>,
+  output: __S(294, __c9, 6) as any as S.Schema<UpdateQueueOutput>,
+  errors: [
+    AccessDeniedException,
+    InternalFailureException,
+    InvalidArgumentException,
+    LimitExceededException,
+    ResourceInUseException,
+    ResourceNotFoundException,
+    ValidationException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "UpdateQueue",
+  telemetry: TELEMETRY,
+  span: "UpdateQueue",
+}));
+
+export type UpdateQueueRecordsVisibilityError =
+  | AccessDeniedException
+  | InternalFailureException
+  | InvalidArgumentException
+  | ResourceNotFoundException
+  | ThrottlingException
+  | CommonErrors;
+/**
+ * Changes the visibility timeout of up to 10 records that you have received from the
+ * specified queue but not yet acknowledged. The result for each entry is reported
+ * individually in the response.
+ *
+ * Extend the visibility timeout of a record when your queue consumer needs more time to
+ * finish processing it, so the record does not become visible and get redelivered while it is
+ * still being processed. Set the visibility timeout to `0` to make a record
+ * visible in the queue immediately, so that it can be received again without waiting for its
+ * current timeout to expire.
+ *
+ * Because the request can result in a combination of successful and unsuccessful entries, check the `Failed` list even when the call returns an HTTP status code of `200`.
+ */
+export const updateQueueRecordsVisibility: API.OperationMethod<
+  UpdateQueueRecordsVisibilityInput & RegionInput,
+  UpdateQueueRecordsVisibilityOutput,
+  UpdateQueueRecordsVisibilityError,
+  Credentials | HttpClient.HttpClient
+> = /*@__PURE__*/ API.make(() => ({
+  input: __S(2304, __c72, 0) as any as S.Schema<UpdateQueueRecordsVisibilityInput>,
+  output: __S(36, __c1, 4) as any as S.Schema<UpdateQueueRecordsVisibilityOutput>,
+  errors: [
+    AccessDeniedException,
+    InternalFailureException,
+    InvalidArgumentException,
+    ResourceNotFoundException,
+    ThrottlingException,
+  ],
+  serviceErrors: AwsServiceErrors,
+  protocol: AwsProtocol,
+  retry: Retry,
+  operationName: "UpdateQueueRecordsVisibility",
+  telemetry: TELEMETRY,
+  span: "UpdateQueueRecordsVisibility",
 }));
 
 export type UpdateShardCountError =
@@ -5185,13 +5268,13 @@ export type UpdateShardCountError =
  * this API, or your overall shard limit, use the limits form.
  */
 export const updateShardCount: API.OperationMethod<
-  UpdateShardCountInput,
+  UpdateShardCountInput & RegionInput,
   UpdateShardCountOutput,
   UpdateShardCountError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateShardCountInput,
-  output: UpdateShardCountOutput,
+  input: __S(2336, __c73, 0) as any as S.Schema<UpdateShardCountInput>,
+  output: __S(2337, __c73, 1) as any as S.Schema<UpdateShardCountOutput>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
@@ -5200,9 +5283,18 @@ export const updateShardCount: API.OperationMethod<
     ResourceNotFoundException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateShardCount",
+  telemetry: TELEMETRY,
+  span: {
+    op: "UpdateShardCount",
+    input: {
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+    },
+  },
 }));
 
 export type UpdateStreamModeError =
@@ -5217,16 +5309,18 @@ export type UpdateStreamModeError =
  * can choose between an **on-demand** capacity mode and a
  * **provisioned** capacity mode for your data stream.
  *
- * If you'd still like to proactively scale your on-demand data stream’s capacity, you can unlock the warm throughput feature for on-demand data streams by enabling `MinimumThroughputBillingCommitment` for your account. Once your account has `MinimumThroughputBillingCommitment` enabled, you can specify the warm throughput in MiB per second that your stream can support in writes.
+ * If you'd still like to proactively scale your on-demand data stream's capacity, you can unlock the warm throughput feature for on-demand data streams by enabling `MinimumThroughputBillingCommitment` for your account. Once your account has `MinimumThroughputBillingCommitment` enabled, you can specify the warm throughput in MiB per second that your stream can support in writes.
+ *
+ * You can't switch a data stream from on-demand to provisioned capacity mode while the stream has one or more queues. Delete the queues with DeleteQueue before you change the capacity mode.
  */
 export const updateStreamMode: API.OperationMethod<
-  UpdateStreamModeInput,
+  UpdateStreamModeInput & RegionInput,
   UpdateStreamModeResponse,
   UpdateStreamModeError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateStreamModeInput,
-  output: UpdateStreamModeResponse,
+  input: __S(2368, __c74, 0) as any as S.Schema<UpdateStreamModeInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<UpdateStreamModeResponse>,
   errors: [
     InvalidArgumentException,
     LimitExceededException,
@@ -5234,9 +5328,15 @@ export const updateStreamMode: API.OperationMethod<
     ResourceNotFoundException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateStreamMode",
+  telemetry: TELEMETRY,
+  span: {
+    op: "UpdateStreamMode",
+    input: { StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }] },
+  },
 }));
 
 export type UpdateStreamRecordDistributionStrategyError =
@@ -5258,12 +5358,12 @@ export type UpdateStreamRecordDistributionStrategyError =
  * following strategies at any time, and the change takes effect immediately without
  * downtime, data loss, or disruption to producer or consumer applications:
  *
- * - `AUTO` – Amazon Kinesis Data Streams distributes records evenly
+ * - `AUTO` - Amazon Kinesis Data Streams distributes records evenly
  * across shards using service-managed algorithms, and ignores any partition key
  * and `ExplicitHashKey` that a producer provides. Use this strategy for
  * stateless workloads that do not require partition-key ordering.
  *
- * - `USER_PARTITION_KEY` – Producers must provide a partition key, and
+ * - `USER_PARTITION_KEY` - Producers must provide a partition key, and
  * Amazon Kinesis Data Streams uses the partition key to determine shard placement.
  * Records that share a partition key are sent to the same shard. This is the
  * default strategy.
@@ -5278,13 +5378,13 @@ export type UpdateStreamRecordDistributionStrategyError =
  * not redistributed.
  */
 export const updateStreamRecordDistributionStrategy: API.OperationMethod<
-  UpdateStreamRecordDistributionStrategyInput,
+  UpdateStreamRecordDistributionStrategyInput & RegionInput,
   UpdateStreamRecordDistributionStrategyResponse,
   UpdateStreamRecordDistributionStrategyError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateStreamRecordDistributionStrategyInput,
-  output: UpdateStreamRecordDistributionStrategyResponse,
+  input: __S(2400, __c75, 0) as any as S.Schema<UpdateStreamRecordDistributionStrategyInput>,
+  output: __S(160, __c5, 0) as any as S.Schema<UpdateStreamRecordDistributionStrategyResponse>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
@@ -5293,9 +5393,15 @@ export const updateStreamRecordDistributionStrategy: API.OperationMethod<
     ResourceNotFoundException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateStreamRecordDistributionStrategy",
+  telemetry: TELEMETRY,
+  span: {
+    op: "UpdateStreamRecordDistributionStrategy",
+    input: { StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }] },
+  },
 }));
 
 export type UpdateStreamWarmThroughputError =
@@ -5327,13 +5433,13 @@ export type UpdateStreamWarmThroughputError =
  * Guide. To request an increase in the call rate limit, the shard limit for this API, or your overall shard limit, use the limits form.
  */
 export const updateStreamWarmThroughput: API.OperationMethod<
-  UpdateStreamWarmThroughputInput,
+  UpdateStreamWarmThroughputInput & RegionInput,
   UpdateStreamWarmThroughputOutput,
   UpdateStreamWarmThroughputError,
   Credentials | HttpClient.HttpClient
 > = /*@__PURE__*/ API.make(() => ({
-  input: UpdateStreamWarmThroughputInput,
-  output: UpdateStreamWarmThroughputOutput,
+  input: __S(2432, __c76, 0) as any as S.Schema<UpdateStreamWarmThroughputInput>,
+  output: __S(2433, __c76, 1) as any as S.Schema<UpdateStreamWarmThroughputOutput>,
   errors: [
     AccessDeniedException,
     InvalidArgumentException,
@@ -5342,7 +5448,2122 @@ export const updateStreamWarmThroughput: API.OperationMethod<
     ResourceNotFoundException,
     ValidationException,
   ],
+  serviceErrors: AwsServiceErrors,
   protocol: AwsProtocol,
   retry: Retry,
   operationName: "UpdateStreamWarmThroughput",
+  telemetry: TELEMETRY,
+  span: {
+    op: "UpdateStreamWarmThroughput",
+    input: {
+      StreamARN: [{ name: "aws.kinesis.stream_name", transform: "arnResource" }],
+      StreamName: [{ name: "aws.kinesis.stream_name" }],
+    },
+  },
 }));
+
+// Schema builders: each runs one schema initializer, on that schema's first use.
+function __c0(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          QueueARN: S.String.pipe(T.ContextParam("QueueARN")),
+          Entries: __S(33, __c1, 1),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({
+              ResourceType: { value: "queue" },
+              OperationType: { value: "data" },
+            }),
+          ),
+        ),
+      ).annotate({ identifier: "AcknowledgeDeadLetterQueueRecordsInput" });
+  }
+}
+function __c1(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ ReceiptHandle: S.String })).annotate({
+        identifier: "AcknowledgeDeadLetterQueueRecordsRequestEntry",
+      });
+    case 1:
+      return S.Array(__S(32, __c1, 0));
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          ReceiptHandle: S.String,
+          ErrorCode: S.String,
+          ErrorMessage: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "AcknowledgeDeadLetterQueueRecordsErrorEntry" });
+    case 3:
+      return S.Array(__S(34, __c1, 2));
+    case 4:
+      return S.suspend(() =>
+        S.Struct({ Successful: __S(33, __c1, 1), Failed: __S(35, __c1, 3) }).pipe(ns),
+      ).annotate({ identifier: "AcknowledgeDeadLetterQueueRecordsOutput" });
+  }
+}
+function __c2(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          QueueARN: S.String.pipe(T.ContextParam("QueueARN")),
+          Entries: __S(33, __c1, 1),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({
+              ResourceType: { value: "queue" },
+              OperationType: { value: "data" },
+            }),
+          ),
+        ),
+      ).annotate({ identifier: "AcknowledgeQueueRecordsInput" });
+  }
+}
+function __c3(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          Tags: __S(128, __c4, 0),
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "AddTagsToStreamInput" });
+  }
+}
+function __c4(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Record(S.String, /*@__PURE__*/ S.String.pipe(S.optional));
+  }
+}
+function __c5(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({}).pipe(ns)).annotate({
+        identifier: "AddTagsToStreamResponse",
+      });
+  }
+}
+function __c6(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ StreamARN: S.String, RecordConfiguration: __S(224, __c7, 0) }),
+      ).annotate({ identifier: "ChannelStreamConfiguration" });
+    case 1:
+      return S.Array(__S(192, __c6, 0));
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          DataFreshnessInSeconds: S.optional(S.Number),
+          DeadLetterQueueS3Configuration: S.optional(__S(225, __c7, 1)),
+          StorageConfiguration: __S(226, __c7, 2),
+        }),
+      ).annotate({ identifier: "S3DestinationConfiguration" });
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          DataFreshnessInSeconds: S.optional(S.Number),
+          DeadLetterQueueS3Configuration: __S(225, __c7, 1),
+          S3TablesConfigurationList: __S(231, __c7, 7),
+        }),
+      ).annotate({ identifier: "S3TablesDestinationConfiguration" });
+    case 4:
+      return S.suspend(() =>
+        S.Struct({
+          ChannelName: S.String,
+          ServiceExecutionRoleARN: S.String,
+          StreamConfigurationList: __S(193, __c6, 1),
+          S3DestinationConfiguration: S.optional(__S(194, __c6, 2)),
+          S3TablesDestinationConfiguration: S.optional(__S(195, __c6, 3)),
+          EncryptionConfiguration: S.optional(__S(232, __c7, 8)),
+          Tags: S.optional(__S(128, __c4, 0)),
+          LoggingConfiguration: S.optional(__S(234, __c7, 10)),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "CreateChannelInput" });
+  }
+}
+function __c7(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ RecordFormatType: S.String, GSRSchemaARN: S.optional(S.String) }),
+      ).annotate({ identifier: "RecordConfiguration" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          BucketARN: S.String,
+          ExpectedBucketOwner: S.String,
+          ErrorOutputPrefix: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "DeadLetterQueueS3Configuration" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          BucketARN: S.String,
+          ExpectedBucketOwner: S.String,
+          OutputKeyTemplate: S.optional(S.String),
+          StorageClass: S.optional(S.String),
+          CompressionType: S.String,
+        }),
+      ).annotate({ identifier: "S3StorageConfiguration" });
+    case 3:
+      return S.suspend(() => S.Struct({ Transform: S.String, SourceName: S.String })).annotate({
+        identifier: "PartitionField",
+      });
+    case 4:
+      return S.Array(__S(227, __c7, 3));
+    case 5:
+      return S.suspend(() => S.Struct({ PartitionFields: __S(228, __c7, 4) })).annotate({
+        identifier: "PartitionSpec",
+      });
+    case 6:
+      return S.suspend(() =>
+        S.Struct({
+          TableBucketARN: S.String,
+          Namespace: S.String,
+          TableName: S.String,
+          CompressionType: S.String,
+          PartitionSpec: S.optional(__S(229, __c7, 5)),
+        }),
+      ).annotate({ identifier: "S3TablesConfiguration" });
+    case 7:
+      return S.Array(__S(230, __c7, 6));
+    case 8:
+      return S.suspend(() => S.Struct({ EncryptionType: S.String, KeyId: S.String })).annotate({
+        identifier: "ChannelEncryptionConfiguration",
+      });
+    case 9:
+      return S.suspend(() =>
+        S.Struct({
+          Enabled: S.Boolean,
+          LogGroupName: S.optional(S.String),
+          LogStreamName: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "CloudWatchLogs" });
+    case 10:
+      return S.suspend(() => S.Struct({ CloudWatchLogs: __S(233, __c7, 9) })).annotate({
+        identifier: "ChannelLoggingConfiguration",
+      });
+    case 11:
+      return S.suspend(() =>
+        S.Struct({
+          StreamARN: S.String,
+          StreamCreationTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+          RecordConfiguration: __S(224, __c7, 0),
+        }),
+      ).annotate({ identifier: "ChannelStreamDescription" });
+    case 12:
+      return S.Array(__S(235, __c7, 11));
+    case 13:
+      return S.suspend(() =>
+        S.Struct({
+          DataFreshnessInSeconds: S.Number,
+          DeadLetterQueueS3Configuration: __S(225, __c7, 1),
+          StorageConfiguration: __S(226, __c7, 2),
+        }),
+      ).annotate({ identifier: "S3DestinationDescription" });
+    case 14:
+      return S.suspend(() =>
+        S.Struct({
+          DataFreshnessInSeconds: S.Number,
+          DeadLetterQueueS3Configuration: __S(225, __c7, 1),
+          S3TablesConfigurationList: __S(231, __c7, 7),
+        }),
+      ).annotate({ identifier: "S3TablesDestinationDescription" });
+    case 15:
+      return S.suspend(() =>
+        S.Struct({
+          ChannelName: S.String,
+          ChannelARN: S.String,
+          ChannelId: S.String,
+          ChannelStatus: S.String,
+          ChannelStatusReason: S.optional(S.String),
+          ChannelCreationTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+          ServiceExecutionRoleARN: S.String,
+          StreamConfigurationList: __S(236, __c7, 12),
+          S3DestinationConfiguration: S.optional(__S(237, __c7, 13)),
+          S3TablesDestinationConfiguration: S.optional(__S(238, __c7, 14)),
+          EncryptionConfiguration: S.optional(__S(232, __c7, 8)),
+          LoggingConfiguration: __S(234, __c7, 10),
+        }),
+      ).annotate({ identifier: "ChannelDescription" });
+    case 16:
+      return S.suspend(() =>
+        S.Struct({ ChannelDescription: __S(239, __c7, 15) }).pipe(ns),
+      ).annotate({ identifier: "CreateChannelOutput" });
+  }
+}
+function __c8(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          QueueName: S.String,
+          StreamConfigurationList: __S(290, __c9, 2),
+          QueueAttributes: S.optional(__S(292, __c9, 4)),
+          Tags: S.optional(__S(128, __c4, 0)),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({
+              ResourceType: { value: "queue" },
+              OperationType: { value: "control" },
+            }),
+          ),
+        ),
+      ).annotate({ identifier: "CreateQueueInput" });
+  }
+}
+function __c9(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Type: S.String,
+          Timestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+        }),
+      ).annotate({ identifier: "QueueStartingPosition" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ StreamARN: S.String, StartingPosition: S.optional(__S(288, __c9, 0)) }),
+      ).annotate({ identifier: "QueueStreamConfiguration" });
+    case 2:
+      return S.Array(__S(289, __c9, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({ TargetType: S.String, MaxReceiveCount: S.optional(S.Number) }),
+      ).annotate({ identifier: "DeadLetterConfiguration" });
+    case 4:
+      return S.suspend(() =>
+        S.Struct({
+          VisibilityTimeoutSeconds: S.optional(S.Number),
+          DeadLetterConfiguration: S.optional(__S(291, __c9, 3)),
+        }),
+      ).annotate({ identifier: "QueueAttributes" });
+    case 5:
+      return S.suspend(() =>
+        S.Struct({
+          QueueName: S.String,
+          QueueARN: S.String,
+          QueueStatus: S.String,
+          QueueCreationTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+          StreamConfigurationList: __S(290, __c9, 2),
+          QueueAttributes: S.optional(__S(292, __c9, 4)),
+        }),
+      ).annotate({ identifier: "QueueDescription" });
+    case 6:
+      return S.suspend(() => S.Struct({ QueueDescription: __S(293, __c9, 5) }).pipe(ns)).annotate({
+        identifier: "CreateQueueOutput",
+      });
+  }
+}
+function __c10(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.String,
+          ShardCount: S.optional(S.Number),
+          StreamModeDetails: S.optional(__S(352, __c11, 0)),
+          Tags: S.optional(__S(128, __c4, 0)),
+          WarmThroughputMiBps: S.optional(S.Number),
+          MaxRecordSizeInKiB: S.optional(S.Number),
+          RecordDistributionStrategy: S.optional(S.String),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "CreateStreamInput" });
+  }
+}
+function __c11(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ StreamMode: S.String })).annotate({
+        identifier: "StreamModeDetails",
+      });
+  }
+}
+function __c12(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          RetentionPeriodHours: S.Number,
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "DecreaseStreamRetentionPeriodInput" });
+  }
+}
+function __c13(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ChannelARN: S.String.pipe(T.ContextParam("ChannelARN")) }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "DeleteChannelInput" });
+  }
+}
+function __c14(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ QueueARN: S.String.pipe(T.ContextParam("QueueARN")) }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({
+              ResourceType: { value: "queue" },
+              OperationType: { value: "control" },
+            }),
+          ),
+        ),
+      ).annotate({ identifier: "DeleteQueueInput" });
+  }
+}
+function __c15(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ResourceARN: S.String.pipe(T.ContextParam("ResourceARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "DeleteResourcePolicyInput" });
+  }
+}
+function __c16(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          EnforceConsumerDeletion: S.optional(S.Boolean),
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "DeleteStreamInput" });
+  }
+}
+function __c17(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          ConsumerName: S.optional(S.String),
+          ConsumerARN: S.optional(S.String).pipe(T.ContextParam("ConsumerARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "DeregisterStreamConsumerInput" });
+  }
+}
+function __c18(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "DescribeAccountSettingsInput" });
+  }
+}
+function __c19(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Status: S.String,
+          StartedAt: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          EndedAt: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          EarliestAllowedEndAt: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+        }),
+      ).annotate({ identifier: "MinimumThroughputBillingCommitmentOutput" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ MinimumThroughputBillingCommitment: S.optional(__S(608, __c19, 0)) }).pipe(ns),
+      ).annotate({ identifier: "DescribeAccountSettingsOutput" });
+  }
+}
+function __c20(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ChannelARN: S.String.pipe(T.ContextParam("ChannelARN")) }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "DescribeChannelInput" });
+  }
+}
+function __c21(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({}).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "DescribeLimitsInput" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          ShardLimit: S.Number,
+          OpenShardCount: S.Number,
+          OnDemandStreamCount: S.Number,
+          OnDemandStreamCountLimit: S.Number,
+          ChannelCount: S.optional(S.Number),
+          ChannelCountLimit: S.optional(S.Number),
+        }).pipe(ns),
+      ).annotate({ identifier: "DescribeLimitsOutput" });
+  }
+}
+function __c22(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ QueueARN: S.String.pipe(T.ContextParam("QueueARN")) }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({
+              ResourceType: { value: "queue" },
+              OperationType: { value: "control" },
+            }),
+          ),
+        ),
+      ).annotate({ identifier: "DescribeQueueInput" });
+  }
+}
+function __c23(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          Limit: S.optional(S.Number),
+          ExclusiveStartShardId: S.optional(S.String),
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "DescribeStreamInput" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.String,
+          StreamARN: S.String,
+          StreamStatus: S.String,
+          StreamModeDetails: S.optional(__S(352, __c11, 0)),
+          Shards: __S(866, __c27, 2),
+          HasMoreShards: S.Boolean,
+          RetentionPeriodHours: S.Number,
+          StreamCreationTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+          EnhancedMonitoring: __S(769, __c24, 1),
+          EncryptionType: S.optional(S.String),
+          KeyId: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "StreamDescription" });
+    case 2:
+      return S.suspend(() => S.Struct({ StreamDescription: __S(737, __c23, 1) }).pipe(ns)).annotate(
+        { identifier: "DescribeStreamOutput" },
+      );
+  }
+}
+function __c24(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ShardLevelMetrics: S.optional(__S(800, __c25, 0)) }),
+      ).annotate({ identifier: "EnhancedMetrics" });
+    case 1:
+      return S.Array(__S(768, __c24, 0));
+  }
+}
+function __c25(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+  }
+}
+function __c26(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ StartingHashKey: S.String, EndingHashKey: S.String }),
+      ).annotate({ identifier: "HashKeyRange" });
+  }
+}
+function __c27(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ StartingSequenceNumber: S.String, EndingSequenceNumber: S.optional(S.String) }),
+      ).annotate({ identifier: "SequenceNumberRange" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          ShardId: S.String,
+          ParentShardId: S.optional(S.String),
+          AdjacentParentShardId: S.optional(S.String),
+          HashKeyRange: __S(832, __c26, 0),
+          SequenceNumberRange: __S(864, __c27, 0),
+        }),
+      ).annotate({ identifier: "Shard" });
+    case 2:
+      return S.Array(__S(865, __c27, 1));
+  }
+}
+function __c28(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          ConsumerName: S.optional(S.String),
+          ConsumerARN: S.optional(S.String).pipe(T.ContextParam("ConsumerARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "DescribeStreamConsumerInput" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          ConsumerName: S.String,
+          ConsumerARN: S.String,
+          ConsumerStatus: S.String,
+          ConsumerCreationTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+          StreamARN: S.String,
+        }),
+      ).annotate({ identifier: "ConsumerDescription" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({ ConsumerDescription: __S(897, __c28, 1) }).pipe(ns),
+      ).annotate({ identifier: "DescribeStreamConsumerOutput" });
+  }
+}
+function __c29(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "DescribeStreamSummaryInput" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.String,
+          StreamARN: S.String,
+          StreamId: S.optional(S.String),
+          StreamStatus: S.String,
+          StreamModeDetails: S.optional(__S(352, __c11, 0)),
+          RetentionPeriodHours: S.Number,
+          StreamCreationTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+          EnhancedMonitoring: __S(769, __c24, 1),
+          EncryptionType: S.optional(S.String),
+          KeyId: S.optional(S.String),
+          OpenShardCount: S.optional(S.Number),
+          ConsumerCount: S.optional(S.Number),
+          WarmThroughput: S.optional(__S(960, __c30, 0)),
+          MaxRecordSizeInKiB: S.optional(S.Number),
+          ChannelCount: S.optional(S.Number),
+          RecordDistributionStrategy: S.optional(S.String),
+          QueueCount: S.optional(S.Number),
+        }),
+      ).annotate({ identifier: "StreamDescriptionSummary" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({ StreamDescriptionSummary: __S(929, __c29, 1) }).pipe(ns),
+      ).annotate({ identifier: "DescribeStreamSummaryOutput" });
+  }
+}
+function __c30(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ TargetMiBps: S.optional(S.Number), CurrentMiBps: S.optional(S.Number) }),
+      ).annotate({ identifier: "WarmThroughputObject" });
+  }
+}
+function __c31(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          ShardLevelMetrics: __S(800, __c25, 0),
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "DisableEnhancedMonitoringInput" });
+  }
+}
+function __c32(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          CurrentShardLevelMetrics: S.optional(__S(800, __c25, 0)),
+          DesiredShardLevelMetrics: S.optional(__S(800, __c25, 0)),
+          StreamARN: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "EnhancedMonitoringOutput" });
+  }
+}
+function __c33(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          ShardLevelMetrics: __S(800, __c25, 0),
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "EnableEnhancedMonitoringInput" });
+  }
+}
+function __c34(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ShardIterator: S.String,
+          Limit: S.optional(S.Number),
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+          DryRun: S.optional(S.Boolean),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "data" } }),
+          ),
+        ),
+      ).annotate({ identifier: "GetRecordsInput" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          Records: __S(1153, __c36, 1),
+          NextShardIterator: S.optional(S.String),
+          MillisBehindLatest: S.optional(S.Number),
+          ChildShards: S.optional(__S(1155, __c36, 3)),
+        }).pipe(ns),
+      ).annotate({ identifier: "GetRecordsOutput" });
+  }
+}
+function __c35(j: number): any {
+  switch (j) {
+    case 0:
+      return S.Array(S.String);
+  }
+}
+function __c36(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          SequenceNumber: S.String,
+          ApproximateArrivalTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          Data: T.Blob,
+          PartitionKey: S.optional(S.String),
+          EncryptionType: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "Record" });
+    case 1:
+      return S.Array(__S(1152, __c36, 0));
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          ShardId: S.String,
+          ParentShards: __S(1120, __c35, 0),
+          HashKeyRange: __S(832, __c26, 0),
+        }),
+      ).annotate({ identifier: "ChildShard" });
+    case 3:
+      return S.Array(__S(1154, __c36, 2));
+  }
+}
+function __c37(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ResourceARN: S.String.pipe(T.ContextParam("ResourceARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "GetResourcePolicyInput" });
+    case 1:
+      return S.suspend(() => S.Struct({ Policy: S.String }).pipe(ns)).annotate({
+        identifier: "GetResourcePolicyOutput",
+      });
+  }
+}
+function __c38(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          ShardId: S.String,
+          ShardIteratorType: S.String,
+          StartingSequenceNumber: S.optional(S.String),
+          Timestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+          DryRun: S.optional(S.Boolean),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "data" } }),
+          ),
+        ),
+      ).annotate({ identifier: "GetShardIteratorInput" });
+    case 1:
+      return S.suspend(() => S.Struct({ ShardIterator: S.optional(S.String) }).pipe(ns)).annotate({
+        identifier: "GetShardIteratorOutput",
+      });
+  }
+}
+function __c39(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          RetentionPeriodHours: S.Number,
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "IncreaseStreamRetentionPeriodInput" });
+  }
+}
+function __c40(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamFilter: S.optional(__S(1313, __c41, 1)),
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(S.String),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "ListChannelsInput" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          ChannelName: S.String,
+          ChannelARN: S.String,
+          ChannelId: S.String,
+          ChannelStatus: S.String,
+          ChannelStatusReason: S.optional(S.String),
+          ChannelCreationTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+          ChannelDestinationType: S.String,
+          Streams: __S(1315, __c41, 3),
+        }),
+      ).annotate({ identifier: "ChannelSummary" });
+    case 2:
+      return S.Array(__S(1281, __c40, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({ ChannelSummaries: __S(1282, __c40, 2), NextToken: S.optional(S.String) }).pipe(
+          ns,
+        ),
+      ).annotate({ identifier: "ListChannelsOutput" });
+  }
+}
+function __c41(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamARN: S.String,
+          StreamCreationTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+        }),
+      ).annotate({ identifier: "StreamFilter" });
+    case 1:
+      return S.Array(__S(1312, __c41, 0));
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          StreamARN: S.String,
+          StreamCreationTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+        }),
+      ).annotate({ identifier: "ChannelStreamIdentifier" });
+    case 3:
+      return S.Array(__S(1314, __c41, 2));
+  }
+}
+function __c42(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          MaxResults: S.optional(S.Number),
+          NextToken: S.optional(S.String),
+          StreamFilter: S.optional(__S(1313, __c41, 1)),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({
+              ResourceType: { value: "queue" },
+              OperationType: { value: "control" },
+            }),
+          ),
+        ),
+      ).annotate({ identifier: "ListQueuesInput" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          QueueName: S.String,
+          QueueARN: S.String,
+          QueueStatus: S.String,
+          QueueCreationTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+          Streams: __S(1315, __c41, 3),
+        }),
+      ).annotate({ identifier: "QueueSummary" });
+    case 2:
+      return S.Array(__S(1345, __c42, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({ QueueSummaries: __S(1346, __c42, 2), NextToken: S.optional(S.String) }).pipe(ns),
+      ).annotate({ identifier: "ListQueuesOutput" });
+  }
+}
+function __c43(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Type: S.String,
+          ShardId: S.optional(S.String),
+          Timestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+        }),
+      ).annotate({ identifier: "ShardFilter" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          NextToken: S.optional(S.String),
+          ExclusiveStartShardId: S.optional(S.String),
+          MaxResults: S.optional(S.Number),
+          StreamCreationTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          ShardFilter: S.optional(__S(1376, __c43, 0)),
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "ListShardsInput" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({ Shards: S.optional(__S(866, __c27, 2)), NextToken: S.optional(S.String) }).pipe(
+          ns,
+        ),
+      ).annotate({ identifier: "ListShardsOutput" });
+  }
+}
+function __c44(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamARN: S.String.pipe(T.ContextParam("StreamARN")),
+          NextToken: S.optional(S.String),
+          MaxResults: S.optional(S.Number),
+          StreamCreationTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "ListStreamConsumersInput" });
+    case 1:
+      return S.Array(__S(1440, __c45, 0));
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          Consumers: S.optional(__S(1409, __c44, 1)),
+          NextToken: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListStreamConsumersOutput" });
+  }
+}
+function __c45(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ConsumerName: S.String,
+          ConsumerARN: S.String,
+          ConsumerStatus: S.String,
+          ConsumerCreationTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+        }),
+      ).annotate({ identifier: "Consumer" });
+  }
+}
+function __c46(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Limit: S.optional(S.Number),
+          ExclusiveStartStreamName: S.optional(S.String),
+          NextToken: S.optional(S.String),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "ListStreamsInput" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.String,
+          StreamARN: S.String,
+          StreamStatus: S.String,
+          StreamModeDetails: S.optional(__S(352, __c11, 0)),
+          StreamCreationTimestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+        }),
+      ).annotate({ identifier: "StreamSummary" });
+    case 2:
+      return S.Array(__S(1473, __c46, 1));
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          StreamNames: __S(1120, __c35, 0),
+          HasMoreStreams: S.Boolean,
+          NextToken: S.optional(S.String),
+          StreamSummaries: S.optional(__S(1474, __c46, 2)),
+        }).pipe(ns),
+      ).annotate({ identifier: "ListStreamsOutput" });
+  }
+}
+function __c47(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ResourceARN: S.String.pipe(T.ContextParam("ResourceARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "ListTagsForResourceInput" });
+    case 1:
+      return S.suspend(() => S.Struct({ Tags: S.optional(__S(1537, __c48, 1)) }).pipe(ns)).annotate(
+        { identifier: "ListTagsForResourceOutput" },
+      );
+  }
+}
+function __c48(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ Key: S.String, Value: S.optional(S.String) })).annotate({
+        identifier: "Tag",
+      });
+    case 1:
+      return S.Array(__S(1536, __c48, 0));
+  }
+}
+function __c49(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          ExclusiveStartTagKey: S.optional(S.String),
+          Limit: S.optional(S.Number),
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "ListTagsForStreamInput" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ Tags: __S(1537, __c48, 1), HasMoreTags: S.Boolean }).pipe(ns),
+      ).annotate({ identifier: "ListTagsForStreamOutput" });
+  }
+}
+function __c50(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          ShardToMerge: S.String,
+          AdjacentShardToMerge: S.String,
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "MergeShardsInput" });
+  }
+}
+function __c51(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          Data: T.Blob,
+          PartitionKey: S.optional(S.String),
+          ExplicitHashKey: S.optional(S.String),
+          SequenceNumberForOrdering: S.optional(S.String),
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+          DryRun: S.optional(S.Boolean),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "data" } }),
+          ),
+        ),
+      ).annotate({ identifier: "PutRecordInput" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          ShardId: S.String,
+          SequenceNumber: S.String,
+          EncryptionType: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "PutRecordOutput" });
+  }
+}
+function __c52(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Data: T.Blob,
+          ExplicitHashKey: S.optional(S.String),
+          PartitionKey: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "PutRecordsRequestEntry" });
+    case 1:
+      return S.Array(__S(1664, __c52, 0));
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          Records: __S(1665, __c52, 1),
+          StreamName: S.optional(S.String),
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+          DryRun: S.optional(S.Boolean),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "data" } }),
+          ),
+        ),
+      ).annotate({ identifier: "PutRecordsInput" });
+    case 3:
+      return S.suspend(() =>
+        S.Struct({
+          SequenceNumber: S.optional(S.String),
+          ShardId: S.optional(S.String),
+          ErrorCode: S.optional(S.String),
+          ErrorMessage: S.optional(S.String),
+        }),
+      ).annotate({ identifier: "PutRecordsResultEntry" });
+    case 4:
+      return S.Array(__S(1667, __c52, 3));
+    case 5:
+      return S.suspend(() =>
+        S.Struct({
+          FailedRecordCount: S.optional(S.Number),
+          Records: __S(1668, __c52, 4),
+          EncryptionType: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "PutRecordsOutput" });
+  }
+}
+function __c53(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ResourceARN: S.String.pipe(T.ContextParam("ResourceARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+          Policy: S.String,
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "PutResourcePolicyInput" });
+  }
+}
+function __c54(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          QueueARN: S.String.pipe(T.ContextParam("QueueARN")),
+          Limit: S.optional(S.Number),
+          WaitTimeSeconds: S.optional(S.Number),
+          VisibilityTimeoutSeconds: S.optional(S.Number),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({
+              ResourceType: { value: "queue" },
+              OperationType: { value: "data" },
+            }),
+          ),
+        ),
+      ).annotate({ identifier: "ReceiveDeadLetterQueueRecordsInput" });
+  }
+}
+function __c55(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          ReceiptHandle: S.String,
+          RecordId: S.String,
+          PartitionKey: S.optional(S.String),
+          Data: T.Blob,
+          ApproximateArrivalTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+          FirstReceiveTimestamp: S.Date.pipe(T.TimestampFormat("epoch-seconds")),
+          ReceiveCount: S.Number,
+        }),
+      ).annotate({ identifier: "QueueRecord" });
+    case 1:
+      return S.Array(__S(1760, __c55, 0));
+    case 2:
+      return S.suspend(() => S.Struct({ QueueRecords: __S(1761, __c55, 1) }).pipe(ns)).annotate({
+        identifier: "ReceiveDeadLetterQueueRecordsOutput",
+      });
+  }
+}
+function __c56(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          QueueARN: S.String.pipe(T.ContextParam("QueueARN")),
+          Limit: S.optional(S.Number),
+          WaitTimeSeconds: S.optional(S.Number),
+          VisibilityTimeoutSeconds: S.optional(S.Number),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({
+              ResourceType: { value: "queue" },
+              OperationType: { value: "data" },
+            }),
+          ),
+        ),
+      ).annotate({ identifier: "ReceiveQueueRecordsInput" });
+  }
+}
+function __c57(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamARN: S.String.pipe(T.ContextParam("StreamARN")),
+          ConsumerName: S.String,
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+          Tags: S.optional(__S(128, __c4, 0)),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "RegisterStreamConsumerInput" });
+    case 1:
+      return S.suspend(() => S.Struct({ Consumer: __S(1440, __c45, 0) }).pipe(ns)).annotate({
+        identifier: "RegisterStreamConsumerOutput",
+      });
+  }
+}
+function __c58(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          TagKeys: __S(1120, __c35, 0),
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "RemoveTagsFromStreamInput" });
+  }
+}
+function __c59(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          QueueARN: S.String.pipe(T.ContextParam("QueueARN")),
+          Entries: __S(33, __c1, 1),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({
+              ResourceType: { value: "queue" },
+              OperationType: { value: "data" },
+            }),
+          ),
+        ),
+      ).annotate({ identifier: "RestoreDeadLetterQueueRecordsInput" });
+  }
+}
+function __c60(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          ShardToSplit: S.String,
+          NewStartingHashKey: S.String,
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "SplitShardInput" });
+  }
+}
+function __c61(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          EncryptionType: S.String,
+          KeyId: S.String,
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "StartStreamEncryptionInput" });
+  }
+}
+function __c62(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          EncryptionType: S.String,
+          KeyId: S.String,
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "StopStreamEncryptionInput" });
+  }
+}
+function __c63(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Type: S.String,
+          SequenceNumber: S.optional(S.String),
+          Timestamp: S.optional(S.Date.pipe(T.TimestampFormat("epoch-seconds"))),
+        }),
+      ).annotate({ identifier: "StartingPosition" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          ConsumerARN: S.String.pipe(T.ContextParam("ConsumerARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+          ShardId: S.String,
+          StartingPosition: __S(2016, __c63, 0),
+          DryRun: S.optional(S.Boolean),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "data" } }),
+          ),
+        ),
+      ).annotate({ identifier: "SubscribeToShardInput" });
+    case 2:
+      return S.suspend(() =>
+        S.Struct({
+          Records: __S(1153, __c36, 1),
+          ContinuationSequenceNumber: S.String,
+          MillisBehindLatest: S.Number,
+          ChildShards: S.optional(__S(1155, __c36, 3)),
+        }),
+      ).annotate({ identifier: "SubscribeToShardEvent" });
+    case 3:
+      return T.EventStream(
+        /*@__PURE__*/ S.Union([
+          /*@__PURE__*/ S.Struct({ SubscribeToShardEvent: __S(2018, __c63, 2) }),
+          /*@__PURE__*/ S.Struct({
+            ResourceNotFoundException: /*@__PURE__*/ S.suspend(
+              () => ResourceNotFoundException,
+            ).annotate({ identifier: "ResourceNotFoundException" }),
+          }),
+          /*@__PURE__*/ S.Struct({
+            ResourceInUseException: /*@__PURE__*/ S.suspend(() => ResourceInUseException).annotate({
+              identifier: "ResourceInUseException",
+            }),
+          }),
+          /*@__PURE__*/ S.Struct({
+            KMSDisabledException: /*@__PURE__*/ S.suspend(() => KMSDisabledException).annotate({
+              identifier: "KMSDisabledException",
+            }),
+          }),
+          /*@__PURE__*/ S.Struct({
+            KMSInvalidStateException: /*@__PURE__*/ S.suspend(
+              () => KMSInvalidStateException,
+            ).annotate({ identifier: "KMSInvalidStateException" }),
+          }),
+          /*@__PURE__*/ S.Struct({
+            KMSAccessDeniedException: /*@__PURE__*/ S.suspend(
+              () => KMSAccessDeniedException,
+            ).annotate({ identifier: "KMSAccessDeniedException" }),
+          }),
+          /*@__PURE__*/ S.Struct({
+            KMSNotFoundException: /*@__PURE__*/ S.suspend(() => KMSNotFoundException).annotate({
+              identifier: "KMSNotFoundException",
+            }),
+          }),
+          /*@__PURE__*/ S.Struct({
+            KMSOptInRequired: /*@__PURE__*/ S.suspend(() => KMSOptInRequired).annotate({
+              identifier: "KMSOptInRequired",
+            }),
+          }),
+          /*@__PURE__*/ S.Struct({
+            KMSThrottlingException: /*@__PURE__*/ S.suspend(() => KMSThrottlingException).annotate({
+              identifier: "KMSThrottlingException",
+            }),
+          }),
+          /*@__PURE__*/ S.Struct({
+            InternalFailureException: /*@__PURE__*/ S.suspend(
+              () => InternalFailureException,
+            ).annotate({ identifier: "InternalFailureException" }),
+          }),
+        ]),
+      );
+    case 4:
+      return S.suspend(() => S.Struct({ EventStream: __S(2019, __c63, 3) }).pipe(ns)).annotate({
+        identifier: "SubscribeToShardOutput",
+      });
+  }
+}
+function __c64(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          Tags: __S(128, __c4, 0),
+          ResourceARN: S.String.pipe(T.ContextParam("ResourceARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "TagResourceInput" });
+  }
+}
+function __c65(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          TagKeys: __S(1120, __c35, 0),
+          ResourceARN: S.String.pipe(T.ContextParam("ResourceARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "UntagResourceInput" });
+  }
+}
+function __c66(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ Status: S.String })).annotate({
+        identifier: "MinimumThroughputBillingCommitmentInput",
+      });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({ MinimumThroughputBillingCommitment: __S(2112, __c66, 0) }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "UpdateAccountSettingsInput" });
+  }
+}
+function __c67(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() => S.Struct({ DataFreshnessInSeconds: S.Number })).annotate({
+        identifier: "S3DestinationUpdateInput",
+      });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          ChannelARN: S.String.pipe(T.ContextParam("ChannelARN")),
+          S3DestinationConfiguration: S.optional(__S(2144, __c67, 0)),
+          S3TablesDestinationConfiguration: S.optional(__S(2144, __c67, 0)),
+          LoggingConfiguration: S.optional(__S(234, __c7, 10)),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "UpdateChannelInput" });
+  }
+}
+function __c68(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          QueueARN: S.String.pipe(T.ContextParam("QueueARN")),
+          Entries: __S(2209, __c69, 1),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({
+              ResourceType: { value: "queue" },
+              OperationType: { value: "data" },
+            }),
+          ),
+        ),
+      ).annotate({ identifier: "UpdateDeadLetterQueueRecordsVisibilityInput" });
+  }
+}
+function __c69(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({ ReceiptHandle: S.String, VisibilityTimeoutSeconds: S.Number }),
+      ).annotate({ identifier: "UpdateDeadLetterQueueRecordsVisibilityRequestEntry" });
+    case 1:
+      return S.Array(__S(2208, __c69, 0));
+  }
+}
+function __c70(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+          MaxRecordSizeInKiB: S.Number,
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "UpdateMaxRecordSizeInput" });
+  }
+}
+function __c71(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          QueueARN: S.String.pipe(T.ContextParam("QueueARN")),
+          QueueAttributes: __S(292, __c9, 4),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({
+              ResourceType: { value: "queue" },
+              OperationType: { value: "control" },
+            }),
+          ),
+        ),
+      ).annotate({ identifier: "UpdateQueueInput" });
+  }
+}
+function __c72(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          QueueARN: S.String.pipe(T.ContextParam("QueueARN")),
+          Entries: __S(2209, __c69, 1),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({
+              ResourceType: { value: "queue" },
+              OperationType: { value: "data" },
+            }),
+          ),
+        ),
+      ).annotate({ identifier: "UpdateQueueRecordsVisibilityInput" });
+  }
+}
+function __c73(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          TargetShardCount: S.Number,
+          ScalingType: S.String,
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "UpdateShardCountInput" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          StreamName: S.optional(S.String),
+          CurrentShardCount: S.optional(S.Number),
+          TargetShardCount: S.optional(S.Number),
+          StreamARN: S.optional(S.String),
+        }).pipe(ns),
+      ).annotate({ identifier: "UpdateShardCountOutput" });
+  }
+}
+function __c74(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamARN: S.String.pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+          StreamModeDetails: __S(352, __c11, 0),
+          WarmThroughputMiBps: S.optional(S.Number),
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "UpdateStreamModeInput" });
+  }
+}
+function __c75(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamARN: S.String.pipe(T.ContextParam("StreamARN")),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+          RecordDistributionStrategy: S.String,
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "UpdateStreamRecordDistributionStrategyInput" });
+  }
+}
+function __c76(j: number): any {
+  switch (j) {
+    case 0:
+      return S.suspend(() =>
+        S.Struct({
+          StreamARN: S.optional(S.String).pipe(T.ContextParam("StreamARN")),
+          StreamName: S.optional(S.String),
+          StreamId: S.optional(S.String).pipe(T.ContextParam("StreamId")),
+          WarmThroughputMiBps: S.Number,
+        }).pipe(
+          T.all(
+            ns,
+            T.Http({ method: "POST", uri: "/" }),
+            svc,
+            auth,
+            proto,
+            ver,
+            rules,
+            T.StaticContextParams({ OperationType: { value: "control" } }),
+          ),
+        ),
+      ).annotate({ identifier: "UpdateStreamWarmThroughputInput" });
+    case 1:
+      return S.suspend(() =>
+        S.Struct({
+          StreamARN: S.optional(S.String),
+          StreamName: S.optional(S.String),
+          WarmThroughput: S.optional(__S(960, __c30, 0)),
+        }).pipe(ns),
+      ).annotate({ identifier: "UpdateStreamWarmThroughputOutput" });
+  }
+}
+// Schema table: entry i is schema j of builder f, made on first reach.
+function __S(i: number, f: (j: number) => unknown, j: number): any {
+  return (__s[i] ??= __L.at(f, j));
+}

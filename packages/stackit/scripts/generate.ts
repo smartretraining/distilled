@@ -1,15 +1,15 @@
 #!/usr/bin/env -S node --conditions=bun
-import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
 /**
  * generate — turn the Smithy JSON models in .generated-specs into the
  * STACKIT Effect SDK.
  *
  * Input:  .generated-specs/<service>.json  (one model per STACKIT product,
  *         written by scripts/convert.ts)
- * Output: src/services/<service>.ts  +  src/services/index.ts
+ * Output: src/services/<service>.ts  +  src/services/index.ts, and
+ *         src/unstable-services/ for the alpha and beta product versions
  *
  * The smithy→SDK compiler and CLI pipeline live in
- * `@distilled.cloud/core/codegen`; this script is STACKIT's provider spec:
+ * `@distilled.cloud/dev/codegen`; this script is STACKIT's provider spec:
  * the `com.distilled.openapi` trait vocabulary (nullable members, bare-body
  * responses), a passthrough union style, the totalPages pagination profile,
  * and the protocol/retry/error names.
@@ -20,12 +20,14 @@ import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
  * after the product slug (`postgres_flex.ts`) while the barrel exports them
  * camelCased (`postgresFlex.listInstances`).
  */
-import type { SdkSpec } from "@distilled.cloud/core/codegen/generator";
+
+import { runGeneratorCli } from "@distilled.cloud/dev/codegen/cli";
+import type { SdkSpec } from "@distilled.cloud/dev/codegen/generator";
 import {
   ERROR_MATCHERS_TRAIT,
   NULLABLE_TRAIT,
   RAW_RESPONSE_TRAIT,
-} from "@distilled.cloud/core/codegen/openapi";
+} from "@distilled.cloud/dev/codegen/openapi";
 
 const SENSITIVE_TRAIT = "smithy.api#sensitive";
 
@@ -75,6 +77,7 @@ const spec: SdkSpec = {
   paginationProfiles: {
     page: {
       strategy: "paginateByTotalPages",
+      requires: () => ["inputToken", "outputToken"],
       itemsFallback: "",
     },
   },
@@ -84,7 +87,7 @@ const spec: SdkSpec = {
   operationDecl: {
     contextType: "StackitOpContext",
     commonErrorType: "StackitOpError",
-    commonErrorClasses: ["UnknownStackitError"],
+    serviceErrors: "StackitServiceErrors",
     protocol: "StackitProtocol",
     retry: "Retry.Retry",
   },
@@ -92,17 +95,19 @@ const spec: SdkSpec = {
   postProcess: (code) =>
     code.includes("Redacted.Redacted<")
       ? code.replace(
-          `import * as S from "@distilled.cloud/core/schema";\n`,
-          `import * as S from "@distilled.cloud/core/schema";\nimport * as Redacted from "effect/Redacted";\n`,
+          `import * as S from "@distilled.cloud/core/schema-lite";\n`,
+          `import * as S from "@distilled.cloud/core/schema-lite";\nimport * as Redacted from "effect/Redacted";\n`,
         )
       : code,
 };
 
 runGeneratorCli({
   description: "Generate the STACKIT Effect SDK from the Smithy models",
+  convert: () => import("./convert.ts"),
   root: `${import.meta.dirname}/..`,
   patchesDir: false,
   barrelExportName: camel,
   continueOnModelError: true,
+  unstableOutDir: "src/unstable-services",
   spec: () => spec,
 });

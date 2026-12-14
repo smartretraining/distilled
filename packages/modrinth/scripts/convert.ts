@@ -6,11 +6,12 @@
  * Output: .generated-specs/modrinth.json
  *
  * The OpenAPI→Smithy converter lives in
- * `@distilled.cloud/core/codegen/openapi`; this script is Modrinth's pipeline
+ * `@distilled.cloud/dev/codegen/openapi`; this script is Modrinth's pipeline
  * config. `scripts/generate.ts` compiles the model into src/services.
  */
+
 import * as path from "node:path";
-import { runOpenApiConvert } from "@distilled.cloud/core/codegen/openapi-cli";
+import { runOpenApiConvert } from "@distilled.cloud/dev/codegen/openapi-cli";
 
 await runOpenApiConvert({
   root: path.resolve(import.meta.dirname, ".."),
@@ -20,7 +21,6 @@ await runOpenApiConvert({
       specPath: "specs/spec-mirror-modrinth/specs/openapi.json",
     },
   ],
-  patchesDir: false,
   options: {
     namespace: "com.modrinth.api",
     serviceName: "Modrinth",

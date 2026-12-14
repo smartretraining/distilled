@@ -20,18 +20,21 @@ description: Build or update a distilled SDK for an API provider — sourcing it
     │
     │  packages/<pkg>/scripts/convert.ts       spec dialect → Smithy
     ▼
-  packages/<pkg>/.generated-specs/*.json       Smithy 2.0 models      (committed)
+  Smithy 2.0 models                            in memory (never committed)
     │
     │  packages/<pkg>/scripts/generate.ts      Smithy → Effect SDK
+    │                                          (runs convert in-process)
     ▼
   packages/<pkg>/src/services/*.ts                                   (committed)
 ```
 
 Two facts follow from this and shape everything below:
 
-- **The generated output is committed.** CI never runs `generate` and never
-  checks out a submodule. A PR is green with no spec present at all — the
-  specs only matter to whoever regenerates.
+- **The generated output is committed.** PR CI fetches no spec. The merge
+  queue regenerates each SDK a change touches from its pinned mirror and
+  fails if the committed code differs. The queue skips an SDK with no
+  mirror gitlink yet, so a new SDK's PR merges with no spec present; the
+  follow-up PR that links the mirror gets the check.
 - **The mirror is the spec source, not the upstream.** A package never
   submodules the upstream repository. `github/rest-api-description` is 6.7 GB
   checked out for one 13 MB file; the mirror holds the file. See
@@ -117,7 +120,7 @@ Create `packages/<pkg>/` from the closest existing package. In `convert.ts`,
 declare the **production** spec path and resolve it:
 
 ```ts
-import { resolveSpecPath } from "@distilled.cloud/core/codegen/spec-path";
+import { resolveSpecPath } from "@distilled.cloud/dev/codegen/spec-path";
 
 const specPath = resolveSpecPath(root, "specs/spec-mirror-<pkg>/specs/openapi.json");
 ```
@@ -127,12 +130,21 @@ OpenAPI package gets it for free — just declare the mirror path.
 
 Then register the package: `pnpm-workspace.yaml` needs nothing (it globs
 `packages/*`), but add both tsconfig references to the root `tsconfig.json`.
+The generator is the unpublished `@distilled.cloud/dev` package: the new
+package lists it in `devDependencies` (`"workspace:*"`) and its
+`tsconfig.scripts.json` references `../dev`. Copying an existing package
+carries both.
 
-Public surface: re-export the generated barrel at the package root
-(`export * from "./services/index.ts"`) so callers write `Pkg.vms.createVm`,
-not `Pkg.Services.vms.createVm`. Do not add a `Services` namespace. A
-single-service package re-exports operations on the root (`Pkg.listX`) the
-same way.
+Public surface: the package root never re-exports the generated barrel
+(`./services/index.ts`), because importing anything from the root would then
+make TypeScript load every service file. A package split into services
+exports only the shared runtime (credentials, errors, protocol, retry) from
+its root, like `aws` and `gcp`; callers import each service from its subpath
+(`import * as Vms from "@distilled.cloud/<pkg>/vms"`, then `Vms.createVm`).
+A package with one service, or one main service plus small side services,
+also re-exports that main service's operations on the root (`Pkg.listX`);
+the side services stay behind their subpaths. Do not add a `Services`
+namespace.
 
 ### Credentials
 
@@ -156,6 +168,22 @@ plain strings.
   header, query string, body or signature is built, and never put a secret
   in an error message or an error field. Anything minted at runtime (an
   exchanged OAuth token, a signed JWT) is wrapped as soon as it exists.
+- **Read and check at setup.** A layer is `Layer.effect`: it reads its
+  values (the environment too) and checks them once, when it is built, and
+  fails there with `ConfigError`. The service then resolves a value that
+  cannot fail for configuration. Put a check the protocol relies on (a value
+  that goes into a host name or a path) in an exported `check(config)` that
+  returns `Checked<Config>` from `@distilled.cloud/core/config`, as s2 does
+  for its basin; every layer calls it. Keep a `ConfigError` on the call only
+  for a value that one operation needs and the configuration lacks
+  (`AGENTS.md` rule 18). `packages/neon/src/credentials.ts` is the shape to
+  copy, and `pnpm config-errors:check` fails in CI when an operation of a
+  new SDK can fail with `ConfigError`.
+- **Cache tokens with core `refreshing`.** A token or credentials cache is
+  `refreshing(mint, refreshAt)` from `@distilled.cloud/core/token-cache`,
+  created once per layer value, so a burst of calls on a cold or stale
+  cache mints once and works in workerd. Give it `onTimeout`, and
+  `timeoutMs` if the mint's retries can exceed 60 s (`AGENTS.md` rule 16).
 
 This must print nothing:
 
@@ -171,43 +199,115 @@ raise. A class in the operation error union that nothing constructs tells
 callers to handle a failure that never happens — that is how ~75 packages
 ended up declaring a `<Pkg>ParseError` no code path created.
 
-`src/errors.ts` declares, and the operation error union
-(`<Pkg>OpError` / `DefaultErrors`) includes:
+An operation's errors are declared in three places:
+
+1. on the operation: operation specific. Its `errors` list, generated from
+   the spec and the patches.
+2. on the service: service specific. The `<Pkg>ServiceErrors` list in
+   `src/errors.ts`, which every operation gets as its `serviceErrors`.
+3. on the protocol: protocol specific. What the protocol's code fails with.
+   Its type carries them, so nobody lists them.
+
+`ConfigError` is a setup error, not a runtime credentials error: a layer
+raises it when it is built, and a call only for a value that one operation
+needs and the configuration lacks (`AGENTS.md` rule 18). A token request the
+credentials make at run time fails with the SDK's own class in `src/errors.ts`
+(`TokenRequestFailed` in `packages/tailscale`: `message` and the token
+endpoint's `status`).
+
+Copy the three files of `packages/neon` that hold this:
+
+```ts
+// src/errors.ts
+export const <Pkg>ServiceErrors = API_ERRORS;
+export type <Pkg>ServiceError = InstanceType<(typeof <Pkg>ServiceErrors)[number]>;
+
+// src/protocol.ts
+export type <Pkg>OpError = <Pkg>ServiceError | ErrorOf<typeof <Pkg>Protocol>;
+export const <Pkg>Protocol = /*@__PURE__*/ restProtocol({
+  credentials: /*@__PURE__*/ Effect.flatten(Credentials),
+  baseUrl: (creds) => creds.apiBaseUrl,
+  headers: (creds) => ({ Authorization: `Bearer ${Redacted.value(creds.apiKey)}` }),
+  unknownError: (info) => new Unknown<Pkg>Error(unknownErrorProps(info)),
+  parseError: ({ body, cause }) => new <Pkg>ParseError({ body, cause }),
+});
+
+// scripts/generate.ts
+operationDecl: {
+  contextType: "<Pkg>OpContext",
+  commonErrorType: "<Pkg>OpError",
+  serviceErrors: "<Pkg>ServiceErrors",
+  protocol: "<Pkg>Protocol",
+  retry: "Retry.Retry",
+},
+```
+
+`restProtocol` and `unknownErrorProps` come from
+`@distilled.cloud/core/protocol-rest`, `ErrorOf` from
+`@distilled.cloud/core/protocol`, `API_ERRORS` (core's status classes) from
+`@distilled.cloud/core/errors`. Do not write the `<Pkg>OpError` union by
+hand, and do not set `commonErrorClasses`.
+
+`src/errors.ts` also declares, and the protocol builds:
 
 - `Unknown<Pkg>Error` — built by the protocol's `unknownError` fallback.
+  Its fields are core's `UnknownErrorFields` (`status`, `code`, `message`,
+  `body`), spread first, then any field the provider adds:
+  `Schema.TaggedError<UnknownPkgError>()("UnknownPkgError",
+  UnknownErrorFields)`. Give it no `Category`. The protocol turns a 5xx
+  that nothing declares into core `InternalServerError` (retried), so only
+  non-5xx statuses reach the unknown error, and those must not be retried.
 - `<Pkg>ParseError` with `{ body: Schema.Unknown, cause: Schema.Unknown }`,
   `.pipe(Category.withParseError)` — built by the protocol's `parseError`
   (copy `packages/s2/src/errors.ts`).
-- Any status classes the provider needs beyond core's `HTTP_STATUS_MAP`,
-  each wired into the protocol's `statusMap`.
 
-The protocol wires every one of them:
+A typed error that any operation of the SDK can return, such as a status
+class core does not have, is a class with a matcher in `<Pkg>ServiceErrors`
+(`AGENTS.md` rule 1): copy `Gone` (410) in `packages/github/src/errors.ts`,
+`[...API_ERRORS, Gone] as const`.
 
-- **`makeRestProtocol`** requires `parseError`:
-  `parseError: ({ body, cause }) => new <Pkg>ParseError({ body, cause })`.
+The protocol wires the parse error:
+
+- **`restProtocol`** requires `parseError`.
 - **A hand-written protocol** calls `validateResponse(outputAst, value,
   (cause) => new <Pkg>ParseError({ body, cause }))` from
   `@distilled.cloud/core/response-validation` on every 2xx path that returns
   the operation output — after wire→TS key mapping, before `wrapSensitive`.
-  `packages/core/src/protocol-rest.ts` is the reference.
+  `packages/core/src/protocol-rest.ts` is the reference. Its type is read
+  from its methods (copy `packages/gcp/src/protocol.ts`):
+  `const methods = { encode, decode } satisfies Protocol<unknown, unknown>;
+  export const <Pkg>Protocol: ProtocolOf<typeof methods> = methods;`
 
-2xx responses are validated only in strict mode. `ResponseValidation`
-(`import { ResponseValidation } from "@distilled.cloud/core"`) is one context
-reference shared by every SDK: lenient by default, switched with
-`Effect.provide(ResponseValidation.strict)` — only ever by layer. A new
-protocol reads the mode through `validateResponse`; it never adds its own
-flag or environment variable.
+`ResponseValidation` (`import { ResponseValidation } from
+"@distilled.cloud/core"`) is one context reference shared by every SDK, with
+three modes, switched only by layer (`Effect.provide(ResponseValidation.strict)`):
+
+| Mode | 2xx response |
+| --- | --- |
+| `lenient` (default) | returned as the protocol read it |
+| `additionalProperties` | checked against the output schema; keys the schema does not model pass |
+| `strict` | checked, and a key the schema does not model also fails, at any depth (open objects and `{}` outputs excepted) |
+
+A new protocol reads the mode through `validateResponse` (and
+`isValidating` / `failUnlessLenient` for bodies it cannot read); it never
+adds its own flag or environment variable. Pass the mapped body with every
+key the wire sent: a protocol that builds the output from modeled members
+only (Cloudflare's envelope reader, AWS's decoder) must reject the keys it
+drops in `strict` mode itself, and a protocol must not add keys the output
+does not model (acme adds `Location` only where the output declares it).
 
 Lenient mode checks only what the protocol needs in order to transform the
 body (unwrap an envelope, map keys, wrap sensitive members) and nothing
 more: a non-JSON body comes back as text, a body missing members comes back
 as read. Never decode against the output schema outside `validateResponse`.
-Strict mode surfaces every spec inaccuracy (an undocumented `null`, a new
-enum member) as a `<Pkg>ParseError`; that is the cost of opting in, and why
-strict is never the default.
+The validating modes surface every spec inaccuracy (an undocumented `null`,
+a new enum member, and in `strict` an undocumented field) as a
+`<Pkg>ParseError`; that is the cost of opting in, and why neither is ever the
+default.
 
 Do not add tests to a generated SDK. Generated code is tested once, through
-the generator and the protocols in `packages/core`. `packages/core/src/sdks.test.ts`
+the generator in `packages/dev` and the protocols in `packages/core`.
+`packages/core/test/sdks.test.ts`
 runs against every package and checks the glue a new SDK hand-writes: its
 `<Pkg>OpError` union reaches `<Pkg>ParseError` (so `catchTag` on a strict
 call typechecks), something outside `src/services/` constructs it, and
@@ -230,8 +330,8 @@ grep -rnE 'new \w+(ParseError|Unknown\w*Error)\(' packages/<pkg>/src \
 ```
 
 For every other class you add to `errors.ts`, find where the protocol
-raises it (`statusMap`, a code lookup table, or `new`). A class nothing
-raises comes out of `errors.ts` and the error union.
+raises it (its matcher in `<Pkg>ServiceErrors`, a code lookup table, or
+`new`). A class nothing raises comes out of `errors.ts`.
 
 ## Step 5 — iterate
 
@@ -245,26 +345,40 @@ for a real one, and it lives in one command's environment — **never** in a
 file. Without it the same command reads the submodule, which is what you want
 once the mirror exists.
 
-Iterate on `convert.ts` (spec → Smithy) and `generate.ts` (Smithy → TS)
-separately: `pnpm --filter @distilled.cloud/<pkg> run convert` stops after the
-Smithy models, which is usually where the interesting bugs are.
+`pnpm --filter @distilled.cloud/<pkg> run generate` runs the package's
+convert in-process and compiles its models straight from memory; the models
+are never written to disk or committed. To read them (writing a patch,
+debugging a converter), run `pnpm --filter @distilled.cloud/<pkg> run
+convert`: the same convert, writing the models to the gitignored
+`.generated-specs/`. That is usually where the interesting bugs are. Every
+convert writes models through `@distilled.cloud/core/codegen/models`
+(`writeModel`, `readModel`, `clearModels`, …), never `node:fs`, and awaits
+every step at the top level, so one script serves both.
 
 Patches go in `packages/<pkg>/patches/` as RFC-6902 `*.json` and apply in
 **convert** (`finalizeConvert` at the end of every dialect — OpenAPI,
-GraphQL, discovery, proto, Cloudflare markdown), so `.generated-specs` is
-the patched Smithy model. Every op targets the Smithy model (`/shapes`,
+GraphQL, discovery, proto, Cloudflare markdown), so the models generate
+compiles are patched. Every op targets the Smithy model (`/shapes`,
 `/metadata`) and names shapes the way the spec does: the pipeline is
-convert (upstream names) → patches → verbNoun rename → `.generated-specs`.
+convert (upstream names) → patches → verbNoun rename → generate.
 A new OpenAPI convert passes `deferNaming: true` to
 `convertOpenApiToSmithy` (`runOpenApiConvert` does) so the rename waits for
 the patches. finalizeConvert rejects an op on the spec. generate does not
-patch — it only compiles the committed models.
+patch — it only compiles the models convert hands it.
+
+Every new package reads its patches from day one, so its first patch needs
+no converter change. Both `runOpenApiConvert` and `finalizeConvert` read
+`patches/` by default: `patches/<model>/*.json` when that directory exists,
+else flat `patches/*.json` for a single-model package. Do not pass
+`patchesDir: false` to convert, and pass `patchesFor` only for a layout the
+default can't express. The `patches/` directory itself can wait for the
+first patch.
 
 `finalizeConvert` is **not idempotent** — `move` patches and model transforms
 only make sense on freshly converted models — so it stamps
 `metadata["distilled.finalized"]` and refuses to run over a model that
 already carries it. To re-apply patches or naming, re-run the package's
-`convert`; never post-process a committed `.generated-specs` file. It also
+`convert`; never post-process a dumped `.generated-specs` file. It also
 fails if any `target` in a model points at a shape that does not exist.
 **Stale patch pointers fail the run** (they used to warn-and-skip, which is
 how Fly's whole chain vanished after the spec-mirror prefixed paths with
@@ -279,7 +393,7 @@ leaves anything already verb-first or ambiguous (`WatchPodList`,
 `AppGetOrCreate`, `accountById`) unchanged. Irregulars go in
 `operationNames` (lookup by `"METHOD path"`, then operationId) — PUT vs
 PATCH that share an upstream id need the path key. Cases live in
-`packages/core/src/codegen/rewrite-operation-ids.test.ts` (`pnpm vitest run`); add
+`packages/dev/test/codegen/rewrite-operation-ids.test.ts` (`pnpm vitest run`); add
 one before changing the heuristic. Do not rename operations with a patch.
 Patch the model, not the generated TypeScript. Writing and checking a
 patch is the `distilled-sdk-patch` skill
@@ -372,16 +486,16 @@ npm install @distilled.cloud/<pkg> effect
 import { Effect, Layer } from "effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Pkg from "@distilled.cloud/<pkg>";
+import * as Vms from "@distilled.cloud/<pkg>/vms";
 
 const program = Effect.gen(function* () {
-  const result = yield* Pkg.vms.createVm({ firewall: { rules: [] } });
+  const result = yield* Vms.createVm({ firewall: { rules: [] } });
   return result;
 });
 
 const Live = Layer.mergeAll(
   FetchHttpClient.layer,
   Pkg.CredentialsFromEnv,
-  Pkg.PkgProtocol,
 );
 
 program.pipe(Effect.provide(Live), Effect.runPromise);
@@ -394,9 +508,10 @@ program.pipe(Effect.provide(Live), Effect.runPromise);
 
 The quick-start program must compile against the generated names:
 
-- `Layer.mergeAll(FetchHttpClient.layer, CredentialsFromEnv, <Pkg>Protocol)`
-- at least one real call (`Pkg.vms.createVm` / `Pkg.execVm` / `Pkg.getX`,
-  not `Pkg.Services.…` and not only `list*`)
+- `Layer.mergeAll(FetchHttpClient.layer, CredentialsFromEnv)`: every operation names its own protocol, so a program provides only an `HttpClient` and credentials
+- at least one real call (`Vms.createVm` from a service subpath, or
+  `Pkg.getX` for a single-service package; not `Pkg.Services.…` and not
+  only `list*`)
 - `Effect.provide` + `Effect.runPromise`
 
 If a generated operation cannot work as REST — WebSocket `101`,
@@ -416,7 +531,7 @@ say so in the PR when this environment is not.
 
 ```sh
 pnpm specs:check     # mirror manifest ↔ spec-repos/ ↔ .gitmodules ↔ packages/
-pnpm typecheck       # tsc -b
+pnpm typecheck       # tsrs -b
 pnpm format          # generated output is committed formatted
 ```
 
@@ -438,10 +553,10 @@ Body, in order:
    tsconfig, website, lockfile). Note that `spec-mirror-<pkg>` is created by
    the distilled-submodules stack on merge to main.
 3. **The same complete example as the README** — `Layer.mergeAll`,
-   `CredentialsFromEnv`, `<Pkg>Protocol`, a real call, `Effect.runPromise`.
+   `CredentialsFromEnv`, a real call, `Effect.runPromise`.
    A PR whose only snippet is `listX({})` is incomplete; paste the README
    quick start.
-4. `Checks: pnpm specs:check` green, `tsc -b packages/<pkg> --noCheck false`
+4. `Checks: pnpm specs:check` green, `tsrs -b packages/<pkg> --noCheck false`
    green, `DISTILLED_SPECS_LOCAL=1 pnpm generate <pkg>` reproduces output,
    and the error-construction check from step 4 finds both classes.
 
@@ -507,10 +622,9 @@ segment, which is why every package's declared path is
 A path that reads through some other layout resolves to a file the mirror
 does not have, and `resolveSpecPath` says so rather than failing later.
 
-`aws` convert reads the spec-mirror Smithy models, applies the typed
-`patches/{sdkId}.json` config (`applyAwsSpecPatches`), copies
-`partitions.json`, and writes `.generated-specs/<sdkId>.json`. generate
-compiles those and reads the patch file only for `errorCategories`. `cloudflare`
+`aws` convert reads the spec-mirror Smithy models, copies
+`partitions.json`, and writes the `<sdkId>.json` models; `finalizeConvert`
+applies `patches/<sdkId>/` like every other package's patches. `cloudflare`
 takes its spec root as a `--specs` flag whose default is the mirror path, and
 resolves it through `resolveSpecPath` like everything else.
 

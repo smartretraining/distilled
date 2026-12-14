@@ -1,13 +1,14 @@
-import { ConfigError } from "@distilled.cloud/core/errors";
 /**
- * SurrealDB credentials — hand-written.
+ * SurrealDB credentials -- hand-written.
  *
  * The `Credentials` service holds an *effect* that resolves the current
- * credentials on every request (the protocol layer resolves it per request
+ * credentials on every request (the protocol resolves it per request
  * on the calling fiber). Auth is a JWT or API token sent as
  * `Authorization: Bearer <apiKey>`. Self-hosted instances override the
  * default base URL (`http://127.0.0.1:8000`).
  */
+
+import { ConfigError } from "@distilled.cloud/core/errors";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -20,9 +21,10 @@ export interface Config {
   readonly apiBaseUrl: string;
 }
 
-export class Credentials extends Context.Service<Credentials, Effect.Effect<Config>>()(
-  "SurrealdbCredentials",
-) {}
+export class Credentials
+  extends /*@__PURE__*/ Context.Service<Credentials, Effect.Effect<Config>>()(
+    "SurrealdbCredentials",
+  ) {}
 
 /** Layer from a redacted API key + optional base URL. */
 export const fromApiKey = (config: {
@@ -37,21 +39,29 @@ export const fromApiKey = (config: {
     }),
   );
 
-/** Reads SURREALDB_API_KEY (required) and SURREALDB_API_BASE_URL (optional). */
-export const CredentialsFromEnv: Layer.Layer<Credentials> = Layer.succeed(
+/**
+ * Reads SURREALDB_API_KEY (required) and SURREALDB_API_BASE_URL (optional).
+ *
+ * Its configuration is read and checked once, when the layer is built: a
+ * problem there fails the layer with `ConfigError`.
+ */
+export const CredentialsFromEnv: Layer.Layer<Credentials, ConfigError> = /*@__PURE__*/ Layer.effect(
   Credentials,
-  Effect.gen(function* () {
-    const apiKey = process.env.SURREALDB_API_KEY;
+  /*@__PURE__*/ Effect.map(
+    /*@__PURE__*/ Effect.gen(function* () {
+      const apiKey = process.env.SURREALDB_API_KEY;
 
-    if (!apiKey) {
-      return yield* new ConfigError({
-        message: "SURREALDB_API_KEY environment variable is required",
-      });
-    }
+      if (!apiKey) {
+        return yield* new ConfigError({
+          message: "SURREALDB_API_KEY environment variable is required",
+        });
+      }
 
-    return {
-      apiKey: Redacted.make(apiKey),
-      apiBaseUrl: process.env.SURREALDB_API_BASE_URL ?? DEFAULT_API_BASE_URL,
-    };
-  }).pipe(Effect.orDie),
+      return {
+        apiKey: Redacted.make(apiKey),
+        apiBaseUrl: process.env.SURREALDB_API_BASE_URL ?? DEFAULT_API_BASE_URL,
+      };
+    }),
+    (config) => Effect.succeed(config),
+  ),
 );

@@ -1,12 +1,13 @@
-import * as Pagination from "@distilled.cloud/core/pagination";
 /**
- * Polar pagination — hand-written.
+ * Polar pagination -- hand-written.
  *
  * Polar's paginated list operations are page-number mode (`page`/`limit`
  * in, `pagination.max_page` out, items under `items`). `max_page` is the
  * last page index, not the next page, so generated operations pass
  * {@link paginatePolar} rather than core's paginatePageNumber.
  */
+
+import * as Pagination from "@distilled.cloud/core/pagination";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 
@@ -18,7 +19,9 @@ export const paginatePolar: Pagination.PaginationStrategy = (operation, input, p
   const inputToken = pagination.inputToken;
   const outputToken = pagination.outputToken;
   if (!inputToken || !outputToken) {
-    return Stream.die(new Error("Polar page pagination requires inputToken and outputToken"));
+    return Pagination.missingPaginationConfig(
+      "Polar page pagination requires inputToken and outputToken",
+    );
   }
 
   type State = { page: number; done: boolean };

@@ -21,6 +21,20 @@ removal: destroying this stack cannot delete the repository.
 Every value in the resource mirrors what the repository is set to today, so the
 first deploy is a no-op. From then on, change the setting **here**.
 
+**main's merge queue.** The "Merge Queue" ruleset is adopted as it was created
+in the GitHub UI, plus one rule: required status checks. A pull request must
+pass every `ci.yml` job and the benchmark before it can enter the queue, and
+again on the queue's merge commit before it lands. That is why `ci.yml` and
+`bench.yml` also run on `merge_group`. Preview packages are not required. The
+check names in `REQUIRED_CHECKS` are job `name:`s, so rename a job in its
+workflow and here together; a required check that never reports holds the
+queue until its timeout.
+
+Build concurrency (`maxEntriesToBuild`) is 100, GitHub's maximum, up from the UI's 1. At 1 the
+queue built only the bottom PR of a stack. After that PR merged as a squash
+commit, the next PR conflicted with it, and the queue ejected it and every PR
+above it.
+
 **The credentials.** Every Actions secret and variable that a workflow in
 `.github/workflows` reads is declared here — the inventory is meant to be
 complete, so a workflow that needs a new credential gets it from this file.
@@ -32,11 +46,39 @@ it ever reaching a terminal or a CI log.
 |---|---|---|---|
 | `STACKS_CLOUDFLARE_API_TOKEN` | secret | minted here | submodules stack, website |
 | `STACKS_CLOUDFLARE_ACCOUNT_ID` | secret | the deploying profile | submodules stack, website |
-| `ALCHEMY_GITHUB_TOKEN` | secret | `DISTILLED_REPOS_PAT`, else the deploying profile | submodules stack |
+| `ALCHEMY_GITHUB_TOKEN` | secret | `DISTILLED_REPOS_PAT`, else left as it is | submodules stack |
 | `ALCHEMY_VERSION_BOT_ID` | secret | public app id, default `3107227` | release, website |
 | `ALCHEMY_VERSION_BOT_PRIVATE_KEY` | secret | `ALCHEMY_VERSION_BOT_PRIVATE_KEY` | release, website |
 | `DISCORD_WEBHOOK_URL` | secret | `DISCORD_WEBHOOK_URL` | release |
 | `DISTILLED_REPOS_OWNER` | variable | `DISTILLED_REPOS_OWNER`, default `distilled-mirror` | submodules stack |
+
+Two credentials go to the mirrors, not to this repository:
+
+| name | kind | repository | source | read by |
+|---|---|---|---|---|
+| `AWS_ACCESS_KEY_ID` | secret | `distilled-mirror/spec-mirror-aws` | minted here | `update-specs.yml` |
+| `AWS_SECRET_ACCESS_KEY` | secret | `distilled-mirror/spec-mirror-aws` | minted here | `update-specs.yml` |
+| `SPEC_MIRROR_APP_CLIENT_ID` | secret | every mirror in `SPEC_REPOS` | `SPEC_MIRROR_APP_CLIENT_ID`, else left as it is | `update-specs.yml` |
+| `SPEC_MIRROR_APP_PRIVATE_KEY` | secret | every mirror in `SPEC_REPOS` | `SPEC_MIRROR_APP_PRIVATE_KEY`, else left as it is | `update-specs.yml` |
+
+Every mirror files its own issues in this repository: a failed nightly fetch
+(`Nightly spec fetch failed: spec-mirror-<pkg>`) and a pushed spec update
+(`Spec updated: spec-mirror-<pkg>`). A mirror's `GITHUB_TOKEN` cannot write
+here, so each run mints a token from the spec-mirror GitHub App: owned by
+alchemy-run, installed on `alchemy-run/distilled` only, with **Issues: Read
+and write** and nothing else. The stack reads the mirror list from
+`stacks/distilled-submodules/SpecRepos.ts` and writes the App's client id and
+private key into each mirror, so a new mirror gets them on the next deploy.
+Set both values or neither.
+
+The AWS mirror also mirrors the EventBridge `aws.events` schema registry: the
+schemas of the events AWS services send, such as an SES bounce or complaint.
+The registry is an AWS API and takes signed requests only. The stack creates
+the IAM user `distilled-spec-mirror-aws`, which can call
+`schemas:ListSchemas` and `schemas:DescribeSchema` on `aws.events` and nothing
+else, mints its access key, and writes the key into the mirror's Actions
+secrets. AWS returns the secret half only at creation, so to rotate the key,
+replace the `spec-mirror-aws-key` resource.
 
 The two sourced from the environment cannot be minted through any API, and
 GitHub never hands an existing secret's value back, so the stack treats each as
@@ -97,6 +139,8 @@ cd stacks/distilled-monorepo
 DISCORD_WEBHOOK_URL=<#releases webhook> \
 ALCHEMY_VERSION_BOT_PRIVATE_KEY="$(cat alchemy-version-bot.pem)" \
 DISTILLED_REPOS_PAT=<org fine-grained PAT> \
+SPEC_MIRROR_APP_CLIENT_ID=<client id> \
+SPEC_MIRROR_APP_PRIVATE_KEY="$(cat spec-mirror-app.pem)" \
   pnpm exec alchemy deploy --stage prod --profile <admin profile>
 ```
 
@@ -118,13 +162,15 @@ over `.env` unless `--env-file` is given, in which case the file wins.
 DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/…
 ```
 
-`DISTILLED_REPOS_PAT` is optional — without it the deploying profile's own
-signed-in GitHub token is stored, which is correct when that profile was signed
-in as the org. It is the one credential that cannot be minted through an API,
-because GitHub has no endpoint for creating PATs.
+`DISTILLED_REPOS_PAT` is optional, like the secrets above: without it the
+repository keeps the `ALCHEMY_GITHUB_TOKEN` it already has. Pass it only to
+rotate that token. GitHub has no endpoint for creating PATs, so the stack
+cannot mint it.
 
 The admin profile needs Cloudflare permission to *create API tokens* — the
 Global API Key, or a token with `User > API Tokens > Write` and
 `Account > API Tokens > Write`. A standard "Edit Cloudflare Workers" token
 cannot mint other tokens. It also needs admin on `alchemy-run/distilled`, to
-converge the repository settings.
+converge the repository settings, and on the `distilled-mirror` repositories,
+to write their secrets. Its AWS credentials need IAM permission to create a user,
+its inline policy and an access key.

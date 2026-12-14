@@ -28,23 +28,28 @@ export {
 export type { DefaultErrors } from "@distilled.cloud/core/errors";
 
 import * as Category from "@distilled.cloud/core/category";
-import * as Schema from "effect/Schema";
+import { API_ERRORS, UnknownErrorFields } from "@distilled.cloud/core/errors";
+import * as Schema from "@distilled.cloud/core/schema-lite-typed";
 
-/** Unknown STACKIT error — returned when nothing else matches the failure. */
-export class UnknownStackitError extends Schema.TaggedError<UnknownStackitError>()(
-  "UnknownStackitError",
-  {
-    code: Schema.optional(Schema.String),
-    message: Schema.optional(Schema.String),
-    body: Schema.Unknown,
-  },
-).pipe(Category.withServerError) {}
+/** Unknown STACKIT error -- returned when nothing else matches the failure. */
+export class UnknownStackitError
+  extends /*@__PURE__*/ Schema.TaggedError<UnknownStackitError>()(
+    "UnknownStackitError",
+    UnknownErrorFields,
+  ) {}
 
 /** Schema parse error wrapper. */
-export class StackitParseError extends Schema.TaggedError<StackitParseError>()(
-  "StackitParseError",
-  {
+export class StackitParseError
+  extends /*@__PURE__*/ Schema.TaggedError<StackitParseError>()("StackitParseError", {
     body: Schema.Unknown,
     cause: Schema.Unknown,
-  },
-).pipe(Category.withParseError) {}
+  }).pipe(Category.withParseError) {}
+
+/**
+ * The errors declared on the STACKIT services: any operation can return them,
+ * and every generated operation lists them as its `serviceErrors`.
+ * Each of core's status classes: the protocol builds the one for a failed
+ * response's status when the operation's own classes do not match.
+ */
+export const StackitServiceErrors = API_ERRORS;
+export type StackitServiceError = InstanceType<(typeof StackitServiceErrors)[number]>;

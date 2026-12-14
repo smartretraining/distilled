@@ -23,12 +23,23 @@ const program = Effect.gen(function* () {
 const Live = Layer.mergeAll(
   FetchHttpClient.layer,
   DigitalOcean.CredentialsFromEnv,
-  DigitalOcean.DigitalOceanProtocol,
 );
 
 program.pipe(Effect.provide(Live), Effect.runPromise);
 ```
 
+## Public Preview APIs
+
+DigitalOcean labels some API groups `[Public Preview]` in its OpenAPI tags:
+MicroVMs, VPC Subnets, VPC Routes and Harness Runtime Workspaces. Their
+operations are not on the package root; they import from `unstable/`:
+
+```ts
+import * as DigitalOceanUnstable from "@distilled.cloud/digitalocean/unstable/digitalocean";
+
+const subnets = yield* DigitalOceanUnstable.listVpcSubnets({ vpc_uuid });
+```
+
 ## Auth
 
-Required: `DIGITALOCEAN_ACCESS_TOKEN`, `DIGITALOCEAN_API_KEY`. Optional: `DIGITALOCEAN_API_BASE_URL`. Sent as `Authorization: Bearer`.
+Required: one of `DIGITALOCEAN_TOKEN`, `DIGITALOCEAN_ACCESS_TOKEN` or `DIGITALOCEAN_API_KEY` (first set wins). Optional: `DIGITALOCEAN_API_BASE_URL`. Sent as `Authorization: Bearer`.

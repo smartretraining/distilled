@@ -1,10 +1,9 @@
-import { ConfigError } from "@distilled.cloud/core/errors";
 /**
- * Argo CD credentials — hand-written.
+ * Argo CD credentials -- hand-written.
  *
  * API-compatible port of the distilled v0 credentials module: the
  * `Credentials` service holds an *effect* that resolves the current
- * credentials on every request (the protocol layer resolves it per request
+ * credentials on every request (the protocol resolves it per request
  * on the calling fiber).
  *
  * Argo CD authenticates HTTP API requests with a bearer token
@@ -12,6 +11,8 @@ import { ConfigError } from "@distilled.cloud/core/errors";
  * `POST /api/v1/session`. Paths in the published Swagger document already
  * include the `/api/v1` prefix, so `apiBaseUrl` is the instance origin.
  */
+
+import { ConfigError } from "@distilled.cloud/core/errors";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -25,9 +26,10 @@ export interface Config {
   readonly apiBaseUrl: string;
 }
 
-export class Credentials extends Context.Service<Credentials, Effect.Effect<Config>>()(
-  "ArgocdCredentials",
-) {}
+export class Credentials
+  extends /*@__PURE__*/ Context.Service<Credentials, Effect.Effect<Config>>()(
+    "ArgocdCredentials",
+  ) {}
 
 /** Layer from a redacted bearer token + optional instance URL. */
 export const fromToken = (config: {
@@ -44,21 +46,27 @@ export const fromToken = (config: {
 
 /**
  * Reads ARGOCD_TOKEN (required) and ARGOCD_SERVER (optional instance origin).
+ *
+ * Its configuration is read and checked once, when the layer is built: a
+ * problem there fails the layer with `ConfigError`.
  */
-export const CredentialsFromEnv: Layer.Layer<Credentials> = Layer.succeed(
+export const CredentialsFromEnv: Layer.Layer<Credentials, ConfigError> = /*@__PURE__*/ Layer.effect(
   Credentials,
-  Effect.gen(function* () {
-    const token = process.env.ARGOCD_TOKEN;
+  /*@__PURE__*/ Effect.map(
+    /*@__PURE__*/ Effect.gen(function* () {
+      const token = process.env.ARGOCD_TOKEN;
 
-    if (!token) {
-      return yield* new ConfigError({
-        message: "ARGOCD_TOKEN environment variable is required",
-      });
-    }
+      if (!token) {
+        return yield* new ConfigError({
+          message: "ARGOCD_TOKEN environment variable is required",
+        });
+      }
 
-    return {
-      token: Redacted.make(token),
-      apiBaseUrl: process.env.ARGOCD_SERVER ?? DEFAULT_API_BASE_URL,
-    };
-  }).pipe(Effect.orDie),
+      return {
+        token: Redacted.make(token),
+        apiBaseUrl: process.env.ARGOCD_SERVER ?? DEFAULT_API_BASE_URL,
+      };
+    }),
+    (config) => Effect.succeed(config),
+  ),
 );

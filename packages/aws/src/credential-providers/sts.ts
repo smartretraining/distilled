@@ -1,5 +1,3 @@
-import * as Effect from "effect/Effect";
-import * as Redacted from "effect/Redacted";
 /**
  * The STS calls the credential providers make: `sts:AssumeRole` and
  * `sts:AssumeRoleWithWebIdentity`, the region they are made in, and the MFA
@@ -9,6 +7,11 @@ import * as Redacted from "effect/Redacted";
  * the browser as well as in Node. The generated `sts` service is imported on
  * first use so an application that never assumes a role never pays for it.
  */
+
+import { reveal } from "@distilled.cloud/core/redacted";
+import { loadModule } from "@distilled.cloud/core/sdk-error";
+import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 import type { AwsCredentialIdentity } from "../credentials-service.ts";
 import { Credentials, fromAwsCredentialIdentity } from "../credentials-service.ts";
 import * as Region from "../region.ts";
@@ -16,31 +19,37 @@ import type { AssumeRoleRequest, AssumeRoleWithWebIdentityRequest } from "../ser
 import { type CredentialSource, CredentialSourceError } from "./credential-source.ts";
 import { withHttpClient } from "./http-client.ts";
 
-const unredact = (value: string | Redacted.Redacted<string>): string =>
-  Redacted.isRedacted(value) ? Redacted.value(value) : value;
-
 /**
  * The region STS is called in: the explicit one, else the environment, else
- * `fallback` (the profile's `region` in the Node build), else `us-east-1` —
+ * `fallback` (the profile's `region` in the Node build), else `us-east-1` --
  * the order of the SDK's `stsRegionDefaultResolver`.
  */
-export const stsRegion = (
+export const stsRegion = <E = never>(
   region: string | undefined,
-  fallback: Effect.Effect<string | undefined> = Effect.succeed(undefined),
-): Effect.Effect<Region.RegionName> =>
+  fallback: Effect.Effect<string | undefined, E> = Effect.succeed(undefined),
+): Effect.Effect<Region.RegionName, E | CredentialSourceError> =>
   region
     ? Effect.succeed(region as Region.RegionName)
     : Region.fromEnvironment.pipe(
-        Effect.catch(() =>
-          Effect.map(fallback, (resolved) => (resolved ?? "us-east-1") as Region.RegionName),
-        ),
+        Effect.catchTags({
+          ConfigError: () =>
+            Effect.map(fallback, (resolved) => (resolved ?? "us-east-1") as Region.RegionName),
+          SourceError: (cause) =>
+            Effect.fail(
+              new CredentialSourceError({
+                message: `Could not read the STS region: ${cause.message}`,
+                tryNextLink: false,
+                cause,
+              }),
+            ),
+        }),
       );
 
 interface StsResponse {
   Credentials?: {
     AccessKeyId: string;
     SecretAccessKey: string | Redacted.Redacted<string>;
-    SessionToken: string;
+    SessionToken: string | Redacted.Redacted<string>;
     Expiration: Date;
   };
   AssumedRoleUser?: { Arn?: string };
@@ -63,8 +72,8 @@ const stsCredentials = (
   const accountId = arn && arn.length > 4 && arn[4] !== "" ? arn[4] : undefined;
   return Effect.succeed({
     accessKeyId: credentials.AccessKeyId,
-    secretAccessKey: unredact(credentials.SecretAccessKey),
-    sessionToken: credentials.SessionToken,
+    secretAccessKey: reveal(credentials.SecretAccessKey),
+    sessionToken: reveal(credentials.SessionToken),
     expiration: credentials.Expiration,
     ...(accountId && { accountId }),
   });
@@ -90,7 +99,15 @@ export const assumeRole = (
   region: Region.RegionName,
 ): CredentialSource =>
   Effect.gen(function* () {
-    const STS = yield* Effect.promise(() => import("../services/sts.ts"));
+    const STS = yield* loadModule(() => import("../services/sts.ts")).pipe(
+      Effect.mapError(
+        (e) =>
+          new CredentialSourceError({
+            message: `could not load the STS client: ${e.message}`,
+            cause: e,
+          }),
+      ),
+    );
     const response = yield* STS.assumeRole(params).pipe(
       Effect.provideService(
         Credentials,
@@ -114,7 +131,15 @@ export const assumeRoleWithWebIdentity = (
   region: Region.RegionName,
 ): CredentialSource =>
   Effect.gen(function* () {
-    const STS = yield* Effect.promise(() => import("../services/sts.ts"));
+    const STS = yield* loadModule(() => import("../services/sts.ts")).pipe(
+      Effect.mapError(
+        (e) =>
+          new CredentialSourceError({
+            message: `could not load the STS client: ${e.message}`,
+            cause: e,
+          }),
+      ),
+    );
     const response = yield* STS.assumeRoleWithWebIdentity(params).pipe(
       Effect.provideService(
         Credentials,

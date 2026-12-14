@@ -1,4 +1,3 @@
-import { type Policy, throttlingFactory, transientFactory } from "@distilled.cloud/core/retry";
 /**
  * Supabase retry configuration.
  *
@@ -15,6 +14,8 @@ import { type Policy, throttlingFactory, transientFactory } from "@distilled.clo
  * Effect.provide(myEffect, Layer.succeed(Supabase.Retry.Retry, customPolicy));
  * ```
  */
+
+import { type Policy, throttlingFactory, transientFactory } from "@distilled.cloud/core/retry";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -33,17 +34,19 @@ export {
 } from "@distilled.cloud/core/retry";
 
 /** Context tag for configuring retry behavior of Supabase API calls. */
-export class Retry extends Context.Service<Retry, Policy>()("SupabaseRetry") {}
+export class Retry extends /*@__PURE__*/ Context.Service<Retry, Policy>()("SupabaseRetry") {}
 
 /** Provides a custom retry policy to every Supabase API call below it. */
 export const policy = (optionsOrFactory: Policy) =>
   Effect.provide(Layer.succeed(Retry, optionsOrFactory));
 
 /** Disables all automatic retries. */
-export const none = Effect.provide(Layer.succeed(Retry, { while: () => false }));
+export const none = /*@__PURE__*/ Effect.provide(
+  /*@__PURE__*/ Layer.succeed(Retry, { while: () => false }),
+);
 
 /** Apply the throttling retry policy (retries throttling errors indefinitely). */
-export const throttling = policy(throttlingFactory);
+export const throttling = /*@__PURE__*/ policy(throttlingFactory);
 
 /** Apply the transient retry policy (retries all transient errors indefinitely). */
-export const transient = policy(transientFactory);
+export const transient = /*@__PURE__*/ policy(transientFactory);

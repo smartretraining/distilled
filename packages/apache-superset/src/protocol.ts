@@ -1,14 +1,11 @@
-import type * as API from "@distilled.cloud/core/api";
-import type { API_ERRORS, ConfigError } from "@distilled.cloud/core/errors";
-import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
 /**
- * ApacheSupersetProtocol — hand-written.
+ * ApacheSupersetProtocol -- hand-written.
  *
  * Apache Superset speaks plain bearer-authenticated JSON REST (no response
- * envelope), so the whole protocol is one `makeRestProtocol` call from
+ * envelope), so the whole protocol is one `restProtocol` call from
  * `core/protocol-rest`:
  *
- *   request:  credentials → `Authorization: Bearer <apiKey>` + instance origin
+ *   request:  credentials -> `Authorization: Bearer <apiKey>` + instance origin
  *             (default http://localhost:8088), resolved from the calling
  *             fiber on every request. Spec paths already include `/api/v1`.
  *
@@ -18,47 +15,42 @@ import { makeRestProtocol } from "@distilled.cloud/core/protocol-rest";
  *             shared HTTP-status classes, then
  *             {@link UnknownApacheSupersetError}.
  */
+
+import type { ErrorOf } from "@distilled.cloud/core/protocol";
+import { restProtocol, unknownErrorProps } from "@distilled.cloud/core/protocol-rest";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
-import type * as HttpClientError from "effect/http/HttpClientError";
-import type * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { Credentials, type Config } from "./credentials.ts";
-import { UnknownApacheSupersetError, ApacheSupersetParseError } from "./errors.ts";
+import { Credentials } from "./credentials.ts";
+import {
+  UnknownApacheSupersetError,
+  ApacheSupersetParseError,
+  type ApacheSupersetServiceError,
+} from "./errors.ts";
 
 /**
- * Error channel shared by every generated Apache Superset operation.
- * Generated service files annotate operations with
+ * What every generated Apache Superset operation fails with besides its own
+ * errors: the service's errors, the protocol's, and what resolving the
+ * credentials fails with. Generated service files annotate operations with
  * `API.OperationMethod<I, O, ApacheSupersetOpError, ApacheSupersetOpContext>`
  * explicitly so the compiler never infers these back out of the schema
  * generics.
  */
 export type ApacheSupersetOpError =
-  | InstanceType<(typeof API_ERRORS)[number]>
-  | UnknownApacheSupersetError
-  | ConfigError
-  | HttpClientError.HttpClientError
-  | ApacheSupersetParseError;
+  | ApacheSupersetServiceError
+  | ErrorOf<typeof ApacheSupersetProtocol>;
 
 /** Context (requirements) shared by every generated Apache Superset operation. */
 export type ApacheSupersetOpContext = Credentials | HttpClient.HttpClient;
 
-export const ApacheSupersetProtocol: Layer.Layer<API.Protocol> = makeRestProtocol<Config>({
-  // The Credentials service holds an effect — resolving it here (per
+export const ApacheSupersetProtocol = /*@__PURE__*/ restProtocol({
+  // The Credentials service holds an effect -- resolving it here (per
   // request, on the calling fiber) picks up context-provided credentials.
-  credentials: Effect.gen(function* () {
-    const resolve = yield* Credentials;
-    return yield* resolve;
-  }),
+  credentials: /*@__PURE__*/ Effect.flatten(Credentials),
   baseUrl: (creds) => creds.apiBaseUrl,
   headers: (creds) => ({
     Authorization: `Bearer ${Redacted.value(creds.apiKey)}`,
   }),
-  unknownError: ({ code, message, body }) =>
-    new UnknownApacheSupersetError({
-      code: typeof code === "string" ? code : code !== undefined ? String(code) : undefined,
-      message,
-      body,
-    }),
+  unknownError: (info) => new UnknownApacheSupersetError(unknownErrorProps(info)),
   parseError: ({ body, cause }) => new ApacheSupersetParseError({ body, cause }),
 });

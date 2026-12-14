@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 /**
  * patches — find RFC-6902 patches a package's spec no longer needs.
  *
@@ -12,7 +10,7 @@ import { join } from "node:path";
  *
  * Name the packages to audit; a convert-stage audit re-runs convert once
  * per patch file, so it is never run across the whole repo. The engine is
- * `@distilled.cloud/core/codegen/patch-audit`:
+ * `@distilled.cloud/dev/codegen/patch-audit`:
  *
  *   no effect   the model is identical without it — delete the file
  *   needed      the model differs; the report lists where
@@ -32,11 +30,14 @@ import { join } from "node:path";
  * Every verdict is one-at-a-time: delete, `pnpm generate <pkg>`, and audit
  * again until the list is empty.
  */
+
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import {
   auditPackage,
   renameMaps,
   type FileVerdict,
-} from "../packages/core/src/codegen/patch-audit.ts";
+} from "../packages/dev/src/codegen/patch-audit.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const MAX_DIFF_LINES = 12;

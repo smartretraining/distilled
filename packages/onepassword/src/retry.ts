@@ -1,6 +1,5 @@
-import { type Policy, throttlingFactory, transientFactory } from "@distilled.cloud/core/retry";
 /**
- * 1Password Connect retry configuration.
+ * 1Password retry configuration.
  *
  * Defines the per-SDK `Retry` Context.Service tag that generated operations
  * wire into `API.make`. Callers can install a blanket retry policy at the
@@ -14,6 +13,8 @@ import { type Policy, throttlingFactory, transientFactory } from "@distilled.clo
  * Effect.provide(myEffect, Layer.succeed(Onepassword.Retry.Retry, customPolicy));
  * ```
  */
+
+import { type Policy, throttlingFactory, transientFactory } from "@distilled.cloud/core/retry";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -32,17 +33,19 @@ export {
 } from "@distilled.cloud/core/retry";
 
 /** Context tag for configuring retry behavior of 1Password API calls. */
-export class Retry extends Context.Service<Retry, Policy>()("OnepasswordRetry") {}
+export class Retry extends /*@__PURE__*/ Context.Service<Retry, Policy>()("OnepasswordRetry") {}
 
 /** Provides a custom retry policy to every 1Password API call below it. */
 export const policy = (optionsOrFactory: Policy) =>
   Effect.provide(Layer.succeed(Retry, optionsOrFactory));
 
 /** Disables all automatic retries. */
-export const none = Effect.provide(Layer.succeed(Retry, { while: () => false }));
+export const none = /*@__PURE__*/ Effect.provide(
+  /*@__PURE__*/ Layer.succeed(Retry, { while: () => false }),
+);
 
 /** Apply the throttling retry policy (retries throttling errors indefinitely). */
-export const throttling = policy(throttlingFactory);
+export const throttling = /*@__PURE__*/ policy(throttlingFactory);
 
 /** Apply the transient retry policy (retries all transient errors indefinitely). */
-export const transient = policy(transientFactory);
+export const transient = /*@__PURE__*/ policy(transientFactory);

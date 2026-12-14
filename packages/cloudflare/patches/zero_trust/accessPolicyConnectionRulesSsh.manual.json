@@ -1,0 +1,36 @@
+{
+  "description": "Access policies carry SSH connection rules (`connection_rules.ssh`: Unix usernames + email-alias toggle) for infrastructure targets alongside `rdp`. openapi.json models `ssh` only on the infrastructure application's connection rules (access_connection_rules_infra); the policy schema (access_connection_rules, shared by reusable and application policies, requests and responses) has only `rdp`, so the SDK stripped `ssh` on encode and decode. usernames stays optional, as the SDK had it before the OpenAPI move.",
+  "patches": [
+    {
+      "op": "add",
+      "path": "/shapes/com.cloudflare.zero_trust#AccessPolicyConnectionRulesSsh",
+      "value": {
+        "type": "structure",
+        "members": {
+          "usernames": {
+            "target": "com.cloudflare.zero_trust#AccessUsernames",
+            "traits": {
+              "smithy.api#documentation": "Contains the Unix usernames that may be used when connecting over SSH."
+            }
+          },
+          "allow_email_alias": {
+            "target": "smithy.api#Boolean",
+            "traits": {
+              "smithy.api#documentation": "Enables using Identity Provider email alias as SSH username."
+            }
+          }
+        },
+        "traits": {
+          "smithy.api#documentation": "The SSH-specific rules that define how users may connect to the targets secured by your application."
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/shapes/com.cloudflare.zero_trust#AccessConnectionRules/members/ssh",
+      "value": {
+        "target": "com.cloudflare.zero_trust#AccessPolicyConnectionRulesSsh"
+      }
+    }
+  ]
+}

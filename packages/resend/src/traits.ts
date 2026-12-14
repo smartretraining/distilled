@@ -1,5 +1,5 @@
 /**
- * Resend SDK trait surface — hand-written.
+ * Resend SDK trait surface -- hand-written.
  *
  * Re-exports the generic protocol traits from core (so generated operations
  * import everything from one place). Resend has no envelope of its own; the
@@ -9,7 +9,9 @@
 export {
   Body,
   Header,
+  IdempotencyToken,
   Query,
+  CommaDelimited,
   Label,
   Http,
   ResponseCode,
@@ -24,6 +26,7 @@ export {
   bodySymbol,
   headerSymbol,
   querySymbol,
+  commaDelimitedSymbol,
   labelSymbol,
   httpSymbol,
   responseCodeSymbol,

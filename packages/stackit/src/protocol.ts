@@ -1,25 +1,5 @@
-import * as API from "@distilled.cloud/core/api";
-import {
-  HTTP_STATUS_MAP,
-  InternalServerError,
-  type ConfigError,
-} from "@distilled.cloud/core/errors";
-import {
-  buildRequest,
-  getAnn,
-  mapKeys,
-  matchTypedError,
-} from "@distilled.cloud/core/protocol-http";
-import {
-  unwrapRedactedDeep,
-  wrapSensitive,
-  type RestErrorEnvelope,
-} from "@distilled.cloud/core/protocol-rest";
-import { validateResponse } from "@distilled.cloud/core/response-validation";
-import { parseRetryAfterForStatus } from "@distilled.cloud/core/retry-after";
-import { httpSymbol } from "@distilled.cloud/core/trait";
 /**
- * StackitProtocol — the shared bearer-REST protocol instantiated for STACKIT.
+ * StackitProtocol -- the shared bearer-REST protocol instantiated for STACKIT.
  *
  * STACKIT speaks plain JSON with no success envelope. FAILURES are
  * `{ "message": "...", "error": "..." }` (the `ErrorMessage` schema most
@@ -29,34 +9,53 @@ import { httpSymbol } from "@distilled.cloud/core/trait";
  * region (`eu01` by default).
  *
  * Auth is `Authorization: Bearer <token>`. The API version is a PATH
- * segment (`/v1`, `/v2`, …), so the generated operations carry versioned
+ * segment (`/v1`, `/v2`, ...), so the generated operations carry versioned
  * routes against a version-less host.
+ *
+ * A failed status becomes the operation's typed error, then core's class
+ * for the status, which the service declares (`StackitServiceErrors`).
  */
+
+import type { Checked } from "@distilled.cloud/core/config";
+import { InternalServerError } from "@distilled.cloud/core/errors";
+import type {
+  DecodeArgs,
+  EncodeArgs,
+  ErrorOf,
+  Protocol,
+  ProtocolOf,
+} from "@distilled.cloud/core/protocol";
+import {
+  buildRequest,
+  getAnn,
+  mapKeys,
+  matchTypedError,
+} from "@distilled.cloud/core/protocol-http";
+import {
+  declaredStatusClass,
+  type RestErrorEnvelope,
+  unwrapRedactedDeep,
+  validateSuccess,
+} from "@distilled.cloud/core/protocol-rest";
+import { parseRetryAfterForStatus } from "@distilled.cloud/core/retry-after";
+import { SdkError } from "@distilled.cloud/core/sdk-error";
+import { httpSymbol } from "@distilled.cloud/core/trait";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
-import type * as HttpClientError from "effect/http/HttpClientError";
-import type * as HttpClientRequest from "effect/http/HttpClientRequest";
-import type * as HttpClientResponse from "effect/http/HttpClientResponse";
-import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import type * as AST from "effect/SchemaAST";
 import { Credentials, type Config } from "./credentials.ts";
-import { StackitParseError, UnknownStackitError } from "./errors.ts";
-import type { DefaultErrors } from "./errors.ts";
+import { StackitParseError, UnknownStackitError, type StackitServiceError } from "./errors.ts";
 import type { StackitHttpTrait } from "./traits.ts";
 
 /**
- * Error channel shared by every generated STACKIT operation. Generated
- * service files annotate operations with `API.OperationMethod<I, O,
- * StackitOpError, StackitOpContext>` explicitly so the compiler never infers
- * these back out of the schema generics.
+ * What every generated STACKIT operation fails with besides its own errors:
+ * the service's errors, the protocol's, and what resolving the credentials
+ * fails with. Generated service files annotate operations with
+ * `API.OperationMethod<I, O, StackitOpError, StackitOpContext>` explicitly
+ * so the compiler never infers these back out of the schema generics.
  */
-export type StackitOpError =
-  | DefaultErrors
-  | UnknownStackitError
-  | StackitParseError
-  | ConfigError
-  | HttpClientError.HttpClientError;
+export type StackitOpError = StackitServiceError | ErrorOf<typeof StackitProtocol>;
 
 /** Context (requirements) shared by every generated STACKIT operation. */
 export type StackitOpContext = Credentials | HttpClient.HttpClient;
@@ -64,13 +63,13 @@ export type StackitOpContext = Credentials | HttpClient.HttpClient;
 /**
  * Rewrite a spec `servers` URL for the configured region.
  *
- *   • `{region}` still in the template (IaaS v1:
+ *   * `{region}` still in the template (IaaS v1:
  *     `https://iaas.api.{region}stackit.cloud`, default `eu01.`) is
  *     substituted. A glued `{region}stackit` means the spec's default
  *     includes the trailing dot.
- *   • `https://<svc>.api.stackit.cloud` becomes
+ *   * `https://<svc>.api.stackit.cloud` becomes
  *     `https://<svc>.api.<region>.stackit.cloud`.
- *   • `region === "global"` leaves the URL alone (after dropping any
+ *   * `region === "global"` leaves the URL alone (after dropping any
  *     leftover `{region}`).
  */
 export const applyRegion = (specUrl: string, region: string): string => {
@@ -101,125 +100,114 @@ const errorEnvelope = (body: unknown): RestErrorEnvelope | undefined => {
   return { code, message };
 };
 
-const fail = (e: unknown): Effect.Effect<never> => Effect.fail(e) as Effect.Effect<never>;
-
-const baseUrlFor = (creds: Config, inputAst: AST.AST): string => {
+const baseUrlFor = (creds: Checked<Config>, inputAst: AST.AST): string | SdkError => {
   if (creds.apiBaseUrl !== undefined && creds.apiBaseUrl !== "") {
     return creds.apiBaseUrl;
   }
+  // The region becomes a label of the host name; `check` in
+  // ./credentials.ts made sure it can.
   const http = getAnn(inputAst, httpSymbol) as StackitHttpTrait | undefined;
   const specUrl = http?.baseUrl;
   if (typeof specUrl !== "string" || specUrl === "") {
-    throw new Error("STACKIT operation is missing T.Http({ baseUrl }) — regenerate from convert");
+    return new SdkError({
+      message: "STACKIT operation is missing T.Http({ baseUrl }) -- regenerate from convert",
+    });
   }
   return applyRegion(specUrl, creds.region);
 };
 
-export const StackitProtocol: Layer.Layer<API.Protocol> = Layer.succeed(
-  API.Protocol,
-  API.Protocol.of({
-    encode: ({ input, inputAst }: { readonly input: unknown; readonly inputAst: AST.AST }) =>
-      Effect.gen(function* () {
-        const resolve = yield* Credentials;
-        const creds = yield* resolve;
-        return buildRequest({
-          input: unwrapRedactedDeep(input),
-          inputAst,
-          baseUrl: baseUrlFor(creds, inputAst),
-          headers: {
-            Authorization: `Bearer ${Redacted.value(creds.token)}`,
-          },
-        });
-      }) as Effect.Effect<HttpClientRequest.HttpClientRequest>,
-    decode: ({
-      response,
-      outputAst,
-      errors: errorClasses,
-    }: {
-      readonly response: HttpClientResponse.HttpClientResponse;
-      readonly outputAst: AST.AST;
-      readonly errors: ReadonlyArray<unknown>;
-    }) =>
-      Effect.gen(function* () {
-        const text = (yield* response.text.pipe(Effect.orDie)) ?? "";
-        if (process.env.DISTILLED_DEBUG_HTTP) {
-          console.error(`[distilled] <- ${response.status} ${text.slice(0, 400)}`);
+const stackitProtocolMethods = {
+  encode: ({ input, inputAst }: EncodeArgs) =>
+    Effect.gen(function* () {
+      const resolve = yield* Credentials;
+      const creds = yield* resolve;
+      const baseUrl = baseUrlFor(creds, inputAst);
+      if (typeof baseUrl !== "string") return yield* baseUrl;
+      return yield* buildRequest({
+        input: unwrapRedactedDeep(input),
+        inputAst,
+        baseUrl,
+        headers: {
+          Authorization: `Bearer ${Redacted.value(creds.token)}`,
+        },
+      });
+    }),
+  decode: ({ response, outputAst, errors: errorClasses }: DecodeArgs) =>
+    Effect.gen(function* () {
+      const text = (yield* response.text) ?? "";
+      let json: unknown;
+      let nonJson = false;
+      if (text.trim().length > 0) {
+        try {
+          json = JSON.parse(text);
+        } catch {
+          nonJson = true;
         }
-        let json: unknown;
-        let nonJson = false;
-        if (text.trim().length > 0) {
-          try {
-            json = JSON.parse(text);
-          } catch {
-            nonJson = true;
-          }
-        }
-        const status = response.status;
-        const headers = response.headers as Record<string, string | undefined>;
+      }
+      const status = response.status;
+      const headers = response.headers as Record<string, string | undefined>;
 
-        if (status >= 400) {
-          const env = (nonJson ? undefined : errorEnvelope(json)) ?? {};
-          const message = env.message ?? (nonJson && text.trim() ? text.trim() : `HTTP ${status}`);
+      if (status >= 400) {
+        const env = (nonJson ? undefined : errorEnvelope(json)) ?? {};
+        const message = env.message ?? (nonJson && text.trim() ? text.trim() : `HTTP ${status}`);
 
-          const typed = matchTypedError(
-            errorClasses,
-            status,
-            [
-              {
-                code: typeof env.code === "number" ? env.code : undefined,
-                message,
-              },
-            ],
-            { body: nonJson ? text : json, headers },
-          );
-          if (typed !== undefined) return yield* fail(typed);
-
-          const StatusErrorClass = (
-            HTTP_STATUS_MAP as Record<
-              number,
-              (new (args: { message: string; retryAfter?: unknown }) => unknown) | undefined
-            >
-          )[status];
-          if (StatusErrorClass) {
-            return yield* fail(
-              new StatusErrorClass({
-                message,
-                retryAfter: parseRetryAfterForStatus(status, headers),
-              }),
-            );
-          }
-
-          if (status >= 500) {
-            return yield* fail(
-              new InternalServerError({
-                message,
-                retryAfter: parseRetryAfterForStatus(status, headers),
-              }),
-            );
-          }
-
-          return yield* fail(
-            new UnknownStackitError({
-              code:
-                typeof env.code === "string"
-                  ? env.code
-                  : env.code !== undefined
-                    ? String(env.code)
-                    : undefined,
+        const typed = matchTypedError(
+          errorClasses,
+          status,
+          [
+            {
+              code: typeof env.code === "number" ? env.code : undefined,
               message,
-              body: nonJson ? text : json,
+            },
+          ],
+          { body: nonJson ? text : json, headers },
+        );
+        if (typed !== undefined) return yield* Effect.fail(typed);
+
+        const StatusErrorClass = declaredStatusClass(status, errorClasses);
+        if (StatusErrorClass) {
+          return yield* Effect.fail(
+            new StatusErrorClass({
+              message,
+              retryAfter: parseRetryAfterForStatus(status, headers),
             }),
           );
         }
 
-        // Strict mode checks the mapped body against the output schema.
-        const body: unknown = nonJson ? text : (json ?? {});
-        const mapped = yield* validateResponse(
-          outputAst,
-          mapKeys(outputAst, body, "decode"),
-          (cause) => new StackitParseError({ body: nonJson ? text : json, cause }),
-        ).pipe(Effect.catch(fail));
-        return wrapSensitive(outputAst, mapped);
-      }),
-  }),
-);
+        if (status >= 500) {
+          return yield* Effect.fail(
+            new InternalServerError({
+              message,
+              retryAfter: parseRetryAfterForStatus(status, headers),
+            }),
+          );
+        }
+
+        return yield* Effect.fail(
+          new UnknownStackitError({
+            status,
+            code:
+              typeof env.code === "string"
+                ? env.code
+                : env.code !== undefined
+                  ? String(env.code)
+                  : undefined,
+            message,
+            body: nonJson ? text : json,
+          }),
+        );
+      }
+
+      // Strict mode checks the mapped body against the output schema, and
+      // parse errors withhold a body that can hold a secret (core
+      // `validateSuccess`).
+      const body: unknown = nonJson ? text : json === undefined ? {} : json;
+      return yield* validateSuccess(
+        outputAst,
+        { value: mapKeys(outputAst, body, "decode"), body: nonJson ? text : json, nonJson },
+        (info) => new StackitParseError(info),
+      );
+    }),
+} satisfies Protocol<unknown, unknown>;
+
+export const StackitProtocol: ProtocolOf<typeof stackitProtocolMethods> = stackitProtocolMethods;

@@ -1,5 +1,4 @@
 #!/usr/bin/env -S node --conditions=bun
-import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
 /**
  * generate — turn the ACME Smithy model into the Effect ACME SDK.
  *
@@ -7,12 +6,14 @@ import { runGeneratorCli } from "@distilled.cloud/core/codegen/cli";
  *         RFC 8555 in the spec mirror (no vendor spec exists for a protocol).
  * Output: src/services/acme.ts  +  src/services/index.ts
  */
-import { type SdkSpec } from "@distilled.cloud/core/codegen/generator";
+
+import { runGeneratorCli } from "@distilled.cloud/dev/codegen/cli";
+import { type SdkSpec } from "@distilled.cloud/dev/codegen/generator";
 import {
   ERROR_MATCHERS_TRAIT,
   NULLABLE_TRAIT,
   RAW_RESPONSE_TRAIT,
-} from "@distilled.cloud/core/codegen/openapi";
+} from "@distilled.cloud/dev/codegen/openapi";
 
 const spec: SdkSpec = {
   nullableTrait: NULLABLE_TRAIT,
@@ -47,6 +48,7 @@ const spec: SdkSpec = {
     contextType: "AcmeOpContext",
     commonErrorType: "AcmeOpError",
     commonErrorClasses: [],
+    serviceErrors: "AcmeServiceErrors",
     protocol: "AcmeProtocol",
     retry: "Retry.Retry",
   },
@@ -55,6 +57,7 @@ const spec: SdkSpec = {
 
 runGeneratorCli({
   description: "Generate the ACME Effect SDK from the Smithy model",
+  convert: () => import("./convert.ts"),
   root: `${import.meta.dirname}/..`,
   smithyDir: ".generated-specs",
   patchesDir: false,
